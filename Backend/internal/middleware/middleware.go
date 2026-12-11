@@ -72,7 +72,7 @@ func Recovery(logger *slog.Logger) gin.HandlerFunc {
 			"path", c.Request.URL.Path,
 			"panic", recovered,
 		)
-		response.Fail(c, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred", nil)
+		response.Fail(c, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred")
 	})
 }
 

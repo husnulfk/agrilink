@@ -14,8 +14,7 @@ import (
 	"agrilink/internal/database"
 	"agrilink/internal/handler"
 	"agrilink/internal/router"
-
-	"gorm.io/gorm"
+	"agrilink/internal/service"
 )
 
 func main() {
@@ -39,9 +38,7 @@ func main() {
 		}
 	}()
 
-	// Register GORM AutoMigrate models here as domain entities are added:
-	// if err := db.AutoMigrate(&model.User{}, &model.Product{}); err != nil { ... }
-	if err := runMigrations(db); err != nil {
+	if err := database.Migrate(db); err != nil {
 		logger.Error("failed to run migrations", "error", err)
 		os.Exit(1)
 	}
@@ -49,11 +46,13 @@ func main() {
 	healthHandler := handler.NewHealthHandler(cfg.App.Name, func(ctx context.Context) error {
 		return database.Ping(ctx, db)
 	})
+	modul1Handler := handler.NewModul1Handler(service.NewModul1Service(db))
 
 	engine := router.New(router.Dependencies{
 		Config:        cfg,
 		Logger:        logger,
 		HealthHandler: healthHandler,
+		Modul1Handler: modul1Handler,
 	})
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)
@@ -92,11 +91,6 @@ func main() {
 		os.Exit(1)
 	}
 	logger.Info("server exited cleanly")
-}
-
-func runMigrations(_ *gorm.DB) error {
-	// Add GORM models to db.AutoMigrate(...) once domain schemas are defined.
-	return nil
 }
 
 func newLogger(env string) *slog.Logger {

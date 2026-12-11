@@ -32,3 +32,5 @@ bin/
 dist/
 *.log
 uploads/
+
+prd/

@@ -33,38 +33,39 @@ func newTestRouter(pingFn handler.DBPinger) *gin.Engine {
 	})
 }
 
-func TestHealthLive(t *testing.T) {
-	r := newTestRouter(nil)
-	req := httptest.NewRequest(http.MethodGet, "/health/live", nil)
+func TestHealth_Up(t *testing.T) {
+	r := newTestRouter(func(ctx context.Context) error { return nil })
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", rec.Code)
+		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 	if rec.Header().Get("X-Request-ID") == "" {
-		t.Fatal("expected X-Request-ID header to be set")
+		t.Fatal("expected X-Request-ID header")
 	}
 }
 
-func TestHealthReady_Up(t *testing.T) {
-	r := newTestRouter(func(ctx context.Context) error { return nil })
-	req := httptest.NewRequest(http.MethodGet, "/health/ready", nil)
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", rec.Code)
-	}
-}
-
-func TestHealthReady_Down(t *testing.T) {
-	r := newTestRouter(func(ctx context.Context) error { return errors.New("connection refused") })
-	req := httptest.NewRequest(http.MethodGet, "/health/ready", nil)
+func TestHealth_Down(t *testing.T) {
+	r := newTestRouter(func(ctx context.Context) error { return errors.New("db down") })
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected status 503, got %d", rec.Code)
+		t.Fatalf("expected 503, got %d", rec.Code)
+	}
+}
+
+func TestRemovedTestingRoutesReturn404(t *testing.T) {
+	r := newTestRouter(nil)
+	for _, path := range []string{"/api/v1/ping", "/health/live", "/health/ready"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected %s to return 404, got %d", path, rec.Code)
+		}
 	}
 }
