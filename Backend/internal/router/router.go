@@ -16,12 +16,13 @@ import (
 
 // Dependencies groups handlers and runtime dependencies injected into the HTTP router.
 type Dependencies struct {
-	Config        *config.Config
-	Logger        *slog.Logger
-	TokenManager  *service.TokenManager
-	HealthHandler *handler.HealthHandler
-	AuthHandler   *handler.AuthHandler
-	Modul1Handler *handler.Modul1Handler
+	Config             *config.Config
+	Logger             *slog.Logger
+	TokenManager       *service.TokenManager
+	HealthHandler      *handler.HealthHandler
+	AuthHandler        *handler.AuthHandler
+	Modul1Handler      *handler.Modul1Handler
+	MarketPriceHandler *handler.MarketPriceHandler
 }
 
 // New constructs and configures the Gin HTTP engine with middleware, auth, and versioned Modul 1 routes.
@@ -77,6 +78,13 @@ func New(deps Dependencies) *gin.Engine {
 		buyer.GET("/orders/:order_id", deps.Modul1Handler.GetBuyerOrder)
 
 		orders.POST("/:order_id/handover", deps.Modul1Handler.CompleteHandover)
+	}
+
+	// Modul 2: Price Benchmark (Open Data Jabar / Bapanas / SILINDA) — public read-only reference
+	if deps.MarketPriceHandler != nil {
+		mp := v1.Group("/market-prices")
+		mp.GET("/benchmark", deps.MarketPriceHandler.GetBenchmark)
+		mp.GET("/benchmarks", deps.MarketPriceHandler.ListBenchmarks)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

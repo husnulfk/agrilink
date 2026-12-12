@@ -39,16 +39,20 @@ const (
 	AllocStatusCompleted = "COMPLETED"
 )
 
-// MarketPrice stores curated Bapanas / SILINDA Jabar reference prices used by Agent AI Buyer (FR-1.2).
+// MarketPrice stores curated Bapanas / SILINDA Jabar daily snapshots (FR-2.1).
+// Composite index (commodity_slug, region_slug, price_date) backs fast 7-day trend queries.
 type MarketPrice struct {
-	ID                 string    `gorm:"primaryKey;size:64"`
+	ID                 string    `gorm:"primaryKey;size:80"`
 	Commodity          string    `gorm:"size:120;index;not null"`
-	CommoditySlug      string    `gorm:"size:120;index;not null"`
+	CommoditySlug      string    `gorm:"size:120;index:idx_mp_lookup,priority:1;not null"`
 	Region             string    `gorm:"size:120;not null"`
+	RegionSlug         string    `gorm:"size:120;index:idx_mp_lookup,priority:2;not null;default:'jawa_barat'"`
 	ProducerPricePerKg int64     `gorm:"not null"`
 	ConsumerPricePerKg int64     `gorm:"not null"`
+	AnomalyStatus      string    `gorm:"size:24;not null;default:'NORMAL'"`
+	AnomalyIndex       float64   `gorm:"not null;default:0"`
 	Source             string    `gorm:"size:200;not null"`
-	PriceDate          time.Time `gorm:"type:date;not null"`
+	PriceDate          time.Time `gorm:"type:date;index:idx_mp_lookup,priority:3,sort:desc;not null"`
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }

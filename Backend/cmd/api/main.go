@@ -49,14 +49,16 @@ func main() {
 	})
 	authHandler := handler.NewAuthHandler(service.NewAuthService(db, tokenManager))
 	modul1Handler := handler.NewModul1Handler(service.NewModul1Service(db))
+	marketPriceHandler := handler.NewMarketPriceHandler(service.NewMarketPriceService(db))
 
 	engine := router.New(router.Dependencies{
-		Config:        cfg,
-		Logger:        logger,
-		TokenManager:  tokenManager,
-		HealthHandler: healthHandler,
-		AuthHandler:   authHandler,
-		Modul1Handler: modul1Handler,
+		Config:             cfg,
+		Logger:             logger,
+		TokenManager:       tokenManager,
+		HealthHandler:      healthHandler,
+		AuthHandler:        authHandler,
+		Modul1Handler:      modul1Handler,
+		MarketPriceHandler: marketPriceHandler,
 	})
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)
