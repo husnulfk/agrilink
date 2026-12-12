@@ -10,6 +10,7 @@ import (
 func Migrate(db *gorm.DB) error {
 	return db.AutoMigrate(
 		&model.User{},
+		&model.Commodity{},
 		&model.MarketPrice{},
 		&model.FarmerStock{},
 		&model.PoolingPackage{},

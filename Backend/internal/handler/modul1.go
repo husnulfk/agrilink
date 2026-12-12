@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"agrilink/internal/middleware"
@@ -13,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Modul1Handler serves all AgriLink Modul 1 REST endpoints per API Contract v1.1.
+// Modul1Handler serves all AgriLink Modul 1 REST endpoints with strict JWT identity & RBAC (Audit 1.1-1.3).
 type Modul1Handler struct {
 	svc *service.Modul1Service
 }
@@ -22,11 +23,27 @@ func NewModul1Handler(svc *service.Modul1Service) *Modul1Handler {
 	return &Modul1Handler{svc: svc}
 }
 
+// GET /v1/commodities
+func (h *Modul1Handler) ListCommodities(c *gin.Context) {
+	items, err := h.svc.ListCommodities(c.Request.Context())
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
 // POST /v1/farmer/stocks
 func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	if farmerID == "" {
+		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas petani tidak ditemukan pada token")
+		return
+	}
+
 	var req struct {
-		FarmerID          string  `json:"farmer_id"`
-		Commodity         string  `json:"commodity" binding:"required"`
+		CommoditySlug     string  `json:"commodity_slug"`
+		Commodity         string  `json:"commodity"`
 		EstimatedVolumeKg float64 `json:"estimated_volume_kg" binding:"required,gt=0"`
 		HarvestDate       string  `json:"harvest_date" binding:"required"`
 		StorageMethod     string  `json:"storage_method" binding:"required,oneof=ROOM_TEMP VENTILATED_SHADE COLD_STORAGE"`
@@ -42,9 +59,9 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		return
 	}
 
-	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.FarmerID, c.GetHeader("X-Farmer-ID"))
-	if farmerID == "" {
-		response.Fail(c, http.StatusBadRequest, "MISSING_FARMER_ID", "farmer_id wajib disertakan")
+	commodityRef := firstNonEmpty(req.CommoditySlug, req.Commodity)
+	if commodityRef == "" {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", "commodity_slug atau commodity wajib disertakan")
 		return
 	}
 	harvestDate, err := time.Parse("2006-01-02", req.HarvestDate)
@@ -55,7 +72,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 
 	stock, err := h.svc.CreateFarmerStock(c.Request.Context(), service.CreateStockInput{
 		FarmerID:          farmerID,
-		Commodity:         req.Commodity,
+		Commodity:         commodityRef,
 		EstimatedVolumeKg: req.EstimatedVolumeKg,
 		HarvestDate:       harvestDate,
 		StorageMethod:     req.StorageMethod,
@@ -70,19 +87,22 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 	}
 
 	response.Created(c, gin.H{
-		"stock_id":            stock.ID,
-		"commodity":           stock.Commodity,
-		"available_volume_kg": stock.AvailableVolumeKg,
-		"harvest_date":        stock.HarvestDate.Format("2006-01-02"),
+		"stock_id":             stock.ID,
+		"commodity":            stock.Commodity,
+		"commodity_slug":       stock.CommoditySlug,
+		"available_volume_kg":  stock.AvailableVolumeKg,
+		"harvest_date":         stock.HarvestDate.Format("2006-01-02"),
 		"base_shelf_life_days": stock.BaseShelfLifeDays,
-		"pool_status":         stock.PoolStatus,
+		"pool_status":          stock.PoolStatus,
 	})
 }
 
-// GET /v1/farmer/stocks
+// GET /v1/farmer/stocks?page=1&limit=20
 func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
-	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
-	stocks, err := h.svc.ListFarmerStocks(c.Request.Context(), farmerID)
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	p := parsePagination(c)
+
+	stocks, total, err := h.svc.ListFarmerStocks(c.Request.Context(), farmerID, p)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -93,6 +113,7 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 		out = append(out, gin.H{
 			"stock_id":            st.ID,
 			"commodity":           st.Commodity,
+			"commodity_slug":      st.CommoditySlug,
 			"estimated_volume_kg": st.EstimatedVolumeKg,
 			"allocated_volume_kg": st.AllocatedVolumeKg,
 			"available_volume_kg": st.AvailableVolumeKg,
@@ -101,28 +122,31 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 			"pool_status":         st.PoolStatus,
 		})
 	}
-	response.OK(c, out)
+	response.OKWithMeta(c, out, p.Page, p.Limit, total)
 }
 
-// GET /v1/farmer/allocations
+// GET /v1/farmer/allocations?page=1&limit=20
 func (h *Modul1Handler) ListFarmerAllocations(c *gin.Context) {
-	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
-	if farmerID == "" {
-		response.Fail(c, http.StatusBadRequest, "MISSING_FARMER_ID", "farmer_id wajib disertakan untuk menjaga privasi kuota antar-petani")
-		return
-	}
-	allocs, err := h.svc.ListFarmerAllocations(c.Request.Context(), farmerID)
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	p := parsePagination(c)
+
+	allocs, total, err := h.svc.ListFarmerAllocations(c.Request.Context(), farmerID, p)
 	if err != nil {
 		handleServiceError(c, err)
 		return
 	}
-	response.OK(c, allocs)
+	response.OKWithMeta(c, allocs, p.Page, p.Limit, total)
 }
 
 // POST /v1/buyer/smart-pool-search
 func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	if buyerID == "" {
+		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas pembeli tidak ditemukan pada token")
+		return
+	}
+
 	var req struct {
-		BuyerID          string `json:"buyer_id"`
 		PromptText       string `json:"prompt_text" binding:"required"`
 		DeliveryDate     string `json:"delivery_date"`
 		DeliveryLocation struct {
@@ -133,11 +157,6 @@ func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
-		return
-	}
-	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.BuyerID, c.GetHeader("X-Buyer-ID"))
-	if buyerID == "" {
-		response.Fail(c, http.StatusBadRequest, "MISSING_BUYER_ID", "buyer_id wajib disertakan")
 		return
 	}
 
@@ -157,20 +176,20 @@ func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
 }
 
 // POST /v1/buyer/orders
+// Audit 1.1: agreed_price_per_kg is intentionally NOT accepted from client; locked from package_id in DB.
 func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	if buyerID == "" {
+		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas pembeli tidak ditemukan pada token")
+		return
+	}
+
 	var req struct {
-		BuyerID          string `json:"buyer_id"`
-		PackageID        string `json:"package_id" binding:"required"`
-		AgreedPricePerKg int64  `json:"agreed_price_per_kg" binding:"required,gt=0"`
-		DeliveryDate     string `json:"delivery_date"`
+		PackageID    string `json:"package_id" binding:"required"`
+		DeliveryDate string `json:"delivery_date"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
-		return
-	}
-	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.BuyerID, c.GetHeader("X-Buyer-ID"))
-	if buyerID == "" {
-		response.Fail(c, http.StatusBadRequest, "MISSING_BUYER_ID", "buyer_id wajib disertakan")
 		return
 	}
 
@@ -185,10 +204,10 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	}
 
 	order, err := h.svc.CheckoutOrder(c.Request.Context(), service.CheckoutOrderInput{
-		BuyerID:          buyerID,
-		PackageID:        req.PackageID,
-		AgreedPricePerKg: req.AgreedPricePerKg,
-		DeliveryDate:     deliveryDate,
+		BuyerID:        buyerID,
+		PackageID:      req.PackageID,
+		DeliveryDate:   deliveryDate,
+		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
 		handleServiceError(c, err)
@@ -196,17 +215,21 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	}
 
 	response.Created(c, gin.H{
-		"order_id":        order.ID,
-		"order_status":    order.OrderStatus,
-		"total_volume_kg": order.TotalVolumeKg,
-		"total_amount":    order.TotalAmount,
+		"order_id":            order.ID,
+		"invoice_number":      order.InvoiceNumber,
+		"order_status":        order.OrderStatus,
+		"total_volume_kg":     order.TotalVolumeKg,
+		"agreed_price_per_kg": order.AgreedPricePerKg,
+		"total_amount":        order.TotalAmount,
 	})
 }
 
-// GET /v1/buyer/orders
+// GET /v1/buyer/orders?page=1&limit=20
 func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
-	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("buyer_id"), c.GetHeader("X-Buyer-ID"))
-	orders, err := h.svc.ListBuyerOrders(c.Request.Context(), buyerID)
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	p := parsePagination(c)
+
+	orders, total, err := h.svc.ListBuyerOrders(c.Request.Context(), buyerID, p)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -228,15 +251,32 @@ func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
 			"created_at":          o.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	response.OK(c, out)
+	response.OKWithMeta(c, out, p.Page, p.Limit, total)
 }
 
 // GET /v1/buyer/orders/:order_id
+// Audit 1.3: Returns anonymized allocations (allocation_id + farmer_alias, never farmer_id) for handover UI.
 func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
-	order, err := h.svc.GetBuyerOrder(c.Request.Context(), c.Param("order_id"))
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	order, err := h.svc.GetBuyerOrder(c.Request.Context(), c.Param("order_id"), buyerID)
 	if err != nil {
 		handleServiceError(c, err)
 		return
+	}
+
+	allocs := make([]gin.H, 0, len(order.Allocations))
+	for _, a := range order.Allocations {
+		alias := a.FarmerAlias
+		if alias == "" {
+			alias = "Petani (" + a.District + ")"
+		}
+		allocs = append(allocs, gin.H{
+			"allocation_id":     a.ID,
+			"farmer_alias":      alias,
+			"allocated_kg":      a.AllocatedKg,
+			"share_percentage":  a.SharePercentage,
+			"allocation_status": a.AllocationStatus,
+		})
 	}
 
 	history := make([]gin.H, 0, len(order.RepoolingEvents))
@@ -255,17 +295,20 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		"total_volume_kg":        order.TotalVolumeKg,
 		"agreed_price_per_kg":    order.AgreedPricePerKg,
 		"total_amount":           order.TotalAmount,
+		"price_adjustment":       order.PriceAdjustment,
 		"estimated_harvest_date": order.EstimatedHarvestDate.Format("2006-01-02"),
 		"delivery_date":          order.DeliveryDate.Format("2006-01-02"),
 		"arrival_freshness_days": order.ArrivalFreshnessDays,
 		"origin_area":            order.OriginArea,
 		"farmer_count":           order.FarmerCount,
+		"allocations":            allocs,
 		"repooling_history":      history,
 	})
 }
 
 // PATCH /v1/farmer/allocations/:allocation_id/respond
 func (h *Modul1Handler) RespondAllocation(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
 		Action            string  `json:"action" binding:"required,oneof=ACCEPT PARTIAL_OR_REJECT"`
 		ConfirmedVolumeKg float64 `json:"confirmed_volume_kg"`
@@ -278,6 +321,7 @@ func (h *Modul1Handler) RespondAllocation(c *gin.Context) {
 
 	res, err := h.svc.RespondAllocation(c.Request.Context(), service.RespondAllocationInput{
 		AllocationID:      c.Param("allocation_id"),
+		FarmerID:          farmerID,
 		Action:            req.Action,
 		ConfirmedVolumeKg: req.ConfirmedVolumeKg,
 		Reason:            req.Reason,
@@ -291,6 +335,7 @@ func (h *Modul1Handler) RespondAllocation(c *gin.Context) {
 
 // POST /v1/orders/:order_id/handover
 func (h *Modul1Handler) CompleteHandover(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
 		ActualDeliveries []service.ActualDeliveryInput `json:"actual_deliveries" binding:"required,min=1,dive"`
 	}
@@ -299,12 +344,18 @@ func (h *Modul1Handler) CompleteHandover(c *gin.Context) {
 		return
 	}
 
-	res, err := h.svc.CompleteHandover(c.Request.Context(), c.Param("order_id"), req.ActualDeliveries)
+	res, err := h.svc.CompleteHandover(c.Request.Context(), c.Param("order_id"), buyerID, req.ActualDeliveries)
 	if err != nil {
 		handleServiceError(c, err)
 		return
 	}
 	response.OK(c, res)
+}
+
+func parsePagination(c *gin.Context) service.PaginationParams {
+	page, _ := strconv.Atoi(c.Query("page"))
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	return service.NormalizePagination(page, limit)
 }
 
 func handleServiceError(c *gin.Context, err error) {
@@ -313,6 +364,10 @@ func handleServiceError(c *gin.Context, err error) {
 		response.Fail(c, http.StatusBadRequest, "MISSING_PARAMETERS", err.Error())
 	case errors.Is(err, service.ErrInvalidInput):
 		response.Fail(c, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	case errors.Is(err, service.ErrForbidden):
+		response.Fail(c, http.StatusForbidden, "FORBIDDEN", err.Error())
+	case errors.Is(err, service.ErrPackageExpired):
+		response.Fail(c, http.StatusGone, "PACKAGE_EXPIRED", err.Error())
 	case errors.Is(err, service.ErrInsufficientStock):
 		response.Fail(c, http.StatusConflict, "INSUFFICIENT_STOCK", err.Error())
 	case errors.Is(err, service.ErrNotFound):
@@ -333,5 +388,4 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// Ensure model import stays linked to storage constants if needed by validation docs.
 var _ = model.StorageRoomTemp

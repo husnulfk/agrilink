@@ -1,14 +1,23 @@
 package response
 
 import (
+	"math"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
+type Meta struct {
+	Page       int   `json:"page"`
+	Limit      int   `json:"limit"`
+	TotalItems int64 `json:"total_items"`
+	TotalPages int   `json:"total_pages"`
+}
+
 type SuccessEnvelope struct {
 	Status string `json:"status"`
 	Data   any    `json:"data,omitempty"`
+	Meta   *Meta  `json:"meta,omitempty"`
 }
 
 type ErrorEnvelope struct {
@@ -21,6 +30,20 @@ func OK(c *gin.Context, data any) {
 	c.JSON(http.StatusOK, SuccessEnvelope{
 		Status: "success",
 		Data:   data,
+	})
+}
+
+func OKWithMeta(c *gin.Context, data any, page, limit int, total int64) {
+	totalPages := int(math.Ceil(float64(total) / float64(limit)))
+	c.JSON(http.StatusOK, SuccessEnvelope{
+		Status: "success",
+		Data:   data,
+		Meta: &Meta{
+			Page:       page,
+			Limit:      limit,
+			TotalItems: total,
+			TotalPages: totalPages,
+		},
 	})
 }
 

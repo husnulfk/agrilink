@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"agrilink/internal/config"
 	"agrilink/internal/database"
@@ -27,6 +28,12 @@ func main() {
 	logger := newLogger(cfg.App.Env)
 	slog.SetDefault(logger)
 
+	// Fail-closed in production if JWT_SECRET is not overridden from the dev fallback.
+	if cfg.App.Env == "production" && cfg.Auth.JWTSecret == "agrilink-dev-secret-change-in-production" {
+		logger.Error("JWT_SECRET must be set to a strong secret in production")
+		os.Exit(1)
+	}
+
 	db, err := database.NewPostgres(cfg.Database, cfg.App.Env)
 	if err != nil {
 		logger.Error("failed to initialize database", "error", err)
@@ -44,12 +51,18 @@ func main() {
 	}
 
 	tokenManager := service.NewTokenManager(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, cfg.Auth.RefreshTokenTTL)
+	modul1Svc := service.NewModul1Service(db)
 	healthHandler := handler.NewHealthHandler(cfg.App.Name, func(ctx context.Context) error {
 		return database.Ping(ctx, db)
 	})
 	authHandler := handler.NewAuthHandler(service.NewAuthService(db, tokenManager))
-	modul1Handler := handler.NewModul1Handler(service.NewModul1Service(db))
+	modul1Handler := handler.NewModul1Handler(modul1Svc)
 	marketPriceHandler := handler.NewMarketPriceHandler(service.NewMarketPriceService(db))
+
+	// Background SLA worker auto-repools ghosted farmer allocations past 24h deadline (Audit 2.3).
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go modul1Svc.StartAllocationSLAWorker(workerCtx, 5*time.Minute, logger)
 
 	engine := router.New(router.Dependencies{
 		Config:             cfg,
@@ -89,6 +102,7 @@ func main() {
 		os.Exit(1)
 	}
 
+	stopWorker()
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
 	defer cancel()
 

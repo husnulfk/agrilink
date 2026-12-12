@@ -3,6 +3,7 @@ package router
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"agrilink/internal/config"
 	"agrilink/internal/handler"
@@ -25,7 +26,7 @@ type Dependencies struct {
 	MarketPriceHandler *handler.MarketPriceHandler
 }
 
-// New constructs and configures the Gin HTTP engine with middleware, auth, and versioned Modul 1 routes.
+// New constructs and configures the Gin HTTP engine with security headers, RBAC, and versioned routes.
 func New(deps Dependencies) *gin.Engine {
 	if deps.Config.App.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -36,6 +37,7 @@ func New(deps Dependencies) *gin.Engine {
 		middleware.RequestID(),
 		middleware.Recovery(deps.Logger),
 		middleware.Logger(deps.Logger),
+		middleware.SecurityHeaders(),
 		middleware.CORS(deps.Config.CORS.AllowedOrigins),
 	)
 
@@ -44,19 +46,25 @@ func New(deps Dependencies) *gin.Engine {
 
 	v1 := r.Group("/v1")
 
-	// Auth routes (public sign-up/sign-in/refresh + authenticated profile)
+	// Auth routes with per-IP rate limiting (supports both /signup|/signin and /register|/login aliases)
 	if deps.AuthHandler != nil {
 		auth := v1.Group("/auth")
+		auth.Use(middleware.RateLimit(30, time.Minute))
 		auth.POST("/signup", deps.AuthHandler.SignUp)
+		auth.POST("/register", deps.AuthHandler.SignUp)
 		auth.POST("/signin", deps.AuthHandler.SignIn)
+		auth.POST("/login", deps.AuthHandler.SignIn)
 		auth.POST("/refresh", deps.AuthHandler.Refresh)
 		if deps.TokenManager != nil {
 			auth.GET("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.Me)
 		}
 	}
 
-	// Versioned API v1 Modul 1 routes protected by JWT + RBAC
+	// Versioned API v1 Modul 1 routes protected by strict JWT + RBAC
 	if deps.Modul1Handler != nil {
+		// Public master commodity catalog for frontend dropdowns (Audit 3.2)
+		v1.GET("/commodities", deps.Modul1Handler.ListCommodities)
+
 		farmer := v1.Group("/farmer")
 		buyer := v1.Group("/buyer")
 		orders := v1.Group("/orders")
@@ -64,7 +72,8 @@ func New(deps Dependencies) *gin.Engine {
 			authMW := middleware.RequireAuth(deps.TokenManager)
 			farmer.Use(authMW, middleware.RequireRole(model.RoleFarmer))
 			buyer.Use(authMW, middleware.RequireRole(model.RoleBuyer))
-			orders.Use(authMW, middleware.RequireRole(model.RoleBuyer, model.RoleFarmer))
+			// Audit 1.3: Explicitly restrict /handover to BUYER role
+			orders.Use(authMW, middleware.RequireRole(model.RoleBuyer))
 		}
 
 		farmer.POST("/stocks", deps.Modul1Handler.CreateFarmerStock)

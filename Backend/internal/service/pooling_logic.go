@@ -13,13 +13,20 @@ import (
 )
 
 const (
-	MaxPoolingRadiusKm = 30.0
-	BufferStockRatio   = 0.07 // 7% buffer within PRD 5-10% range
+	MaxPoolingRadiusKm   = 30.0
+	BufferStockRatio     = 0.07 // 7% standby buffer within PRD 5-10% range (not billed to buyer)
+	PackageTTL           = 15 * time.Minute
+	FarmerResponseSLATTL = 24 * time.Hour
 )
+
+// WIBZone is Asia/Jakarta (UTC+7), used for all relative date parsing in buyer prompts (Audit 4.2).
+var WIBZone = time.FixedZone("WIB", 7*3600)
 
 var (
 	ErrMissingParameters = errors.New("Mohon sertakan komoditas, jumlah kebutuhan (kg), dan jadwal pengiriman agar Agent AI dapat mencocokkan stok panen.")
 	ErrInsufficientStock = errors.New("Stok petani di radius 30 km belum mencukupi kebutuhan volume saat ini.")
+	ErrPackageExpired    = errors.New("Paket Smart Pooling sudah kedaluwarsa (>15 menit). Silakan lakukan pencarian ulang.")
+	ErrForbidden         = errors.New("Anda tidak memiliki akses ke resource ini.")
 	ErrNotFound          = errors.New("data tidak ditemukan")
 	ErrConflict          = errors.New("operasi tidak dapat diproses pada status saat ini")
 	ErrInvalidInput      = errors.New("input tidak valid")
@@ -27,6 +34,7 @@ var (
 
 type ParsedIntent struct {
 	Commodity          string  `json:"commodity"`
+	CommoditySlug      string  `json:"commodity_slug"`
 	RequestedVolumeKg  float64 `json:"requested_volume_kg"`
 	DeliveryDate       string  `json:"delivery_date"`
 	BuyerBidPricePerKg int64   `json:"buyer_bid_price_per_kg"`
@@ -41,7 +49,8 @@ type PriceBenchmarkResult struct {
 }
 
 type RevenueShare struct {
-	FarmerID        string  `json:"farmer_id"`
+	AllocationID    string  `json:"allocation_id"`
+	FarmerAlias     string  `json:"farmer_alias"`
 	ActualWeightKg  float64 `json:"actual_weight_kg"`
 	SharePercentage float64 `json:"share_percentage"`
 	PayoutAmount    int64   `json:"payout_amount"`
@@ -50,18 +59,19 @@ type RevenueShare struct {
 var commodityAliases = []struct {
 	keyword   string
 	canonical string
+	slug      string
 }{
-	{"cabai rawit", "Cabai Rawit Merah"},
-	{"cabe rawit", "Cabai Rawit Merah"},
-	{"cabai merah keriting", "Cabai Merah Keriting"},
-	{"cabai merah", "Cabai Merah Keriting"},
-	{"cabe merah", "Cabai Merah Keriting"},
-	{"cabai", "Cabai Merah Keriting"},
-	{"cabe", "Cabai Merah Keriting"},
-	{"tomat merah", "Tomat Merah"},
-	{"tomat", "Tomat Merah"},
-	{"bawang merah", "Bawang Merah"},
-	{"kentang", "Kentang"},
+	{"cabai rawit", "Cabai Rawit Merah", "cabai_rawit_merah"},
+	{"cabe rawit", "Cabai Rawit Merah", "cabai_rawit_merah"},
+	{"cabai merah keriting", "Cabai Merah Keriting", "cabai_merah_keriting"},
+	{"cabai merah", "Cabai Merah Keriting", "cabai_merah_keriting"},
+	{"cabe merah", "Cabai Merah Keriting", "cabai_merah_keriting"},
+	{"cabai", "Cabai Merah Keriting", "cabai_merah_keriting"},
+	{"cabe", "Cabai Merah Keriting", "cabai_merah_keriting"},
+	{"tomat merah", "Tomat Merah", "tomat_merah"},
+	{"tomat", "Tomat Merah", "tomat_merah"},
+	{"bawang merah", "Bawang Merah", "bawang_merah"},
+	{"kentang", "Kentang", "kentang"},
 }
 
 var (
@@ -70,15 +80,17 @@ var (
 	reISODate = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
 )
 
-// ParseBuyerPrompt extracts commodity, volume, delivery date, and bid price from natural Indonesian text.
-// shortcut: regex/keyword parser for MVP; upgrade to LLM tool-calling when external AI key is configured.
+// ParseBuyerPrompt extracts commodity, volume, delivery date (resolved in WIB/Asia/Jakarta), and bid price.
+// shortcut: deterministic regex/keyword parser for MVP; upgrade to LLM Structured Output when external AI key is configured.
 func ParseBuyerPrompt(promptText, explicitDeliveryDate string, now time.Time) (ParsedIntent, error) {
 	lower := strings.ToLower(promptText)
+	nowWIB := now.In(WIBZone)
 	var out ParsedIntent
 
 	for _, entry := range commodityAliases {
 		if strings.Contains(lower, entry.keyword) {
 			out.Commodity = entry.canonical
+			out.CommoditySlug = entry.slug
 			break
 		}
 	}
@@ -113,7 +125,7 @@ func ParseBuyerPrompt(promptText, explicitDeliveryDate string, now time.Time) (P
 		out.DeliveryDate = explicitDeliveryDate
 	} else if m := reISODate.FindStringSubmatch(lower); len(m) == 2 {
 		out.DeliveryDate = m[1]
-	} else if d, ok := parseIndonesianDateHint(lower, now); ok {
+	} else if d, ok := parseIndonesianDateHint(lower, nowWIB); ok {
 		out.DeliveryDate = d.Format("2006-01-02")
 	}
 
@@ -123,8 +135,8 @@ func ParseBuyerPrompt(promptText, explicitDeliveryDate string, now time.Time) (P
 	return out, nil
 }
 
-func parseIndonesianDateHint(lower string, now time.Time) (time.Time, bool) {
-	base := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+func parseIndonesianDateHint(lower string, nowWIB time.Time) (time.Time, bool) {
+	base := time.Date(nowWIB.Year(), nowWIB.Month(), nowWIB.Day(), 0, 0, 0, 0, WIBZone)
 	if strings.Contains(lower, "besok") {
 		return base.AddDate(0, 0, 1), true
 	}
@@ -202,8 +214,20 @@ func CalculateBaseShelfLife(commodity, storageMethod string) int {
 	}
 }
 
-// CalculateArrivalFreshnessDays estimates minimum remaining freshness days upon arrival at buyer (FR-1.4).
-// shortcut: estimates transit duration from straight-line distance (<=30 km = same-day, >30 km = +1 day); upgrade with routing API if needed.
+func shelfLifeFromCatalog(c model.Commodity, storageMethod string) int {
+	switch storageMethod {
+	case model.StorageRoomTemp:
+		return c.ShelfLifeRoomTemp
+	case model.StorageColdStorage:
+		return c.ShelfLifeColdStorage
+	default:
+		return c.ShelfLifeVentilatedShade
+	}
+}
+
+// CalculateArrivalFreshnessDays returns the deterministic worst-case (minimum) remaining freshness days
+// across all participating farmers upon arrival at buyer location (Audit 3.3).
+// shortcut: estimates transit duration from straight-line distance (<=30 km = same-day, >30 km = +1 day).
 func CalculateArrivalFreshnessDays(stocks []model.FarmerStock, deliveryDate time.Time, maxDistanceKm float64) int {
 	if len(stocks) == 0 {
 		return 0
@@ -241,26 +265,33 @@ func HaversineKm(lat1, lng1, lat2, lng2 float64) float64 {
 	return 2 * earthRadiusKm * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
 
-// CalculateProportionalSplit computes each farmer's revenue strictly proportional to actual weight delivered.
-func CalculateProportionalSplit(deliveries []struct {
-	FarmerID       string
+// AllocationWeight pairs an allocation with its actual weighed delivery.
+type AllocationWeight struct {
+	AllocationID   string
+	FarmerAlias    string
 	ActualWeightKg float64
-}, agreedPricePerKg int64) (totalWeight float64, totalValue int64, shares []RevenueShare) {
+}
+
+// CalculateActualPayouts computes each farmer's payout directly as actual_weight_kg * agreed_price_per_kg
+// in integer Rupiah (BIGINT) without decimal percentage rounding drift, ensuring sum(payouts) == totalValue (Audit 3.1 & Runtime 4.1).
+func CalculateActualPayouts(deliveries []AllocationWeight, agreedPricePerKg int64) (totalWeight float64, totalValue int64, shares []RevenueShare) {
 	for _, d := range deliveries {
 		totalWeight += d.ActualWeightKg
 	}
 	if totalWeight <= 0 {
 		return 0, 0, nil
 	}
-	totalValue = int64(math.Round(totalWeight * float64(agreedPricePerKg)))
+
 	shares = make([]RevenueShare, 0, len(deliveries))
 	for _, d := range deliveries {
-		ratio := d.ActualWeightKg / totalWeight
+		payout := int64(math.Round(d.ActualWeightKg * float64(agreedPricePerKg)))
+		totalValue += payout
 		shares = append(shares, RevenueShare{
-			FarmerID:        d.FarmerID,
+			AllocationID:    d.AllocationID,
+			FarmerAlias:     d.FarmerAlias,
 			ActualWeightKg:  d.ActualWeightKg,
-			SharePercentage: math.Round(ratio*1000) / 10,
-			PayoutAmount:    int64(math.Round(ratio * float64(totalValue))),
+			SharePercentage: math.Round((d.ActualWeightKg/totalWeight)*1000) / 10,
+			PayoutAmount:    payout,
 		})
 	}
 	return totalWeight, totalValue, shares

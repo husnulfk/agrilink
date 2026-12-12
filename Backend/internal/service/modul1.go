@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,8 +18,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Modul1Service implements AgriLink Modul 1: Farmer Stock Pool, Agent AI Buyer Smart Pooling,
-// Pre-Order Checkout, H-3 Auto Re-Pooling, and Proportional Handover Split.
+// Modul1Service implements AgriLink Modul 1 with transactional integrity, deadlock-free locking,
+// idempotency, RBAC ownership enforcement, and automatic H-3 re-pooling.
 type Modul1Service struct {
 	db *gorm.DB
 }
@@ -26,9 +28,65 @@ func NewModul1Service(db *gorm.DB) *Modul1Service {
 	return &Modul1Service{db: db}
 }
 
+// PaginationParams bounds all list endpoints (Runtime Audit 4.2).
+type PaginationParams struct {
+	Page  int
+	Limit int
+}
+
+func NormalizePagination(page, limit int) PaginationParams {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return PaginationParams{Page: page, Limit: limit}
+}
+
+func (p PaginationParams) Offset() int {
+	return (p.Page - 1) * p.Limit
+}
+
+// ListCommodities returns the master commodity catalog for frontend dropdowns (Audit 3.2).
+func (s *Modul1Service) ListCommodities(ctx context.Context) ([]model.Commodity, error) {
+	var items []model.Commodity
+	if err := s.db.WithContext(ctx).Order("display_name ASC").Find(&items).Error; err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (s *Modul1Service) resolveCommodity(ctx context.Context, rawSlugOrName string) (*model.Commodity, error) {
+	slug := NormalizeSlug(rawSlugOrName)
+	if slug == "" {
+		return nil, ErrInvalidInput
+	}
+	var c model.Commodity
+	err := s.db.WithContext(ctx).Where("slug = ? OR LOWER(display_name) = LOWER(?)", slug, strings.TrimSpace(rawSlugOrName)).First(&c).Error
+	if err == nil {
+		return &c, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	// Fallback to canonical alias table if farmer typed a common variant like "cabai merah".
+	for _, a := range commodityAliases {
+		if strings.Contains(strings.ToLower(rawSlugOrName), a.keyword) {
+			if err2 := s.db.WithContext(ctx).Where("slug = ?", a.slug).First(&c).Error; err2 == nil {
+				return &c, nil
+			}
+		}
+	}
+	return nil, ErrInvalidInput
+}
+
 type CreateStockInput struct {
 	FarmerID          string
-	Commodity         string
+	Commodity         string // accepts commodity_slug or display_name
 	EstimatedVolumeKg float64
 	HarvestDate       time.Time
 	StorageMethod     string
@@ -39,16 +97,22 @@ type CreateStockInput struct {
 }
 
 func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInput) (*model.FarmerStock, error) {
+	cat, err := s.resolveCommodity(ctx, in.Commodity)
+	if err != nil {
+		return nil, fmt.Errorf("%w: komoditas tidak terdaftar di katalog master", ErrInvalidInput)
+	}
+
 	stock := &model.FarmerStock{
 		ID:                "stk_" + shortID(),
 		FarmerID:          in.FarmerID,
-		Commodity:         in.Commodity,
+		Commodity:         cat.DisplayName,
+		CommoditySlug:     cat.Slug,
 		EstimatedVolumeKg: in.EstimatedVolumeKg,
 		AllocatedVolumeKg: 0,
 		AvailableVolumeKg: in.EstimatedVolumeKg,
 		HarvestDate:       in.HarvestDate,
 		StorageMethod:     in.StorageMethod,
-		BaseShelfLifeDays: CalculateBaseShelfLife(in.Commodity, in.StorageMethod),
+		BaseShelfLifeDays: shelfLifeFromCatalog(*cat, in.StorageMethod),
 		District:          in.District,
 		Regency:           in.Regency,
 		Lat:               in.Lat,
@@ -61,16 +125,22 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 	return stock, nil
 }
 
-func (s *Modul1Service) ListFarmerStocks(ctx context.Context, farmerID string) ([]model.FarmerStock, error) {
-	q := s.db.WithContext(ctx).Order("harvest_date ASC, created_at DESC")
-	if farmerID != "" {
-		q = q.Where("farmer_id = ?", farmerID)
+func (s *Modul1Service) ListFarmerStocks(ctx context.Context, farmerID string, p PaginationParams) ([]model.FarmerStock, int64, error) {
+	if farmerID == "" {
+		return nil, 0, ErrForbidden
 	}
+	base := s.db.WithContext(ctx).Model(&model.FarmerStock{}).Where("farmer_id = ?", farmerID)
+
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
 	var stocks []model.FarmerStock
-	if err := q.Find(&stocks).Error; err != nil {
-		return nil, err
-	}
-	return stocks, nil
+	err := base.Order("harvest_date ASC, created_at DESC").
+		Limit(p.Limit).Offset(p.Offset()).
+		Find(&stocks).Error
+	return stocks, total, err
 }
 
 type FarmerAllocationView struct {
@@ -85,13 +155,19 @@ type FarmerAllocationView struct {
 	PriceStatus           string  `json:"price_status"`
 	EstimatedGrossRevenue int64   `json:"estimated_gross_revenue"`
 	HarvestDeadline       string  `json:"harvest_deadline"`
+	ResponseDeadline      string  `json:"response_deadline,omitempty"`
 	AllocationStatus      string  `json:"allocation_status"`
 }
 
-// ListFarmerAllocations enforces inter-farmer privacy: only returns allocations for the requesting farmerID.
-func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID string) ([]FarmerAllocationView, error) {
+// ListFarmerAllocations enforces strict inter-farmer privacy (WHERE farmer_id = jwt.user_id) with single JOIN query (zero N+1).
+func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID string, p PaginationParams) ([]FarmerAllocationView, int64, error) {
 	if farmerID == "" {
-		return nil, ErrInvalidInput
+		return nil, 0, ErrForbidden
+	}
+
+	var total int64
+	if err := s.db.WithContext(ctx).Model(&model.OrderAllocation{}).Where("farmer_id = ?", farmerID).Count(&total).Error; err != nil {
+		return nil, 0, err
 	}
 
 	var rows []struct {
@@ -110,13 +186,18 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 		Joins("JOIN orders ON orders.id = order_allocations.order_id").
 		Where("order_allocations.farmer_id = ?", farmerID).
 		Order("order_allocations.created_at DESC").
+		Limit(p.Limit).Offset(p.Offset()).
 		Scan(&rows).Error
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	out := make([]FarmerAllocationView, 0, len(rows))
 	for _, r := range rows {
+		var respDeadline string
+		if !r.ResponseDeadline.IsZero() {
+			respDeadline = r.ResponseDeadline.UTC().Format(time.RFC3339)
+		}
 		out = append(out, FarmerAllocationView{
 			AllocationID:          r.ID,
 			OrderID:               r.OrderID,
@@ -129,10 +210,11 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 			PriceStatus:           r.PriceStatus,
 			EstimatedGrossRevenue: int64(math.Round(r.AllocatedKg * float64(r.AgreedPricePerKg))),
 			HarvestDeadline:       r.HarvestDeadline.Format("2006-01-02"),
+			ResponseDeadline:      respDeadline,
 			AllocationStatus:      r.AllocationStatus,
 		})
 	}
-	return out, nil
+	return out, total, nil
 }
 
 type SmartPoolSearchInput struct {
@@ -152,6 +234,7 @@ type SmartPoolSearchOutput struct {
 
 type PoolingPackageView struct {
 	PackageID            string               `json:"package_id"`
+	ExpiresAt            string               `json:"expires_at"`
 	TotalVolumeKg        float64              `json:"total_volume_kg"`
 	BufferStockKg        float64              `json:"buffer_stock_kg"`
 	FarmerCount          int                  `json:"farmer_count"`
@@ -169,7 +252,8 @@ type PackageAllocOutput struct {
 	SharePercentage float64 `json:"share_percentage"`
 }
 
-// SmartPoolSearch parses buyer prompt, checks price benchmark, and builds a 30km Smart Pooling package.
+// SmartPoolSearch parses buyer prompt in WIB timezone, validates price vs curated DB benchmark,
+// and constructs a 15-minute TTL Smart Pooling package using the composite pool index.
 func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchInput) (*SmartPoolSearchOutput, error) {
 	intent, err := ParseBuyerPrompt(in.PromptText, in.DeliveryDate, time.Now())
 	if err != nil {
@@ -177,10 +261,10 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 	}
 	deliveryDate, _ := time.Parse("2006-01-02", intent.DeliveryDate)
 
-	// FR-1.2: Look up curated reference price from local market_prices table.
+	// FR-1.2 & FR-2.2: Deterministic lookup from curated market_prices table.
 	var ref model.MarketPrice
 	err = s.db.WithContext(ctx).
-		Where("LOWER(commodity) = LOWER(?)", intent.Commodity).
+		Where("commodity_slug = ? AND region_slug = ?", intent.CommoditySlug, DefaultRegionSlug).
 		Order("price_date DESC").
 		First(&ref).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -191,10 +275,14 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 	}
 	benchmark := EvaluatePriceBenchmark(intent.BuyerBidPricePerKg, ref)
 
-	// FR-1.3: Find active stocks within 30 km whose harvest date fits the delivery schedule.
+	// FR-1.3 & Runtime Audit 4.3: Query uses composite index (commodity_slug, pool_status, harvest_date).
 	var candidates []model.FarmerStock
 	err = s.db.WithContext(ctx).
-		Where("LOWER(commodity) = LOWER(?) AND available_volume_kg > 0 AND harvest_date <= ?", intent.Commodity, deliveryDate).
+		Where("commodity_slug = ? AND pool_status IN ? AND harvest_date <= ? AND available_volume_kg > 0",
+			intent.CommoditySlug,
+			[]string{model.PoolStatusActive, model.PoolStatusPartial},
+			deliveryDate,
+		).
 		Find(&candidates).Error
 	if err != nil {
 		return nil, err
@@ -212,7 +300,7 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		}
 		elapsed := int(deliveryDate.Sub(st.HarvestDate).Hours() / 24)
 		if elapsed >= st.BaseShelfLifeDays {
-			continue // would expire before arrival
+			continue
 		}
 		nearby = append(nearby, scoredStock{stock: st, dist: dist})
 	}
@@ -223,22 +311,21 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		return nearby[i].stock.BaseShelfLifeDays > nearby[j].stock.BaseShelfLifeDays
 	})
 
-	// Greedily allocate requested volume across nearest farmers.
 	remaining := intent.RequestedVolumeKg
 	var items []model.PoolingPackageItem
 	var usedStocks []model.FarmerStock
 	var maxDist float64
-	var totalSpareInRadius float64
+	var totalStandbyInRadius float64
 	var earliestHarvest time.Time
 
 	for _, sc := range nearby {
 		if remaining <= 0 {
-			totalSpareInRadius += sc.stock.AvailableVolumeKg
+			totalStandbyInRadius += sc.stock.AvailableVolumeKg
 			continue
 		}
 		take := math.Min(remaining, sc.stock.AvailableVolumeKg)
 		remaining -= take
-		totalSpareInRadius += sc.stock.AvailableVolumeKg - take
+		totalStandbyInRadius += sc.stock.AvailableVolumeKg - take
 
 		if sc.dist > maxDist {
 			maxDist = sc.dist
@@ -264,12 +351,13 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		return nil, ErrInsufficientStock
 	}
 
-	// PRD FR-1.3: 5-10% buffer stock from remaining capacity in the same radius.
+	// Audit 2.2: Buffer 5-10% is standby capacity in the same 30 km radius (not billed to buyer).
 	targetBuffer := math.Ceil(intent.RequestedVolumeKg * BufferStockRatio)
-	bufferKg := math.Min(targetBuffer, totalSpareInRadius)
+	bufferKg := math.Min(targetBuffer, totalStandbyInRadius)
 
 	freshness := CalculateArrivalFreshnessDays(usedStocks, deliveryDate, maxDist)
 	originArea := formatOriginArea(usedStocks)
+	expiresAt := time.Now().UTC().Add(PackageTTL)
 
 	pkg := &model.PoolingPackage{
 		ID:                   "pool_jbr_" + shortID(),
@@ -278,6 +366,7 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		BuyerLat:             in.Lat,
 		BuyerLng:             in.Lng,
 		Commodity:            intent.Commodity,
+		CommoditySlug:        intent.CommoditySlug,
 		RequestedVolumeKg:    intent.RequestedVolumeKg,
 		BufferStockKg:        bufferKg,
 		OfferedPricePerKg:    intent.BuyerBidPricePerKg,
@@ -288,6 +377,7 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		DeliveryDate:         deliveryDate,
 		ArrivalFreshnessDays: freshness,
 		Status:               "DRAFT",
+		ExpiresAt:            expiresAt,
 		Items:                items,
 	}
 	if err := s.db.WithContext(ctx).Create(pkg).Error; err != nil {
@@ -309,6 +399,7 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		PriceBenchmark: benchmark,
 		PoolingPackage: &PoolingPackageView{
 			PackageID:            pkg.ID,
+			ExpiresAt:            pkg.ExpiresAt.Format(time.RFC3339),
 			TotalVolumeKg:        pkg.RequestedVolumeKg,
 			BufferStockKg:        pkg.BufferStockKg,
 			FarmerCount:          len(pkg.Items),
@@ -322,17 +413,31 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 }
 
 type CheckoutOrderInput struct {
-	BuyerID          string
-	PackageID        string
-	AgreedPricePerKg int64
-	DeliveryDate     time.Time
+	BuyerID        string
+	PackageID      string
+	DeliveryDate   time.Time
+	IdempotencyKey string
 }
 
-// CheckoutOrder locks a PoolingPackage into a pre-order and reserves each farmer's stock atomically.
+// CheckoutOrder atomically converts a DRAFT PoolingPackage into an Order.
+// Enforces: server-locked price (Audit 1.1), owner check (Audit 1.2), TTL (Audit 2.1),
+// idempotency via Idempotency-Key & UNIQUE(package_id) (Runtime 1), and sorted FOR UPDATE locking (Runtime 3.2).
 func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput) (*model.Order, error) {
 	var createdOrder *model.Order
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Runtime Audit 1: Check Idempotency-Key first so network retries return the existing order safely.
+		if in.IdempotencyKey != "" {
+			var existing model.Order
+			if err := tx.First(&existing, "idempotency_key = ?", in.IdempotencyKey).Error; err == nil {
+				if existing.BuyerID != in.BuyerID {
+					return ErrForbidden
+				}
+				createdOrder = &existing
+				return nil
+			}
+		}
+
 		var pkg model.PoolingPackage
 		if err := tx.Preload("Items").Clauses(clause.Locking{Strength: "UPDATE"}).
 			First(&pkg, "id = ?", in.PackageID).Error; err != nil {
@@ -341,40 +446,71 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			}
 			return err
 		}
+		if pkg.BuyerID != in.BuyerID {
+			return ErrForbidden
+		}
+
+		// Idempotent retry on already checked-out package by the same buyer.
+		if pkg.Status == "CHECKED_OUT" {
+			var existing model.Order
+			if err := tx.First(&existing, "package_id = ? AND buyer_id = ?", pkg.ID, in.BuyerID).Error; err == nil {
+				createdOrder = &existing
+				return nil
+			}
+			return ErrConflict
+		}
 		if pkg.Status != "DRAFT" {
 			return ErrConflict
 		}
+		if !pkg.ExpiresAt.IsZero() && time.Now().UTC().After(pkg.ExpiresAt) {
+			_ = tx.Model(&pkg).Update("status", "EXPIRED").Error
+			return ErrPackageExpired
+		}
 
-		// Reserve each farmer's stock row atomically.
+		// Runtime Audit 3.2: Lock all required farmer_stocks in deterministic ascending ID order to prevent deadlocks.
+		stockIDs := make([]string, 0, len(pkg.Items))
 		for _, item := range pkg.Items {
-			var st model.FarmerStock
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&st, "id = ?", item.StockID).Error; err != nil {
-				return err
-			}
-			if st.AvailableVolumeKg < item.AllocatedKg {
+			stockIDs = append(stockIDs, item.StockID)
+		}
+		slices.Sort(stockIDs)
+
+		var lockedStocks []model.FarmerStock
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id IN ?", stockIDs).
+			Order("id ASC").
+			Find(&lockedStocks).Error; err != nil {
+			return err
+		}
+		stockByID := make(map[string]*model.FarmerStock, len(lockedStocks))
+		for i := range lockedStocks {
+			stockByID[lockedStocks[i].ID] = &lockedStocks[i]
+		}
+
+		for _, item := range pkg.Items {
+			st, ok := stockByID[item.StockID]
+			if !ok || st.AvailableVolumeKg < item.AllocatedKg {
 				return ErrInsufficientStock
 			}
 			st.AllocatedVolumeKg += item.AllocatedKg
 			st.AvailableVolumeKg -= item.AllocatedKg
 			st.PoolStatus = stockStatusFromVolumes(st.AllocatedVolumeKg, st.AvailableVolumeKg)
-			if err := tx.Save(&st).Error; err != nil {
+			if err := tx.Save(st).Error; err != nil {
 				return err
 			}
 		}
 
-		price := in.AgreedPricePerKg
-		if price <= 0 {
-			price = pkg.OfferedPricePerKg
-		}
+		// Audit 1.1: Strictly use server-locked OfferedPricePerKg from PoolingPackage (never client payload).
+		price := pkg.OfferedPricePerKg
 		delivery := in.DeliveryDate
 		if delivery.IsZero() {
 			delivery = pkg.DeliveryDate
 		}
 
-		now := time.Now()
+		now := time.Now().UTC()
 		seq := shortID()
-		orderID := fmt.Sprintf("ord_%s_%s", now.Format("20060102"), seq)
-		invoiceNo := fmt.Sprintf("INV/AGR/%s/%s", now.Format("20060102"), strings.ToUpper(seq))
+		orderID := fmt.Sprintf("ord_%s_%s", now.In(WIBZone).Format("20060102"), seq)
+		invoiceNo := fmt.Sprintf("INV/AGR/%s/%s", now.In(WIBZone).Format("20060102"), strings.ToUpper(seq))
+		slaDeadline := now.Add(FarmerResponseSLATTL)
 
 		allocs := make([]model.OrderAllocation, 0, len(pkg.Items))
 		for _, item := range pkg.Items {
@@ -383,23 +519,33 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 				OrderID:          orderID,
 				StockID:          item.StockID,
 				FarmerID:         item.FarmerID,
+				FarmerAlias:      item.FarmerAlias,
 				District:         item.District,
 				AllocatedKg:      item.AllocatedKg,
 				SharePercentage:  item.SharePercentage,
 				AllocationStatus: model.AllocStatusWaiting,
 				HarvestDeadline:  pkg.EstimatedHarvestDate,
+				ResponseDeadline: slaDeadline,
 			})
+		}
+
+		var idemKeyPtr *string
+		if in.IdempotencyKey != "" {
+			k := in.IdempotencyKey
+			idemKeyPtr = &k
 		}
 
 		order := &model.Order{
 			ID:                   orderID,
 			InvoiceNumber:        invoiceNo,
 			PackageID:            pkg.ID,
+			IdempotencyKey:       idemKeyPtr,
 			BuyerID:              in.BuyerID,
 			BuyerArea:            pkg.BuyerCity,
 			BuyerLat:             pkg.BuyerLat,
 			BuyerLng:             pkg.BuyerLng,
 			Commodity:            pkg.Commodity,
+			CommoditySlug:        pkg.CommoditySlug,
 			OriginArea:           pkg.OriginArea,
 			FarmerCount:          len(allocs),
 			TotalVolumeKg:        pkg.RequestedVolumeKg,
@@ -426,34 +572,50 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 	return createdOrder, err
 }
 
-func (s *Modul1Service) ListBuyerOrders(ctx context.Context, buyerID string) ([]model.Order, error) {
-	q := s.db.WithContext(ctx).Order("created_at DESC")
-	if buyerID != "" {
-		q = q.Where("buyer_id = ?", buyerID)
+func (s *Modul1Service) ListBuyerOrders(ctx context.Context, buyerID string, p PaginationParams) ([]model.Order, int64, error) {
+	if buyerID == "" {
+		return nil, 0, ErrForbidden
 	}
+	base := s.db.WithContext(ctx).Model(&model.Order{}).Where("buyer_id = ?", buyerID)
+
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
 	var orders []model.Order
-	if err := q.Find(&orders).Error; err != nil {
-		return nil, err
-	}
-	return orders, nil
+	err := base.Order("created_at DESC").
+		Limit(p.Limit).Offset(p.Offset()).
+		Find(&orders).Error
+	return orders, total, err
 }
 
-func (s *Modul1Service) GetBuyerOrder(ctx context.Context, orderID string) (*model.Order, error) {
+// GetBuyerOrder verifies buyer ownership (Audit 1.2) and preloads anonymized allocations + repooling history (Audit 1.3).
+func (s *Modul1Service) GetBuyerOrder(ctx context.Context, orderID, buyerID string) (*model.Order, error) {
 	var order model.Order
 	err := s.db.WithContext(ctx).
+		Preload("Allocations", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("RepoolingEvents", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		First(&order, "id = ?", orderID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
-	return &order, err
+	if err != nil {
+		return nil, err
+	}
+	if order.BuyerID != buyerID {
+		return nil, ErrForbidden
+	}
+	return &order, nil
 }
 
 type RespondAllocationInput struct {
 	AllocationID      string
+	FarmerID          string // from JWT; empty only when triggered by internal SLA worker
 	Action            string // ACCEPT | PARTIAL_OR_REJECT
 	ConfirmedVolumeKg float64
 	Reason            string
+	SystemExpired     bool
 }
 
 type RespondAllocationOutput struct {
@@ -461,10 +623,12 @@ type RespondAllocationOutput struct {
 	Status             string  `json:"status"`
 	ShortfallKg        float64 `json:"shortfall_kg"`
 	RepoolingTriggered bool    `json:"repooling_triggered"`
+	RepoolingStatus    string  `json:"repooling_status,omitempty"`
 	Message            string  `json:"message"`
 }
 
-// RespondAllocation handles farmer quota confirmation or H-3 shortfall/rejection with automatic Re-Pooling.
+// RespondAllocation handles farmer confirmation or H-3 shortfall with optimistic state guard,
+// ownership enforcement, deadlock-free backup locking, and fallback states (Audit 1.2, 2.3 & Runtime 1, 3.2).
 func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocationInput) (*RespondAllocationOutput, error) {
 	var out *RespondAllocationOutput
 
@@ -475,6 +639,9 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 				return ErrNotFound
 			}
 			return err
+		}
+		if !in.SystemExpired && alloc.FarmerID != in.FarmerID {
+			return ErrForbidden
 		}
 		if alloc.AllocationStatus != model.AllocStatusWaiting {
 			return ErrConflict
@@ -490,20 +657,27 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			if confirmed <= 0 {
 				confirmed = alloc.AllocatedKg
 			}
-			alloc.ConfirmedVolumeKg = confirmed
-			alloc.AllocationStatus = model.AllocStatusConfirmed
-			if err := tx.Save(&alloc).Error; err != nil {
-				return err
+			// Runtime Audit 1: Optimistic state guard on allocation status transition.
+			res := tx.Model(&model.OrderAllocation{}).
+				Where("id = ? AND allocation_status = ?", alloc.ID, model.AllocStatusWaiting).
+				Updates(map[string]any{
+					"confirmed_volume_kg": confirmed,
+					"allocation_status":   model.AllocStatusConfirmed,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return ErrConflict
 			}
 
-			// Promote order to CONFIRMED_FOR_HARVEST if no WAITING_CONFIRMATION allocations remain.
 			var waitingCount int64
 			if err := tx.Model(&model.OrderAllocation{}).
 				Where("order_id = ? AND allocation_status = ?", order.ID, model.AllocStatusWaiting).
 				Count(&waitingCount).Error; err != nil {
 				return err
 			}
-			if waitingCount == 0 {
+			if waitingCount == 0 && order.OrderStatus == model.OrderStatusWaitingFarmer {
 				if err := tx.Model(&order).Update("order_status", model.OrderStatusConfirmed).Error; err != nil {
 					return err
 				}
@@ -511,7 +685,7 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 
 			out = &RespondAllocationOutput{
 				AllocationID:       alloc.ID,
-				Status:             alloc.AllocationStatus,
+				Status:             model.AllocStatusConfirmed,
 				ShortfallKg:        0,
 				RepoolingTriggered: false,
 				Message:            "Kuota panen berhasil dikonfirmasi.",
@@ -527,19 +701,30 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 		}
 
 		shortfall := alloc.AllocatedKg - in.ConfirmedVolumeKg
-		alloc.AllocatedKg = in.ConfirmedVolumeKg
-		alloc.ConfirmedVolumeKg = in.ConfirmedVolumeKg
-		alloc.Reason = in.Reason
-		if in.ConfirmedVolumeKg > 0 {
-			alloc.AllocationStatus = model.AllocStatusPartial
-		} else {
-			alloc.AllocationStatus = model.AllocStatusRejected
-		}
-		if err := tx.Save(&alloc).Error; err != nil {
-			return err
+		newStatus := model.AllocStatusRejected
+		if in.SystemExpired {
+			newStatus = model.AllocStatusExpired
+		} else if in.ConfirmedVolumeKg > 0 {
+			newStatus = model.AllocStatusPartial
 		}
 
-		// Reduce farmer's failing stock so it is not re-picked by auto re-pooling.
+		// Runtime Audit 1: Optimistic state guard preventing duplicate re-pooling on retries.
+		res := tx.Model(&model.OrderAllocation{}).
+			Where("id = ? AND allocation_status = ?", alloc.ID, model.AllocStatusWaiting).
+			Updates(map[string]any{
+				"allocated_kg":        in.ConfirmedVolumeKg,
+				"confirmed_volume_kg": in.ConfirmedVolumeKg,
+				"allocation_status":   newStatus,
+				"reason":              in.Reason,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrConflict
+		}
+
+		// Reduce failing farmer's stock so it is not re-picked by auto re-pooling.
 		var origStock model.FarmerStock
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&origStock, "id = ?", alloc.StockID).Error; err == nil {
 			origStock.EstimatedVolumeKg = math.Max(0, origStock.EstimatedVolumeKg-shortfall)
@@ -548,15 +733,25 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			_ = tx.Save(&origStock).Error
 		}
 
-		// Automatic Re-Pooling from backup farmers within 30 km.
+		// Lock candidate backup stocks in deterministic ID ASC order (Runtime Audit 3.2).
+		commoditySlug := order.CommoditySlug
+		if commoditySlug == "" {
+			commoditySlug = NormalizeSlug(order.Commodity)
+		}
 		var backups []model.FarmerStock
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("LOWER(commodity) = LOWER(?) AND available_volume_kg > 0 AND farmer_id <> ? AND harvest_date <= ?",
-				order.Commodity, alloc.FarmerID, order.DeliveryDate).
+			Where("commodity_slug = ? AND pool_status IN ? AND available_volume_kg > 0 AND farmer_id <> ? AND harvest_date <= ?",
+				commoditySlug,
+				[]string{model.PoolStatusActive, model.PoolStatusPartial},
+				alloc.FarmerID,
+				order.DeliveryDate,
+			).
+			Order("id ASC").
 			Find(&backups).Error; err != nil {
 			return err
 		}
 
+		// Rank already-locked backups by nearest distance to buyer.
 		sort.Slice(backups, func(i, j int) bool {
 			di := HaversineKm(order.BuyerLat, order.BuyerLng, backups[i].Lat, backups[i].Lng)
 			dj := HaversineKm(order.BuyerLat, order.BuyerLng, backups[j].Lat, backups[j].Lng)
@@ -567,6 +762,10 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 		var filled float64
 		var replacementDistricts []string
 		var lastReplacementID string
+		slaDeadline := time.Now().UTC().Add(FarmerResponseSLATTL)
+
+		var existingCount int64
+		_ = tx.Model(&model.OrderAllocation{}).Where("order_id = ?", order.ID).Count(&existingCount).Error
 
 		for i := range backups {
 			if need <= 0 {
@@ -584,16 +783,19 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 				return err
 			}
 
+			existingCount++
 			repAlloc := model.OrderAllocation{
 				ID:               "alc_" + shortID(),
 				OrderID:          order.ID,
 				StockID:          b.ID,
 				FarmerID:         b.FarmerID,
+				FarmerAlias:      fmt.Sprintf("Petani Cadangan #%d (%s)", existingCount, b.District),
 				District:         b.District,
 				AllocatedKg:      take,
 				SharePercentage:  math.Round((take/order.TotalVolumeKg)*1000) / 10,
 				AllocationStatus: model.AllocStatusWaiting,
 				HarvestDeadline:  order.EstimatedHarvestDate,
+				ResponseDeadline: slaDeadline,
 			}
 			if err := tx.Create(&repAlloc).Error; err != nil {
 				return err
@@ -604,11 +806,29 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			filled += take
 		}
 
-		note := fmt.Sprintf("%.0f kg stok dialihkan otomatis ke petani cadangan di Kec. %s", filled, strings.Join(uniqueStrings(replacementDistricts), " & "))
-		if filled == 0 {
-			note = fmt.Sprintf("Kekurangan %.0f kg belum mendapat stok cadangan di radius 30 km.", shortfall)
-		} else if in.Reason != "" {
-			note += " (" + in.Reason + ")."
+		// Audit 2.3: Explicit fallback states when replacement pool is partial or empty.
+		repoolStatus := "REPLACED"
+		var note string
+		switch {
+		case filled <= 0:
+			repoolStatus = model.OrderStatusRepoolingFailed
+			note = fmt.Sprintf("Kekurangan %.0f kg tidak mendapat stok cadangan di radius 30 km (REPOOLING_FAILED).", shortfall)
+			if err := tx.Model(&order).Update("order_status", model.OrderStatusRepoolingFailed).Error; err != nil {
+				return err
+			}
+		case filled < shortfall:
+			repoolStatus = model.OrderStatusPartialOffered
+			note = fmt.Sprintf("Hanya %.0f kg dari kekurangan %.0f kg yang berhasil dialihkan ke Kec. %s (PARTIAL_FULFILLMENT_OFFERED).",
+				filled, shortfall, strings.Join(uniqueStrings(replacementDistricts), " & "))
+			if err := tx.Model(&order).Update("order_status", model.OrderStatusPartialOffered).Error; err != nil {
+				return err
+			}
+		default:
+			note = fmt.Sprintf("%.0f kg stok dialihkan otomatis ke petani cadangan di Kec. %s",
+				filled, strings.Join(uniqueStrings(replacementDistricts), " & "))
+			if in.Reason != "" {
+				note += " (" + in.Reason + ")."
+			}
 		}
 
 		event := model.RepoolingEvent{
@@ -624,29 +844,79 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			return err
 		}
 
-		// Update active farmer count on order.
-		var activeFarmers int64
-		_ = tx.Model(&model.OrderAllocation{}).
-			Where("order_id = ? AND allocated_kg > 0", order.ID).
-			Distinct("farmer_id").Count(&activeFarmers).Error
-		if activeFarmers > 0 {
-			_ = tx.Model(&order).Update("farmer_count", int(activeFarmers)).Error
+		// Refresh snapshot columns (farmer_count & origin_area) on order (Runtime Audit 2).
+		var activeAllocs []model.OrderAllocation
+		if err := tx.Where("order_id = ? AND allocated_kg > 0", order.ID).Find(&activeAllocs).Error; err == nil && len(activeAllocs) > 0 {
+			farmers := make(map[string]struct{}, len(activeAllocs))
+			districts := make([]string, 0, len(activeAllocs))
+			for _, a := range activeAllocs {
+				farmers[a.FarmerID] = struct{}{}
+				districts = append(districts, a.District)
+			}
+			_ = tx.Model(&order).Updates(map[string]any{
+				"farmer_count": len(farmers),
+				"origin_area":  "Kec. " + strings.Join(uniqueStrings(districts), " & "),
+			}).Error
 		}
 
 		out = &RespondAllocationOutput{
 			AllocationID:       alloc.ID,
-			Status:             alloc.AllocationStatus,
+			Status:             newStatus,
 			ShortfallKg:        shortfall,
 			RepoolingTriggered: true,
-			Message:            fmt.Sprintf("Sistem otomatis mencari %.0f kg pengganti dari petani cadangan di radius terdekat (terpenuhi %.0f kg).", shortfall, filled),
+			RepoolingStatus:    repoolStatus,
+			Message:            note,
 		}
 		return nil
 	})
 	return out, err
 }
 
+// ProcessExpiredAllocations auto-rejects ghosted allocations past their 24h SLA and triggers re-pooling (Audit 2.3).
+func (s *Modul1Service) ProcessExpiredAllocations(ctx context.Context) int {
+	var expired []model.OrderAllocation
+	err := s.db.WithContext(ctx).
+		Where("allocation_status = ? AND response_deadline IS NOT NULL AND response_deadline < ?",
+			model.AllocStatusWaiting, time.Now().UTC()).
+		Limit(50).
+		Find(&expired).Error
+	if err != nil || len(expired) == 0 {
+		return 0
+	}
+
+	processed := 0
+	for _, alloc := range expired {
+		if _, err := s.RespondAllocation(ctx, RespondAllocationInput{
+			AllocationID:      alloc.ID,
+			Action:            "PARTIAL_OR_REJECT",
+			ConfirmedVolumeKg: 0,
+			Reason:            "Otomatis dialihkan: petani tidak merespons melewati batas waktu 24 jam",
+			SystemExpired:     true,
+		}); err == nil {
+			processed++
+		}
+	}
+	return processed
+}
+
+// StartAllocationSLAWorker runs a lightweight background ticker for farmer confirmation SLA timeouts.
+func (s *Modul1Service) StartAllocationSLAWorker(ctx context.Context, interval time.Duration, logger *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if n := s.ProcessExpiredAllocations(ctx); n > 0 && logger != nil {
+				logger.Info("sla_worker_processed_expired_allocations", "count", n)
+			}
+		}
+	}
+}
+
 type ActualDeliveryInput struct {
-	FarmerID       string  `json:"farmer_id" binding:"required"`
+	AllocationID   string  `json:"allocation_id" binding:"required"`
 	ActualWeightKg float64 `json:"actual_weight_kg" binding:"required,gt=0"`
 }
 
@@ -655,11 +925,13 @@ type HandoverOutput struct {
 	OrderStatus           string         `json:"order_status"`
 	TotalActualWeightKg   float64        `json:"total_actual_weight_kg"`
 	TotalTransactionValue int64          `json:"total_transaction_value"`
+	PriceAdjustment       int64          `json:"price_adjustment"`
 	RevenueDistribution   []RevenueShare `json:"revenue_distribution"`
 }
 
-// CompleteHandover records actual weighed deliveries and splits revenue proportionally among farmers.
-func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID string, deliveries []ActualDeliveryInput) (*HandoverOutput, error) {
+// CompleteHandover verifies buyer ownership, enforces CONFIRMED_FOR_HARVEST state guard,
+// uses allocation_id (no farmer_id exposure), and computes exact BIGINT payouts (Audit 1.3, 3.1 & Runtime 1, 4.1).
+func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID string, deliveries []ActualDeliveryInput) (*HandoverOutput, error) {
 	if len(deliveries) == 0 {
 		return nil, ErrInvalidInput
 	}
@@ -674,50 +946,76 @@ func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID string, de
 			}
 			return err
 		}
-		if order.OrderStatus == model.OrderStatusCompleted {
+		if order.BuyerID != buyerID {
+			return ErrForbidden
+		}
+		if order.OrderStatus != model.OrderStatusConfirmed {
 			return ErrConflict
 		}
 
-		calcInput := make([]struct {
-			FarmerID       string
-			ActualWeightKg float64
-		}, len(deliveries))
-		for i, d := range deliveries {
-			calcInput[i].FarmerID = d.FarmerID
-			calcInput[i].ActualWeightKg = d.ActualWeightKg
-		}
-
-		totalWeight, totalValue, shares := CalculateProportionalSplit(calcInput, order.AgreedPricePerKg)
-		shareByFarmer := make(map[string]RevenueShare, len(shares))
-		for _, sh := range shares {
-			shareByFarmer[sh.FarmerID] = sh
-		}
-
+		allocByID := make(map[string]*model.OrderAllocation, len(order.Allocations))
 		for i := range order.Allocations {
-			a := &order.Allocations[i]
-			if sh, ok := shareByFarmer[a.FarmerID]; ok {
-				a.ActualWeightKg = sh.ActualWeightKg
-				a.SharePercentage = sh.SharePercentage
-				a.PayoutAmount = sh.PayoutAmount
-				a.AllocationStatus = model.AllocStatusCompleted
-				if err := tx.Save(a).Error; err != nil {
-					return err
-				}
-			}
+			allocByID[order.Allocations[i].ID] = &order.Allocations[i]
 		}
 
-		order.OrderStatus = model.OrderStatusCompleted
-		order.TotalActualWeightKg = totalWeight
-		order.TotalAmount = totalValue
-		if err := tx.Save(&order).Error; err != nil {
-			return err
+		calcInput := make([]AllocationWeight, 0, len(deliveries))
+		seen := make(map[string]struct{}, len(deliveries))
+		for _, d := range deliveries {
+			if _, dup := seen[d.AllocationID]; dup {
+				return ErrInvalidInput
+			}
+			seen[d.AllocationID] = struct{}{}
+			a, ok := allocByID[d.AllocationID]
+			if !ok {
+				return fmt.Errorf("%w: allocation_id %s bukan bagian dari pesanan ini", ErrInvalidInput, d.AllocationID)
+			}
+			alias := a.FarmerAlias
+			if alias == "" {
+				alias = "Petani (" + a.District + ")"
+			}
+			calcInput = append(calcInput, AllocationWeight{
+				AllocationID:   a.ID,
+				FarmerAlias:    alias,
+				ActualWeightKg: d.ActualWeightKg,
+			})
+		}
+
+		totalWeight, totalValue, shares := CalculateActualPayouts(calcInput, order.AgreedPricePerKg)
+		priceAdjustment := totalValue - order.TotalAmount
+
+		// Runtime Audit 1: State guard on order status transition to COMPLETED.
+		res := tx.Model(&model.Order{}).
+			Where("id = ? AND buyer_id = ? AND order_status = ?", order.ID, buyerID, model.OrderStatusConfirmed).
+			Updates(map[string]any{
+				"order_status":           model.OrderStatusCompleted,
+				"total_actual_weight_kg": totalWeight,
+				"total_amount":           totalValue,
+				"price_adjustment":       priceAdjustment,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrConflict
+		}
+
+		for _, sh := range shares {
+			a := allocByID[sh.AllocationID]
+			a.ActualWeightKg = sh.ActualWeightKg
+			a.SharePercentage = sh.SharePercentage
+			a.PayoutAmount = sh.PayoutAmount
+			a.AllocationStatus = model.AllocStatusCompleted
+			if err := tx.Save(a).Error; err != nil {
+				return err
+			}
 		}
 
 		out = &HandoverOutput{
 			OrderID:               order.ID,
-			OrderStatus:           order.OrderStatus,
+			OrderStatus:           model.OrderStatusCompleted,
 			TotalActualWeightKg:   totalWeight,
 			TotalTransactionValue: totalValue,
+			PriceAdjustment:       priceAdjustment,
 			RevenueDistribution:   shares,
 		}
 		return nil

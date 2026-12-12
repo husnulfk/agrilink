@@ -56,3 +56,28 @@ func TestRequireAuthAndRole_RBAC(t *testing.T) {
 		})
 	}
 }
+
+func TestSecurityHeadersAndRateLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.SecurityHeaders(), middleware.RateLimit(2, time.Minute))
+	r.GET("/ping", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	for i := 1; i <= 3; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.RemoteAddr = "192.0.2.10:12345"
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("X-Frame-Options") != "DENY" {
+			t.Fatalf("missing security headers on attempt %d", i)
+		}
+		want := http.StatusOK
+		if i == 3 {
+			want = http.StatusTooManyRequests
+		}
+		if rec.Code != want {
+			t.Fatalf("attempt %d: expected %d, got %d", i, want, rec.Code)
+		}
+	}
+}
