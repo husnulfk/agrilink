@@ -109,60 +109,12 @@ func Seed(db *gorm.DB) error {
 			return err
 		}
 
-		// 1. market_prices (curated Bapanas / SILINDA Jabar reference prices)
-		prices := []model.MarketPrice{
-			{
-				ID:                 "mp_cabai_merah_keriting_jabar",
-				Commodity:          "Cabai Merah Keriting",
-				CommoditySlug:      "cabai_merah_keriting",
-				Region:             "Jawa Barat",
-				ProducerPricePerKg: 22500,
-				ConsumerPricePerKg: 31000,
-				Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
-				PriceDate:          mustDate("2026-12-11"),
-			},
-			{
-				ID:                 "mp_cabai_rawit_merah_jabar",
-				Commodity:          "Cabai Rawit Merah",
-				CommoditySlug:      "cabai_rawit_merah",
-				Region:             "Jawa Barat",
-				ProducerPricePerKg: 35000,
-				ConsumerPricePerKg: 45000,
-				Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
-				PriceDate:          mustDate("2026-12-11"),
-			},
-			{
-				ID:                 "mp_tomat_merah_jabar",
-				Commodity:          "Tomat Merah",
-				CommoditySlug:      "tomat_merah",
-				Region:             "Jawa Barat",
-				ProducerPricePerKg: 9500,
-				ConsumerPricePerKg: 14000,
-				Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
-				PriceDate:          mustDate("2026-12-11"),
-			},
-			{
-				ID:                 "mp_bawang_merah_jabar",
-				Commodity:          "Bawang Merah",
-				CommoditySlug:      "bawang_merah",
-				Region:             "Jawa Barat",
-				ProducerPricePerKg: 28000,
-				ConsumerPricePerKg: 36000,
-				Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
-				PriceDate:          mustDate("2026-12-11"),
-			},
-			{
-				ID:                 "mp_kentang_jabar",
-				Commodity:          "Kentang",
-				CommoditySlug:      "kentang",
-				Region:             "Jawa Barat",
-				ProducerPricePerKg: 13000,
-				ConsumerPricePerKg: 18000,
-				Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
-				PriceDate:          mustDate("2026-12-11"),
-			},
-		}
-		if err := tx.Clauses(onConflict).Create(&prices).Error; err != nil {
+		// 1. market_prices (curated 7-day Bapanas / apiindonesia & SILINDA Jabar snapshots — FR-2.1)
+		prices := curatedMarketPrices()
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"region_slug", "producer_price_per_kg", "consumer_price_per_kg", "anomaly_status", "anomaly_index", "source", "price_date", "updated_at"}),
+		}).Create(&prices).Error; err != nil {
 			return err
 		}
 
