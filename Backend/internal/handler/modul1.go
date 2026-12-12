@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"agrilink/internal/middleware"
 	"agrilink/internal/model"
 	"agrilink/internal/response"
 	"agrilink/internal/service"
@@ -41,7 +42,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		return
 	}
 
-	farmerID := firstNonEmpty(req.FarmerID, c.GetHeader("X-Farmer-ID"))
+	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.FarmerID, c.GetHeader("X-Farmer-ID"))
 	if farmerID == "" {
 		response.Fail(c, http.StatusBadRequest, "MISSING_FARMER_ID", "farmer_id wajib disertakan")
 		return
@@ -80,8 +81,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 
 // GET /v1/farmer/stocks
 func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
-	// shortcut: accepts farmer_id via query or X-Farmer-ID header until JWT auth middleware is added.
-	farmerID := firstNonEmpty(c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
+	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
 	stocks, err := h.svc.ListFarmerStocks(c.Request.Context(), farmerID)
 	if err != nil {
 		handleServiceError(c, err)
@@ -106,7 +106,7 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 
 // GET /v1/farmer/allocations
 func (h *Modul1Handler) ListFarmerAllocations(c *gin.Context) {
-	farmerID := firstNonEmpty(c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
+	farmerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("farmer_id"), c.GetHeader("X-Farmer-ID"))
 	if farmerID == "" {
 		response.Fail(c, http.StatusBadRequest, "MISSING_FARMER_ID", "farmer_id wajib disertakan untuk menjaga privasi kuota antar-petani")
 		return
@@ -135,7 +135,7 @@ func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
-	buyerID := firstNonEmpty(req.BuyerID, c.GetHeader("X-Buyer-ID"))
+	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.BuyerID, c.GetHeader("X-Buyer-ID"))
 	if buyerID == "" {
 		response.Fail(c, http.StatusBadRequest, "MISSING_BUYER_ID", "buyer_id wajib disertakan")
 		return
@@ -168,7 +168,7 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
-	buyerID := firstNonEmpty(req.BuyerID, c.GetHeader("X-Buyer-ID"))
+	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), req.BuyerID, c.GetHeader("X-Buyer-ID"))
 	if buyerID == "" {
 		response.Fail(c, http.StatusBadRequest, "MISSING_BUYER_ID", "buyer_id wajib disertakan")
 		return
@@ -205,7 +205,7 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 
 // GET /v1/buyer/orders
 func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
-	buyerID := firstNonEmpty(c.Query("buyer_id"), c.GetHeader("X-Buyer-ID"))
+	buyerID := firstNonEmpty(c.GetString(middleware.ContextUserIDKey), c.Query("buyer_id"), c.GetHeader("X-Buyer-ID"))
 	orders, err := h.svc.ListBuyerOrders(c.Request.Context(), buyerID)
 	if err != nil {
 		handleServiceError(c, err)

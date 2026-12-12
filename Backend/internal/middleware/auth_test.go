@@ -1,0 +1,58 @@
+package middleware_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"agrilink/internal/middleware"
+	"agrilink/internal/model"
+	"agrilink/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestRequireAuthAndRole_RBAC(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tm := service.NewTokenManager("test-secret", 15*time.Minute, time.Hour)
+
+	farmerPair, _ := tm.IssuePair("frm_kbb_014", model.RoleFarmer)
+	buyerPair, _ := tm.IssuePair("byr_bdg_091", model.RoleBuyer)
+
+	r := gin.New()
+	r.GET("/farmer", middleware.RequireAuth(tm), middleware.RequireRole(model.RoleFarmer), func(c *gin.Context) {
+		c.String(http.StatusOK, c.GetString(middleware.ContextUserIDKey))
+	})
+	r.GET("/buyer", middleware.RequireAuth(tm), middleware.RequireRole(model.RoleBuyer), func(c *gin.Context) {
+		c.String(http.StatusOK, c.GetString(middleware.ContextUserIDKey))
+	})
+
+	cases := []struct {
+		name   string
+		path   string
+		token  string
+		status int
+	}{
+		{"missing token", "/farmer", "", http.StatusUnauthorized},
+		{"invalid token", "/farmer", "bad.token.here", http.StatusUnauthorized},
+		{"farmer on farmer route", "/farmer", farmerPair.AccessToken, http.StatusOK},
+		{"farmer on buyer route", "/buyer", farmerPair.AccessToken, http.StatusForbidden},
+		{"buyer on buyer route", "/buyer", buyerPair.AccessToken, http.StatusOK},
+		{"buyer on farmer route", "/farmer", buyerPair.AccessToken, http.StatusForbidden},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("expected %d, got %d (%s)", tc.status, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

@@ -43,15 +43,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	tokenManager := service.NewTokenManager(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, cfg.Auth.RefreshTokenTTL)
 	healthHandler := handler.NewHealthHandler(cfg.App.Name, func(ctx context.Context) error {
 		return database.Ping(ctx, db)
 	})
+	authHandler := handler.NewAuthHandler(service.NewAuthService(db, tokenManager))
 	modul1Handler := handler.NewModul1Handler(service.NewModul1Service(db))
 
 	engine := router.New(router.Dependencies{
 		Config:        cfg,
 		Logger:        logger,
+		TokenManager:  tokenManager,
 		HealthHandler: healthHandler,
+		AuthHandler:   authHandler,
 		Modul1Handler: modul1Handler,
 	})
 

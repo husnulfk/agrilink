@@ -1,0 +1,122 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+
+	"agrilink/internal/middleware"
+	"agrilink/internal/response"
+	"agrilink/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// AuthHandler exposes sign-up, sign-in, token refresh, and profile endpoints for FARMER and BUYER roles.
+type AuthHandler struct {
+	svc *service.AuthService
+}
+
+func NewAuthHandler(svc *service.AuthService) *AuthHandler {
+	return &AuthHandler{svc: svc}
+}
+
+// POST /v1/auth/signup
+func (h *AuthHandler) SignUp(c *gin.Context) {
+	var req struct {
+		Name     string  `json:"name" binding:"required,min=2"`
+		Email    string  `json:"email" binding:"required,email"`
+		Phone    string  `json:"phone"`
+		Password string  `json:"password" binding:"required,min=8"`
+		Role     string  `json:"role" binding:"required,oneof=FARMER BUYER"`
+		District string  `json:"district"`
+		Regency  string  `json:"regency"`
+		Lat      float64 `json:"lat"`
+		Lng      float64 `json:"lng"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	res, err := h.svc.SignUp(c.Request.Context(), service.SignUpInput{
+		Name:     req.Name,
+		Email:    req.Email,
+		Phone:    req.Phone,
+		Password: req.Password,
+		Role:     req.Role,
+		District: req.District,
+		Regency:  req.Regency,
+		Lat:      req.Lat,
+		Lng:      req.Lng,
+	})
+	if err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.Created(c, res)
+}
+
+// POST /v1/auth/signin
+func (h *AuthHandler) SignIn(c *gin.Context) {
+	var req struct {
+		Email    string `json:"email" binding:"required,email"`
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	res, err := h.svc.SignIn(c.Request.Context(), req.Email, req.Password)
+	if err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// POST /v1/auth/refresh
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req struct {
+		RefreshToken string `json:"refresh_token" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	res, err := h.svc.Refresh(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// GET /v1/auth/me
+func (h *AuthHandler) Me(c *gin.Context) {
+	userID := c.GetString(middleware.ContextUserIDKey)
+	user, err := h.svc.GetUserByID(c.Request.Context(), userID)
+	if err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.OK(c, user)
+}
+
+func handleAuthError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrEmailExists):
+		response.Fail(c, http.StatusConflict, "EMAIL_ALREADY_EXISTS", err.Error())
+	case errors.Is(err, service.ErrInvalidCredentials):
+		response.Fail(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", err.Error())
+	case errors.Is(err, service.ErrInvalidToken):
+		response.Fail(c, http.StatusUnauthorized, "INVALID_TOKEN", err.Error())
+	case errors.Is(err, service.ErrInvalidInput):
+		response.Fail(c, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	case errors.Is(err, service.ErrNotFound):
+		response.Fail(c, http.StatusNotFound, "NOT_FOUND", err.Error())
+	default:
+		response.Fail(c, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "terjadi kesalahan pada server")
+	}
+}

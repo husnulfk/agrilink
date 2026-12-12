@@ -7,7 +7,9 @@ import (
 	"agrilink/internal/config"
 	"agrilink/internal/handler"
 	"agrilink/internal/middleware"
+	"agrilink/internal/model"
 	"agrilink/internal/response"
+	"agrilink/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,11 +18,13 @@ import (
 type Dependencies struct {
 	Config        *config.Config
 	Logger        *slog.Logger
+	TokenManager  *service.TokenManager
 	HealthHandler *handler.HealthHandler
+	AuthHandler   *handler.AuthHandler
 	Modul1Handler *handler.Modul1Handler
 }
 
-// New constructs and configures the Gin HTTP engine with middleware and versioned Modul 1 routes.
+// New constructs and configures the Gin HTTP engine with middleware, auth, and versioned Modul 1 routes.
 func New(deps Dependencies) *gin.Engine {
 	if deps.Config.App.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -37,22 +41,42 @@ func New(deps Dependencies) *gin.Engine {
 	// Single health check endpoint
 	r.GET("/health", deps.HealthHandler.Check)
 
-	// Versioned API v1 routes (API Contract v1.1 — Modul 1)
-	if deps.Modul1Handler != nil {
-		v1 := r.Group("/v1")
-		{
-			v1.POST("/farmer/stocks", deps.Modul1Handler.CreateFarmerStock)
-			v1.GET("/farmer/stocks", deps.Modul1Handler.ListFarmerStocks)
-			v1.GET("/farmer/allocations", deps.Modul1Handler.ListFarmerAllocations)
-			v1.PATCH("/farmer/allocations/:allocation_id/respond", deps.Modul1Handler.RespondAllocation)
+	v1 := r.Group("/v1")
 
-			v1.POST("/buyer/smart-pool-search", deps.Modul1Handler.SmartPoolSearch)
-			v1.POST("/buyer/orders", deps.Modul1Handler.CheckoutOrder)
-			v1.GET("/buyer/orders", deps.Modul1Handler.ListBuyerOrders)
-			v1.GET("/buyer/orders/:order_id", deps.Modul1Handler.GetBuyerOrder)
-
-			v1.POST("/orders/:order_id/handover", deps.Modul1Handler.CompleteHandover)
+	// Auth routes (public sign-up/sign-in/refresh + authenticated profile)
+	if deps.AuthHandler != nil {
+		auth := v1.Group("/auth")
+		auth.POST("/signup", deps.AuthHandler.SignUp)
+		auth.POST("/signin", deps.AuthHandler.SignIn)
+		auth.POST("/refresh", deps.AuthHandler.Refresh)
+		if deps.TokenManager != nil {
+			auth.GET("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.Me)
 		}
+	}
+
+	// Versioned API v1 Modul 1 routes protected by JWT + RBAC
+	if deps.Modul1Handler != nil {
+		farmer := v1.Group("/farmer")
+		buyer := v1.Group("/buyer")
+		orders := v1.Group("/orders")
+		if deps.TokenManager != nil {
+			authMW := middleware.RequireAuth(deps.TokenManager)
+			farmer.Use(authMW, middleware.RequireRole(model.RoleFarmer))
+			buyer.Use(authMW, middleware.RequireRole(model.RoleBuyer))
+			orders.Use(authMW, middleware.RequireRole(model.RoleBuyer, model.RoleFarmer))
+		}
+
+		farmer.POST("/stocks", deps.Modul1Handler.CreateFarmerStock)
+		farmer.GET("/stocks", deps.Modul1Handler.ListFarmerStocks)
+		farmer.GET("/allocations", deps.Modul1Handler.ListFarmerAllocations)
+		farmer.PATCH("/allocations/:allocation_id/respond", deps.Modul1Handler.RespondAllocation)
+
+		buyer.POST("/smart-pool-search", deps.Modul1Handler.SmartPoolSearch)
+		buyer.POST("/orders", deps.Modul1Handler.CheckoutOrder)
+		buyer.GET("/orders", deps.Modul1Handler.ListBuyerOrders)
+		buyer.GET("/orders/:order_id", deps.Modul1Handler.GetBuyerOrder)
+
+		orders.POST("/:order_id/handover", deps.Modul1Handler.CompleteHandover)
 	}
 
 	r.NoRoute(func(c *gin.Context) {
