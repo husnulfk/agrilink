@@ -61,6 +61,7 @@ func Seed(db *gorm.DB) error {
 			return err
 		}
 
+<<<<<<< HEAD
 		// 1. commodities (master catalog preventing free-text typos — Audit 3.2)
 		commodities := []model.Commodity{
 			{ID: "cmd_01", Slug: "cabai_merah_keriting", DisplayName: "Cabai Merah Keriting", ShelfLifeRoomTemp: 4, ShelfLifeVentilatedShade: 7, ShelfLifeColdStorage: 10},
@@ -70,6 +71,14 @@ func Seed(db *gorm.DB) error {
 			{ID: "cmd_05", Slug: "kentang", DisplayName: "Kentang", ShelfLifeRoomTemp: 14, ShelfLifeVentilatedShade: 21, ShelfLifeColdStorage: 30},
 		}
 		if err := tx.Clauses(onConflict).Create(&commodities).Error; err != nil {
+=======
+		// 1. market_prices (curated 7-day Bapanas / apiindonesia & SILINDA Jabar snapshots — FR-2.1)
+		prices := curatedMarketPrices()
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"region_slug", "producer_price_per_kg", "consumer_price_per_kg", "anomaly_status", "anomaly_index", "source", "price_date", "updated_at"}),
+		}).Create(&prices).Error; err != nil {
+>>>>>>> 320203ea7e9c854c8666cece1614cb68ad98277e
 			return err
 		}
 
