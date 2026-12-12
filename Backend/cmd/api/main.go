@@ -56,7 +56,6 @@ func main() {
 		return database.Ping(ctx, db)
 	})
 	authHandler := handler.NewAuthHandler(service.NewAuthService(db, tokenManager))
-<<<<<<< HEAD
 	modul1Handler := handler.NewModul1Handler(modul1Svc)
 	marketPriceHandler := handler.NewMarketPriceHandler(service.NewMarketPriceService(db))
 
@@ -64,10 +63,6 @@ func main() {
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go modul1Svc.StartAllocationSLAWorker(workerCtx, 5*time.Minute, logger)
-=======
-	modul1Handler := handler.NewModul1Handler(service.NewModul1Service(db))
-	marketPriceHandler := handler.NewMarketPriceHandler(service.NewMarketPriceService(db))
->>>>>>> 320203ea7e9c854c8666cece1614cb68ad98277e
 
 	engine := router.New(router.Dependencies{
 		Config:             cfg,

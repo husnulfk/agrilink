@@ -42,7 +42,6 @@ const (
 	AllocStatusCompleted = "COMPLETED"
 )
 
-<<<<<<< HEAD
 // Commodity is the master catalog preventing free-text typos across Smart Pooling & Benchmarks (Audit 3.2).
 type Commodity struct {
 	ID                       string    `gorm:"primaryKey;size:64" json:"commodity_id"`
@@ -57,10 +56,6 @@ type Commodity struct {
 
 // MarketPrice stores curated Bapanas / SILINDA Jabar daily snapshots (FR-2.1).
 // Composite index (commodity_slug, region_slug, price_date DESC) backs fast 7-day trend queries.
-=======
-// MarketPrice stores curated Bapanas / SILINDA Jabar daily snapshots (FR-2.1).
-// Composite index (commodity_slug, region_slug, price_date) backs fast 7-day trend queries.
->>>>>>> 320203ea7e9c854c8666cece1614cb68ad98277e
 type MarketPrice struct {
 	ID                 string    `gorm:"primaryKey;size:80"`
 	Commodity          string    `gorm:"size:120;index;not null"`
