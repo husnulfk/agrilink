@@ -208,7 +208,7 @@ export const buyerApi = {
   ) =>
     apiFetch<CheckoutResult>("/v1/buyer/orders", {
       method: "POST",
-      headers: { "Idempotency-Key": idempotencyKey },
+      
       body: JSON.stringify(payload),
     }),
 
