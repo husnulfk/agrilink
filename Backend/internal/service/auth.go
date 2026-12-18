@@ -153,12 +153,13 @@ func (tm *TokenManager) Verify(tokenStr, expectedType string) (*Claims, error) {
 
 // AuthService handles user registration, credential verification, and token refresh.
 type AuthService struct {
-	db     *gorm.DB
-	tokens *TokenManager
+	db       *gorm.DB
+	tokens   *TokenManager
+	activity *ActivityService
 }
 
 func NewAuthService(db *gorm.DB, tokens *TokenManager) *AuthService {
-	return &AuthService{db: db, tokens: tokens}
+	return &AuthService{db: db, tokens: tokens, activity: NewActivityService(db)}
 }
 
 type SignUpInput struct {
@@ -226,6 +227,17 @@ func (s *AuthService) SignUp(ctx context.Context, in SignUpInput) (*AuthResult, 
 	if err != nil {
 		return nil, err
 	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    user.ID,
+		ActorRole:  user.Role,
+		Action:     model.AuditActionSignUp,
+		EntityType: model.EntityUser,
+		EntityID:   user.ID,
+		Metadata: map[string]any{
+			"email": user.Email,
+			"role":  user.Role,
+		},
+	})
 	return &AuthResult{User: user, Tokens: pair}, nil
 }
 
@@ -248,6 +260,14 @@ func (s *AuthService) SignIn(ctx context.Context, email, password string) (*Auth
 	if err != nil {
 		return nil, err
 	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    user.ID,
+		ActorRole:  user.Role,
+		Action:     model.AuditActionSignIn,
+		EntityType: model.EntityUser,
+		EntityID:   user.ID,
+		Metadata:   map[string]any{"role": user.Role},
+	})
 	return &AuthResult{User: &user, Tokens: pair}, nil
 }
 
@@ -269,6 +289,13 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*AuthRe
 	if err != nil {
 		return nil, err
 	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    user.ID,
+		ActorRole:  user.Role,
+		Action:     model.AuditActionRefresh,
+		EntityType: model.EntityUser,
+		EntityID:   user.ID,
+	})
 	return &AuthResult{User: &user, Tokens: pair}, nil
 }
 

@@ -188,6 +188,52 @@ func Seed(db *gorm.DB) error {
 			return err
 		}
 
+		// 9. audit_logs (sample activity trail for seeded buyer & farmer)
+		auditLogs := []model.AuditLog{
+			{
+				ID: "aud_seed_01", ActorID: "frm_kbb_014", ActorRole: model.RoleFarmer,
+				Action: model.AuditActionStockCreated, EntityType: model.EntityFarmerStock, EntityID: "stk_8811",
+				Metadata: `{"commodity_slug":"cabai_merah_keriting","estimated_volume_kg":150,"storage_method":"VENTILATED_SHADE"}`,
+				CreatedAt: mustTimestamp("2026-12-10T08:00:00Z"),
+			},
+			{
+				ID: "aud_seed_02", ActorID: "byr_bdg_091", ActorRole: model.RoleBuyer,
+				Action: model.AuditActionOrderCreated, EntityType: model.EntityOrder, EntityID: "ord_20261211_004",
+				Metadata: `{"invoice_number":"INV/AGR/20261211/004","commodity_slug":"cabai_merah_keriting","total_volume_kg":500,"total_amount":10000000}`,
+				CreatedAt: mustTimestamp("2026-12-11T09:15:00Z"),
+			},
+			{
+				ID: "aud_seed_03", ActorID: "frm_kbb_022", ActorRole: model.RoleFarmer,
+				Action: model.AuditActionAllocPartialOrReject, EntityType: model.EntityOrderAllocation, EntityID: "alc_03",
+				Metadata: `{"order_id":"ord_20261211_004","shortfall_kg":70,"filled_kg":70,"repooling_status":"REPLACED"}`,
+				CreatedAt: mustTimestamp("2026-12-11T14:00:00Z"),
+			},
+		}
+		if err := tx.Clauses(onConflict).Create(&auditLogs).Error; err != nil {
+			return err
+		}
+
+		// 10. notifications (sample unread notifications for seeded farmer & buyer)
+		notifications := []model.Notification{
+			{
+				ID: "ntf_seed_01", UserID: "frm_kbb_014", UserRole: model.RoleFarmer,
+				Type: model.NotifAllocOffered, Title: "Tawaran Alokasi Panen Baru",
+				Message: "Anda mendapat kuota 150 kg Cabai Merah Keriting dengan harga Rp 20000/kg untuk pengiriman ke Kota Bandung. Konfirmasi dalam 24 jam.",
+				EntityType: model.EntityOrderAllocation, EntityID: "alc_01", IsRead: false,
+				CreatedAt: mustTimestamp("2026-12-11T09:15:00Z"),
+			},
+			{
+				ID: "ntf_seed_02", UserID: "byr_bdg_091", UserRole: model.RoleBuyer,
+				Type: model.NotifOrderRepooled, Title: "Pembaruan Auto Re-Pooling Pesanan",
+				Message: "Pesanan INV/AGR/20261211/004: 70 kg stok dialihkan otomatis ke petani cadangan di Kec. Lembang karena kendala cuaca.",
+				EntityType: model.EntityOrder, EntityID: "ord_20261211_004", IsRead: false,
+				CreatedAt: mustTimestamp("2026-12-11T14:00:00Z"),
+			},
+		}
+		if err := tx.Clauses(onConflict).Create(&notifications).Error; err != nil {
+			return err
+		}
+
 		return nil
 	})
 }

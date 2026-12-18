@@ -21,11 +21,12 @@ import (
 // Modul1Service implements AgriLink Modul 1 with transactional integrity, deadlock-free locking,
 // idempotency, RBAC ownership enforcement, and automatic H-3 re-pooling.
 type Modul1Service struct {
-	db *gorm.DB
+	db       *gorm.DB
+	activity *ActivityService
 }
 
 func NewModul1Service(db *gorm.DB) *Modul1Service {
-	return &Modul1Service{db: db}
+	return &Modul1Service{db: db, activity: NewActivityService(db)}
 }
 
 // PaginationParams bounds all list endpoints (Runtime Audit 4.2).
@@ -122,6 +123,19 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 	if err := s.db.WithContext(ctx).Create(stock).Error; err != nil {
 		return nil, err
 	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    stock.FarmerID,
+		ActorRole:  model.RoleFarmer,
+		Action:     model.AuditActionStockCreated,
+		EntityType: model.EntityFarmerStock,
+		EntityID:   stock.ID,
+		Metadata: map[string]any{
+			"commodity_slug":      stock.CommoditySlug,
+			"estimated_volume_kg": stock.EstimatedVolumeKg,
+			"harvest_date":        stock.HarvestDate.Format("2006-01-02"),
+			"storage_method":      stock.StorageMethod,
+		},
+	})
 	return stock, nil
 }
 
@@ -383,6 +397,20 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 	if err := s.db.WithContext(ctx).Create(pkg).Error; err != nil {
 		return nil, err
 	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    pkg.BuyerID,
+		ActorRole:  model.RoleBuyer,
+		Action:     model.AuditActionSmartPoolSearched,
+		EntityType: model.EntityPoolingPackage,
+		EntityID:   pkg.ID,
+		Metadata: map[string]any{
+			"commodity_slug":      pkg.CommoditySlug,
+			"requested_volume_kg": pkg.RequestedVolumeKg,
+			"offered_price_kg":    pkg.OfferedPricePerKg,
+			"price_status":        pkg.PriceStatus,
+			"farmer_count":        len(pkg.Items),
+		},
+	})
 
 	allocViews := make([]PackageAllocOutput, 0, len(pkg.Items))
 	for _, it := range pkg.Items {
@@ -566,6 +594,38 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 		if err := tx.Model(&pkg).Update("status", "CHECKED_OUT").Error; err != nil {
 			return err
 		}
+
+		if err := s.activity.RecordAudit(ctx, tx, AuditInput{
+			ActorID:    order.BuyerID,
+			ActorRole:  model.RoleBuyer,
+			Action:     model.AuditActionOrderCreated,
+			EntityType: model.EntityOrder,
+			EntityID:   order.ID,
+			Metadata: map[string]any{
+				"invoice_number":  order.InvoiceNumber,
+				"package_id":      order.PackageID,
+				"commodity_slug":  order.CommoditySlug,
+				"total_volume_kg": order.TotalVolumeKg,
+				"total_amount":    order.TotalAmount,
+				"farmer_count":    order.FarmerCount,
+			},
+		}); err != nil {
+			return err
+		}
+		for _, a := range allocs {
+			if err := s.activity.Notify(ctx, tx, NotificationInput{
+				UserID:     a.FarmerID,
+				UserRole:   model.RoleFarmer,
+				Type:       model.NotifAllocOffered,
+				Title:      "Tawaran Alokasi Panen Baru",
+				Message:    fmt.Sprintf("Anda mendapat kuota %.0f kg %s dengan harga Rp %d/kg untuk pengiriman ke %s. Konfirmasi dalam 24 jam.", a.AllocatedKg, order.Commodity, order.AgreedPricePerKg, order.BuyerArea),
+				EntityType: model.EntityOrderAllocation,
+				EntityID:   a.ID,
+			}); err != nil {
+				return err
+			}
+		}
+
 		createdOrder = order
 		return nil
 	})
@@ -677,8 +737,53 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 				Count(&waitingCount).Error; err != nil {
 				return err
 			}
+			orderConfirmed := false
 			if waitingCount == 0 && order.OrderStatus == model.OrderStatusWaitingFarmer {
 				if err := tx.Model(&order).Update("order_status", model.OrderStatusConfirmed).Error; err != nil {
+					return err
+				}
+				orderConfirmed = true
+			}
+
+			if err := s.activity.RecordAudit(ctx, tx, AuditInput{
+				ActorID:    alloc.FarmerID,
+				ActorRole:  model.RoleFarmer,
+				Action:     model.AuditActionAllocAccepted,
+				EntityType: model.EntityOrderAllocation,
+				EntityID:   alloc.ID,
+				Metadata: map[string]any{
+					"order_id":            order.ID,
+					"confirmed_volume_kg": confirmed,
+				},
+			}); err != nil {
+				return err
+			}
+
+			alias := alloc.FarmerAlias
+			if alias == "" {
+				alias = "Petani (" + alloc.District + ")"
+			}
+			if err := s.activity.Notify(ctx, tx, NotificationInput{
+				UserID:     order.BuyerID,
+				UserRole:   model.RoleBuyer,
+				Type:       model.NotifAllocConfirmed,
+				Title:      "Kuota Panen Dikonfirmasi Petani",
+				Message:    fmt.Sprintf("%s mengonfirmasi kuota %.0f kg %s untuk pesanan %s.", alias, confirmed, order.Commodity, order.InvoiceNumber),
+				EntityType: model.EntityOrder,
+				EntityID:   order.ID,
+			}); err != nil {
+				return err
+			}
+			if orderConfirmed {
+				if err := s.activity.Notify(ctx, tx, NotificationInput{
+					UserID:     order.BuyerID,
+					UserRole:   model.RoleBuyer,
+					Type:       model.NotifOrderConfirmed,
+					Title:      "Pesanan Siap Panen",
+					Message:    fmt.Sprintf("Seluruh petani telah mengonfirmasi pesanan %s (%s %.0f kg). Pesanan siap masuk tahap panen & serah terima.", order.InvoiceNumber, order.Commodity, order.TotalVolumeKg),
+					EntityType: model.EntityOrder,
+					EntityID:   order.ID,
+				}); err != nil {
 					return err
 				}
 			}
@@ -761,6 +866,7 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 		need := shortfall
 		var filled float64
 		var replacementDistricts []string
+		var replacementAllocs []model.OrderAllocation
 		var lastReplacementID string
 		slaDeadline := time.Now().UTC().Add(FarmerResponseSLATTL)
 
@@ -801,6 +907,7 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 				return err
 			}
 			lastReplacementID = repAlloc.ID
+			replacementAllocs = append(replacementAllocs, repAlloc)
 			replacementDistricts = append(replacementDistricts, b.District)
 			need -= take
 			filled += take
@@ -841,6 +948,51 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			Note:                    note,
 		}
 		if err := tx.Create(&event).Error; err != nil {
+			return err
+		}
+
+		actorID, actorRole, auditAction := alloc.FarmerID, model.RoleFarmer, model.AuditActionAllocPartialOrReject
+		if in.SystemExpired {
+			actorID, actorRole, auditAction = model.RoleSystem, model.RoleSystem, model.AuditActionAllocExpired
+		}
+		if err := s.activity.RecordAudit(ctx, tx, AuditInput{
+			ActorID:    actorID,
+			ActorRole:  actorRole,
+			Action:     auditAction,
+			EntityType: model.EntityOrderAllocation,
+			EntityID:   alloc.ID,
+			Metadata: map[string]any{
+				"order_id":         order.ID,
+				"shortfall_kg":     shortfall,
+				"filled_kg":        filled,
+				"repooling_status": repoolStatus,
+				"reason":           in.Reason,
+			},
+		}); err != nil {
+			return err
+		}
+		for _, rep := range replacementAllocs {
+			if err := s.activity.Notify(ctx, tx, NotificationInput{
+				UserID:     rep.FarmerID,
+				UserRole:   model.RoleFarmer,
+				Type:       model.NotifAllocReplacement,
+				Title:      "Tawaran Alokasi Cadangan (Auto Re-Pooling)",
+				Message:    fmt.Sprintf("Anda dipilih sebagai petani cadangan untuk %.0f kg %s dengan harga Rp %d/kg. Konfirmasi dalam 24 jam.", rep.AllocatedKg, order.Commodity, order.AgreedPricePerKg),
+				EntityType: model.EntityOrderAllocation,
+				EntityID:   rep.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		if err := s.activity.Notify(ctx, tx, NotificationInput{
+			UserID:     order.BuyerID,
+			UserRole:   model.RoleBuyer,
+			Type:       model.NotifOrderRepooled,
+			Title:      "Pembaruan Auto Re-Pooling Pesanan",
+			Message:    fmt.Sprintf("Pesanan %s: %s", order.InvoiceNumber, note),
+			EntityType: model.EntityOrder,
+			EntityID:   order.ID,
+		}); err != nil {
 			return err
 		}
 
@@ -1008,6 +1160,44 @@ func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID s
 			if err := tx.Save(a).Error; err != nil {
 				return err
 			}
+			if err := s.activity.Notify(ctx, tx, NotificationInput{
+				UserID:     a.FarmerID,
+				UserRole:   model.RoleFarmer,
+				Type:       model.NotifOrderCompleted,
+				Title:      "Serah Terima Selesai & Pembagian Hasil",
+				Message:    fmt.Sprintf("Pesanan %s selesai. Berat aktual Anda %.1f kg dengan estimasi pencairan Rp %d.", order.InvoiceNumber, sh.ActualWeightKg, sh.PayoutAmount),
+				EntityType: model.EntityOrderAllocation,
+				EntityID:   a.ID,
+			}); err != nil {
+				return err
+			}
+		}
+
+		if err := s.activity.RecordAudit(ctx, tx, AuditInput{
+			ActorID:    order.BuyerID,
+			ActorRole:  model.RoleBuyer,
+			Action:     model.AuditActionHandoverCompleted,
+			EntityType: model.EntityOrder,
+			EntityID:   order.ID,
+			Metadata: map[string]any{
+				"invoice_number":          order.InvoiceNumber,
+				"total_actual_weight_kg":  totalWeight,
+				"total_transaction_value": totalValue,
+				"price_adjustment":        priceAdjustment,
+			},
+		}); err != nil {
+			return err
+		}
+		if err := s.activity.Notify(ctx, tx, NotificationInput{
+			UserID:     order.BuyerID,
+			UserRole:   model.RoleBuyer,
+			Type:       model.NotifOrderCompleted,
+			Title:      "Serah Terima Pesanan Selesai",
+			Message:    fmt.Sprintf("Pesanan %s (%s) selesai diterima dengan total berat aktual %.1f kg dan nilai akhir Rp %d.", order.InvoiceNumber, order.Commodity, totalWeight, totalValue),
+			EntityType: model.EntityOrder,
+			EntityID:   order.ID,
+		}); err != nil {
+			return err
 		}
 
 		out = &HandoverOutput{

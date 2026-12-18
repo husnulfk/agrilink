@@ -24,6 +24,7 @@ type Dependencies struct {
 	AuthHandler        *handler.AuthHandler
 	Modul1Handler      *handler.Modul1Handler
 	MarketPriceHandler *handler.MarketPriceHandler
+	ActivityHandler    *handler.ActivityHandler
 }
 
 // New constructs and configures the Gin HTTP engine with security headers, RBAC, and versioned routes.
@@ -94,6 +95,19 @@ func New(deps Dependencies) *gin.Engine {
 		mp := v1.Group("/market-prices")
 		mp.GET("/benchmark", deps.MarketPriceHandler.GetBenchmark)
 		mp.GET("/benchmarks", deps.MarketPriceHandler.ListBenchmarks)
+	}
+
+	// Audit Logs & In-App Notifications — authenticated FARMER and BUYER accounts (strictly scoped to own user_id)
+	if deps.ActivityHandler != nil {
+		activity := v1.Group("")
+		if deps.TokenManager != nil {
+			activity.Use(middleware.RequireAuth(deps.TokenManager))
+		}
+		activity.GET("/audit-logs", deps.ActivityHandler.ListAuditLogs)
+		activity.GET("/notifications", deps.ActivityHandler.ListNotifications)
+		activity.GET("/notifications/unread-count", deps.ActivityHandler.UnreadCount)
+		activity.PATCH("/notifications/read-all", deps.ActivityHandler.MarkAllNotificationsRead)
+		activity.PATCH("/notifications/:notification_id/read", deps.ActivityHandler.MarkNotificationRead)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

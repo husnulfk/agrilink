@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"agrilink/internal/response"
+	"agrilink/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -23,6 +24,11 @@ func RequestID() gin.HandlerFunc {
 		}
 		c.Set("request_id", reqID)
 		c.Header(RequestIDHeader, reqID)
+		ctx := service.WithRequestMeta(c.Request.Context(), service.RequestMeta{
+			RequestID: reqID,
+			IPAddress: c.ClientIP(),
+		})
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }

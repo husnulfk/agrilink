@@ -18,5 +18,7 @@ func Migrate(db *gorm.DB) error {
 		&model.Order{},
 		&model.OrderAllocation{},
 		&model.RepoolingEvent{},
+		&model.AuditLog{},
+		&model.Notification{},
 	)
 }
