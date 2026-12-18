@@ -1,0 +1,229 @@
+import type {
+  ApiResponse,
+  AuthResult,
+  BuyerOrderDetail,
+  BuyerOrderSummary,
+  CheckoutResult,
+  Commodity,
+  FarmerAllocation,
+  FarmerStock,
+  HandoverResult,
+  LatestBenchmarkSummary,
+  MarketBenchmark,
+  RespondAllocationResult,
+  SmartPoolSearchResult,
+  StorageMethod,
+  User,
+  UserRole,
+} from "@/types/api";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+
+const ACCESS_KEY = "agrilink_access_token";
+const REFRESH_KEY = "agrilink_refresh_token";
+
+export function getAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(ACCESS_KEY);
+}
+
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(REFRESH_KEY);
+}
+
+export function saveTokens(access: string, refresh: string) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(ACCESS_KEY, access);
+  localStorage.setItem(REFRESH_KEY, refresh);
+}
+
+export function clearTokens() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(ACCESS_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+}
+
+export function formatRupiah(value: number): string {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return `checkout-${crypto.randomUUID()}`;
+  }
+  return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function tryRefreshToken(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+
+  try {
+    const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    if (!res.ok) return false;
+    const json: ApiResponse<AuthResult> = await res.json();
+    saveTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { auth?: boolean; retry?: boolean } = {}
+): Promise<ApiResponse<T>> {
+  const { auth = true, retry = true, headers, ...rest } = options;
+  const token = auth ? getAccessToken() : null;
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...rest,
+    headers: {
+      "Content-Type": "application/json",
+      ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+  });
+
+  if (res.status === 401 && auth && retry) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      return apiFetch<T>(path, { ...options, retry: false });
+    }
+    clearTokens();
+  }
+
+  const json: ApiResponse<T> = await res.json();
+  if (!res.ok) {
+    throw new Error(json.message || `Request gagal (${res.status})`);
+  }
+  return json;
+}
+
+export const authApi = {
+  signIn: (email: string, password: string) =>
+    apiFetch<AuthResult>("/v1/auth/signin", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email, password }),
+    }),
+
+  signUp: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    role: UserRole;
+    district: string;
+    regency: string;
+    lat: number;
+    lng: number;
+  }) =>
+    apiFetch<AuthResult>("/v1/auth/signup", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify(payload),
+    }),
+
+  me: () => apiFetch<User>("/v1/auth/me"),
+};
+
+export const publicApi = {
+  commodities: () => apiFetch<Commodity[]>("/v1/commodities", { auth: false }),
+
+  benchmark: (commoditySlug: string, province = "jawa_barat") =>
+    apiFetch<MarketBenchmark>(
+      `/v1/market-prices/benchmark?commodity=${encodeURIComponent(commoditySlug)}&province=${encodeURIComponent(province)}`,
+      { auth: false }
+    ),
+
+  benchmarks: (province = "jawa_barat") =>
+    apiFetch<LatestBenchmarkSummary[]>(
+      `/v1/market-prices/benchmarks?province=${encodeURIComponent(province)}`,
+      { auth: false }
+    ),
+};
+
+export const farmerApi = {
+  listStocks: (page = 1, limit = 20) =>
+    apiFetch<FarmerStock[]>(`/v1/farmer/stocks?page=${page}&limit=${limit}`),
+
+  createStock: (payload: {
+    commodity_slug: string;
+    estimated_volume_kg: number;
+    harvest_date: string;
+    storage_method: StorageMethod;
+    farm_location: {
+      district: string;
+      regency: string;
+      lat: number;
+      lng: number;
+    };
+  }) =>
+    apiFetch<FarmerStock>("/v1/farmer/stocks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listAllocations: (page = 1, limit = 20) =>
+    apiFetch<FarmerAllocation[]>(`/v1/farmer/allocations?page=${page}&limit=${limit}`),
+
+  respondAllocation: (
+    allocationId: string,
+    payload: {
+      action: "ACCEPT" | "PARTIAL_OR_REJECT";
+      confirmed_volume_kg: number;
+      reason?: string;
+    }
+  ) =>
+    apiFetch<RespondAllocationResult>(`/v1/farmer/allocations/${allocationId}/respond`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const buyerApi = {
+  smartPoolSearch: (payload: {
+    prompt_text: string;
+    delivery_date: string;
+    delivery_location: { city: string; lat: number; lng: number };
+  }) =>
+    apiFetch<SmartPoolSearchResult>("/v1/buyer/smart-pool-search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  checkoutOrder: (
+    payload: { package_id: string; delivery_date: string },
+    idempotencyKey = generateIdempotencyKey()
+  ) =>
+    apiFetch<CheckoutResult>("/v1/buyer/orders", {
+      method: "POST",
+      
+      body: JSON.stringify(payload),
+    }),
+
+  listOrders: (page = 1, limit = 20) =>
+    apiFetch<BuyerOrderSummary[]>(`/v1/buyer/orders?page=${page}&limit=${limit}`),
+
+  getOrder: (orderId: string) =>
+    apiFetch<BuyerOrderDetail>(`/v1/buyer/orders/${orderId}`),
+
+  completeHandover: (
+    orderId: string,
+    actualDeliveries: { allocation_id: string; actual_weight_kg: number }[]
+  ) =>
+    apiFetch<HandoverResult>(`/v1/orders/${orderId}/handover`, {
+      method: "POST",
+      body: JSON.stringify({ actual_deliveries: actualDeliveries }),
+    }),
+};
