@@ -52,6 +52,11 @@ func main() {
 
 	tokenManager := service.NewTokenManager(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, cfg.Auth.RefreshTokenTTL)
 	modul1Svc := service.NewModul1Service(db)
+	if cfg.AI.BaseURL != "" {
+		aiClient := service.NewHTTPAIClient(cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Timeout)
+		modul1Svc.WithAIClient(aiClient, logger)
+		logger.Info("ai service bridge enabled", "base_url", cfg.AI.BaseURL, "timeout", cfg.AI.Timeout)
+	}
 	healthHandler := handler.NewHealthHandler(cfg.App.Name, func(ctx context.Context) error {
 		return database.Ping(ctx, db)
 	})

@@ -17,6 +17,13 @@ type Config struct {
 	Database DatabaseConfig
 	CORS     CORSConfig
 	Auth     AuthConfig
+	AI       AIConfig
+}
+
+type AIConfig struct {
+	BaseURL string
+	APIKey  string
+	Timeout time.Duration
 }
 
 type AuthConfig struct {
@@ -103,6 +110,11 @@ func Load() (*Config, error) {
 			JWTSecret:       getEnv("JWT_SECRET", "agrilink-dev-secret-change-in-production"),
 			AccessTokenTTL:  getEnvDuration("JWT_ACCESS_TTL", 15*time.Minute),
 			RefreshTokenTTL: getEnvDuration("JWT_REFRESH_TTL", 7*24*time.Hour),
+		},
+		AI: AIConfig{
+			BaseURL: strings.TrimRight(getEnv("AI_SERVICE_URL", ""), "/"),
+			APIKey:  getEnv("AI_SERVICE_API_KEY", ""),
+			Timeout: getEnvDuration("AI_SERVICE_TIMEOUT", 5*time.Second),
 		},
 	}
 

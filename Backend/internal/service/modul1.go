@@ -23,10 +23,19 @@ import (
 type Modul1Service struct {
 	db       *gorm.DB
 	activity *ActivityService
+	ai       AIClient
+	logger   *slog.Logger
 }
 
 func NewModul1Service(db *gorm.DB) *Modul1Service {
 	return &Modul1Service{db: db, activity: NewActivityService(db)}
+}
+
+// WithAIClient attaches an optional external AI Service bridge; when nil, deterministic fallbacks are used.
+func (s *Modul1Service) WithAIClient(client AIClient, logger *slog.Logger) *Modul1Service {
+	s.ai = client
+	s.logger = logger
+	return s
 }
 
 // PaginationParams bounds all list endpoints (Runtime Audit 4.2).
@@ -266,10 +275,10 @@ type PackageAllocOutput struct {
 	SharePercentage float64 `json:"share_percentage"`
 }
 
-// SmartPoolSearch parses buyer prompt in WIB timezone, validates price vs curated DB benchmark,
-// and constructs a 15-minute TTL Smart Pooling package using the composite pool index.
+// SmartPoolSearch parses buyer prompt in WIB timezone (via AI bridge with deterministic fallback),
+// validates price vs curated DB benchmark, and constructs a 15-minute TTL Smart Pooling package.
 func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchInput) (*SmartPoolSearchOutput, error) {
-	intent, err := ParseBuyerPrompt(in.PromptText, in.DeliveryDate, time.Now())
+	intent, err := s.parseIntentWithAIOrFallback(ctx, in.PromptText, in.DeliveryDate, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -288,6 +297,7 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 		intent.BuyerBidPricePerKg = ref.ProducerPricePerKg
 	}
 	benchmark := EvaluatePriceBenchmark(intent.BuyerBidPricePerKg, ref)
+	s.enrichBenchmarkAdvisory(ctx, intent, ref, &benchmark)
 
 	// FR-1.3 & Runtime Audit 4.3: Query uses composite index (commodity_slug, pool_status, harvest_date).
 	var candidates []model.FarmerStock
