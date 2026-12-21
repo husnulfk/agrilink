@@ -32,18 +32,24 @@ func TestEvaluatePriceBenchmark(t *testing.T) {
 	ref := model.MarketPrice{
 		Region:             "Jawa Barat",
 		ProducerPricePerKg: 22500,
+		ConsumerPricePerKg: 31000,
 		Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
 		PriceDate:          time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC),
 	}
 
-	if got := service.EvaluatePriceBenchmark(22000, ref).PriceStatus; got != model.PriceStatusGreen {
-		t.Fatalf("expected GREEN, got %s", got)
+	green := service.EvaluatePriceBenchmark(22000, ref)
+	if green.PriceStatus != model.PriceStatusGreen || green.ConsumerPricePerKg != 31000 || green.EstimatedSavingsPerKg != 9000 {
+		t.Fatalf("unexpected GREEN result: %+v", green)
 	}
-	if got := service.EvaluatePriceBenchmark(20000, ref).PriceStatus; got != model.PriceStatusYellow {
-		t.Fatalf("expected YELLOW, got %s", got)
+	yellow := service.EvaluatePriceBenchmark(20000, ref)
+	if yellow.PriceStatus != model.PriceStatusYellow || yellow.EstimatedSavingsPerKg != 11000 {
+		t.Fatalf("unexpected YELLOW result: %+v", yellow)
 	}
 	if got := service.EvaluatePriceBenchmark(15000, ref).PriceStatus; got != model.PriceStatusRed {
 		t.Fatalf("expected RED, got %s", got)
+	}
+	if got := service.EvaluatePriceBenchmark(35000, ref).EstimatedSavingsPerKg; got != 0 {
+		t.Fatalf("expected 0 savings when bid exceeds consumer price, got %d", got)
 	}
 }
 

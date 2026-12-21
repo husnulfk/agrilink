@@ -41,11 +41,13 @@ type ParsedIntent struct {
 }
 
 type PriceBenchmarkResult struct {
-	ReferencePricePerKg int64  `json:"reference_price_per_kg"`
-	Source              string `json:"source"`
-	UpdatedAt           string `json:"updated_at"`
-	PriceStatus         string `json:"price_status"`
-	WarningMessage      string `json:"warning_message"`
+	ReferencePricePerKg   int64  `json:"reference_price_per_kg"`
+	ConsumerPricePerKg    int64  `json:"consumer_price_per_kg"`
+	EstimatedSavingsPerKg int64  `json:"estimated_savings_per_kg"`
+	Source                string `json:"source"`
+	UpdatedAt             string `json:"updated_at"`
+	PriceStatus           string `json:"price_status"`
+	WarningMessage        string `json:"warning_message"`
 }
 
 type RevenueShare struct {
@@ -168,8 +170,12 @@ func parseIndonesianDateHint(lower string, nowWIB time.Time) (time.Time, bool) {
 func EvaluatePriceBenchmark(bidPrice int64, ref model.MarketPrice) PriceBenchmarkResult {
 	res := PriceBenchmarkResult{
 		ReferencePricePerKg: ref.ProducerPricePerKg,
+		ConsumerPricePerKg:  ref.ConsumerPricePerKg,
 		Source:              ref.Source,
 		UpdatedAt:           ref.PriceDate.Format("2006-01-02"),
+	}
+	if ref.ConsumerPricePerKg > 0 && bidPrice > 0 && ref.ConsumerPricePerKg > bidPrice {
+		res.EstimatedSavingsPerKg = ref.ConsumerPricePerKg - bidPrice
 	}
 	if ref.ProducerPricePerKg <= 0 || bidPrice <= 0 {
 		res.PriceStatus = model.PriceStatusGreen

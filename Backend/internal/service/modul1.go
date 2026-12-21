@@ -112,6 +112,26 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 		return nil, fmt.Errorf("%w: komoditas tidak terdaftar di katalog master", ErrInvalidInput)
 	}
 
+	// Fallback to farmer's registered profile location so 4-input mobile form works without re-entering coordinates.
+	if in.District == "" || in.Regency == "" || (in.Lat == 0 && in.Lng == 0) {
+		var farmer model.User
+		if err := s.db.WithContext(ctx).First(&farmer, "id = ?", in.FarmerID).Error; err == nil {
+			if in.District == "" {
+				in.District = farmer.District
+			}
+			if in.Regency == "" {
+				in.Regency = farmer.Regency
+			}
+			if in.Lat == 0 && in.Lng == 0 {
+				in.Lat = farmer.Lat
+				in.Lng = farmer.Lng
+			}
+		}
+	}
+	if in.District == "" || in.Regency == "" || (in.Lat == 0 && in.Lng == 0) {
+		return nil, fmt.Errorf("%w: lokasi kebun wajib diisi atau dilengkapi pada profil petani", ErrInvalidInput)
+	}
+
 	stock := &model.FarmerStock{
 		ID:                "stk_" + shortID(),
 		FarmerID:          in.FarmerID,
@@ -177,6 +197,8 @@ type FarmerAllocationView struct {
 	ReferencePricePerKg   int64   `json:"reference_price_per_kg"`
 	PriceStatus           string  `json:"price_status"`
 	EstimatedGrossRevenue int64   `json:"estimated_gross_revenue"`
+	ActualWeightKg        float64 `json:"actual_weight_kg"`
+	PayoutAmount          int64   `json:"payout_amount"`
 	HarvestDeadline       string  `json:"harvest_deadline"`
 	ResponseDeadline      string  `json:"response_deadline,omitempty"`
 	AllocationStatus      string  `json:"allocation_status"`
@@ -232,6 +254,8 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 			ReferencePricePerKg:   r.ReferencePricePerKg,
 			PriceStatus:           r.PriceStatus,
 			EstimatedGrossRevenue: int64(math.Round(r.AllocatedKg * float64(r.AgreedPricePerKg))),
+			ActualWeightKg:        r.ActualWeightKg,
+			PayoutAmount:          r.PayoutAmount,
 			HarvestDeadline:       r.HarvestDeadline.Format("2006-01-02"),
 			ResponseDeadline:      respDeadline,
 			AllocationStatus:      r.AllocationStatus,
@@ -256,16 +280,17 @@ type SmartPoolSearchOutput struct {
 }
 
 type PoolingPackageView struct {
-	PackageID            string               `json:"package_id"`
-	ExpiresAt            string               `json:"expires_at"`
-	TotalVolumeKg        float64              `json:"total_volume_kg"`
-	BufferStockKg        float64              `json:"buffer_stock_kg"`
-	FarmerCount          int                  `json:"farmer_count"`
-	OriginArea           string               `json:"origin_area"`
-	EstimatedHarvestDate string               `json:"estimated_harvest_date"`
-	ArrivalFreshnessDays int                  `json:"arrival_freshness_days"`
-	TotalPrice           int64                `json:"total_price"`
-	Allocations          []PackageAllocOutput `json:"allocations"`
+	PackageID             string               `json:"package_id"`
+	ExpiresAt             string               `json:"expires_at"`
+	TotalVolumeKg         float64              `json:"total_volume_kg"`
+	BufferStockKg         float64              `json:"buffer_stock_kg"`
+	FarmerCount           int                  `json:"farmer_count"`
+	OriginArea            string               `json:"origin_area"`
+	EstimatedHarvestDate  string               `json:"estimated_harvest_date"`
+	ArrivalFreshnessDays  int                  `json:"arrival_freshness_days"`
+	TotalPrice            int64                `json:"total_price"`
+	EstimatedTotalSavings int64                `json:"estimated_total_savings"`
+	Allocations           []PackageAllocOutput `json:"allocations"`
 }
 
 type PackageAllocOutput struct {
@@ -443,9 +468,10 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 			FarmerCount:          len(pkg.Items),
 			OriginArea:           pkg.OriginArea,
 			EstimatedHarvestDate: pkg.EstimatedHarvestDate.Format("2006-01-02"),
-			ArrivalFreshnessDays: pkg.ArrivalFreshnessDays,
-			TotalPrice:           int64(math.Round(pkg.RequestedVolumeKg * float64(pkg.OfferedPricePerKg))),
-			Allocations:          allocViews,
+			ArrivalFreshnessDays:  pkg.ArrivalFreshnessDays,
+			TotalPrice:            int64(math.Round(pkg.RequestedVolumeKg * float64(pkg.OfferedPricePerKg))),
+			EstimatedTotalSavings: int64(math.Round(pkg.RequestedVolumeKg * float64(benchmark.EstimatedSavingsPerKg))),
+			Allocations:           allocViews,
 		},
 	}, nil
 }
@@ -713,13 +739,18 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 		if !in.SystemExpired && alloc.FarmerID != in.FarmerID {
 			return ErrForbidden
 		}
-		if alloc.AllocationStatus != model.AllocStatusWaiting {
+		prevStatus := alloc.AllocationStatus
+		allowPartialConfirmed := in.Action == "PARTIAL_OR_REJECT" && !in.SystemExpired && prevStatus == model.AllocStatusConfirmed
+		if prevStatus != model.AllocStatusWaiting && !allowPartialConfirmed {
 			return ErrConflict
 		}
 
 		var order model.Order
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", alloc.OrderID).Error; err != nil {
 			return err
+		}
+		if order.OrderStatus == model.OrderStatusCompleted {
+			return ErrConflict
 		}
 
 		if in.Action == "ACCEPT" {
@@ -825,7 +856,7 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 
 		// Runtime Audit 1: Optimistic state guard preventing duplicate re-pooling on retries.
 		res := tx.Model(&model.OrderAllocation{}).
-			Where("id = ? AND allocation_status = ?", alloc.ID, model.AllocStatusWaiting).
+			Where("id = ? AND allocation_status = ?", alloc.ID, prevStatus).
 			Updates(map[string]any{
 				"allocated_kg":        in.ConfirmedVolumeKg,
 				"confirmed_volume_kg": in.ConfirmedVolumeKg,
@@ -891,6 +922,10 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 			if HaversineKm(order.BuyerLat, order.BuyerLng, b.Lat, b.Lng) > MaxPoolingRadiusKm {
 				continue
 			}
+			elapsed := int(order.DeliveryDate.Sub(b.HarvestDate).Hours() / 24)
+			if elapsed >= b.BaseShelfLifeDays {
+				continue
+			}
 			take := math.Min(need, b.AvailableVolumeKg)
 			b.AllocatedVolumeKg += take
 			b.AvailableVolumeKg -= take
@@ -945,6 +980,12 @@ func (s *Modul1Service) RespondAllocation(ctx context.Context, in RespondAllocat
 				filled, strings.Join(uniqueStrings(replacementDistricts), " & "))
 			if in.Reason != "" {
 				note += " (" + in.Reason + ")."
+			}
+			// New backup allocations need farmer confirmation before handover.
+			if order.OrderStatus == model.OrderStatusConfirmed {
+				if err := tx.Model(&order).Update("order_status", model.OrderStatusWaitingFarmer).Error; err != nil {
+					return err
+				}
 			}
 		}
 

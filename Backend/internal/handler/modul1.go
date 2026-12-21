@@ -47,12 +47,12 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		EstimatedVolumeKg float64 `json:"estimated_volume_kg" binding:"required,gt=0"`
 		HarvestDate       string  `json:"harvest_date" binding:"required"`
 		StorageMethod     string  `json:"storage_method" binding:"required,oneof=ROOM_TEMP VENTILATED_SHADE COLD_STORAGE"`
-		FarmLocation      struct {
-			District string  `json:"district" binding:"required"`
-			Regency  string  `json:"regency" binding:"required"`
-			Lat      float64 `json:"lat" binding:"required"`
-			Lng      float64 `json:"lng" binding:"required"`
-		} `json:"farm_location" binding:"required"`
+		FarmLocation *struct {
+			District string  `json:"district"`
+			Regency  string  `json:"regency"`
+			Lat      float64 `json:"lat"`
+			Lng      float64 `json:"lng"`
+		} `json:"farm_location"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -70,17 +70,20 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		return
 	}
 
-	stock, err := h.svc.CreateFarmerStock(c.Request.Context(), service.CreateStockInput{
+	stockIn := service.CreateStockInput{
 		FarmerID:          farmerID,
 		Commodity:         commodityRef,
 		EstimatedVolumeKg: req.EstimatedVolumeKg,
 		HarvestDate:       harvestDate,
 		StorageMethod:     req.StorageMethod,
-		District:          req.FarmLocation.District,
-		Regency:           req.FarmLocation.Regency,
-		Lat:               req.FarmLocation.Lat,
-		Lng:               req.FarmLocation.Lng,
-	})
+	}
+	if req.FarmLocation != nil {
+		stockIn.District = req.FarmLocation.District
+		stockIn.Regency = req.FarmLocation.Regency
+		stockIn.Lat = req.FarmLocation.Lat
+		stockIn.Lng = req.FarmLocation.Lng
+	}
+	stock, err := h.svc.CreateFarmerStock(c.Request.Context(), stockIn)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -274,7 +277,9 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 			"allocation_id":     a.ID,
 			"farmer_alias":      alias,
 			"allocated_kg":      a.AllocatedKg,
+			"actual_weight_kg":  a.ActualWeightKg,
 			"share_percentage":  a.SharePercentage,
+			"payout_amount":     a.PayoutAmount,
 			"allocation_status": a.AllocationStatus,
 		})
 	}
@@ -293,6 +298,7 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		"order_status":           order.OrderStatus,
 		"commodity":              order.Commodity,
 		"total_volume_kg":        order.TotalVolumeKg,
+		"total_actual_weight_kg": order.TotalActualWeightKg,
 		"agreed_price_per_kg":    order.AgreedPricePerKg,
 		"total_amount":           order.TotalAmount,
 		"price_adjustment":       order.PriceAdjustment,
