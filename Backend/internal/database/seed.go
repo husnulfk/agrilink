@@ -20,13 +20,13 @@ func mustTimestamp(s string) time.Time {
 	return t
 }
 
-// Seed inserts idempotent, referentially consistent dummy data into all 9 tables
+// Seed inserts idempotent, referentially consistent dummy data into all 11 tables
 // within a single transaction and backfills new audit columns on existing seeded rows.
 func Seed(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		onConflict := clause.OnConflict{DoNothing: true}
 
-		// 0. users (dummy accounts for Petani & Buyer; password: "password123")
+		// 0. users (agregator/petani Hulu & pembeli UMKM Hilir; password: "password123")
 		pwHash, err := bcrypt.GenerateFromPassword([]byte("password123"), 10)
 		if err != nil {
 			return err
@@ -49,12 +49,45 @@ func Seed(db *gorm.DB) error {
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8150, Lng: 107.6100,
 			},
 			{
+				ID: "frm_kbb_031", Name: "Pak Tatang (Poktan Cisarua)", Email: "tatang@petani.agrilink.id", Phone: "081234560031",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Cisarua", Regency: "Kabupaten Bandung Barat", Lat: -6.8000, Lng: 107.5600,
+			},
+			{
+				ID: "frm_grt_008", Name: "Mang Endang (Gapoktan Cisurupan)", Email: "endang@petani.agrilink.id", Phone: "081234560008",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Cisurupan", Regency: "Kabupaten Garut", Lat: -7.2850, Lng: 107.8250,
+			},
+			{
 				ID: "byr_bdg_091", Name: "Katering Sunda Rasa", Email: "sundarasa@buyer.agrilink.id", Phone: "081234560091",
 				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Coblong", Regency: "Kota Bandung", Lat: -6.9175, Lng: 107.6191,
 			},
 			{
 				ID: "byr_bdg_095", Name: "Resto Dapur Parahyangan", Email: "parahyangan@buyer.agrilink.id", Phone: "081234560095",
 				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Bandung Wetan", Regency: "Kota Bandung", Lat: -6.9039, Lng: 107.6186,
+			},
+			// Pilot utama Kabupaten & Kota Bogor (Proposal v2.0)
+			{
+				ID: "frm_bgr_001", Name: "KWT Azalea Dramaga", Email: "azalea@agregator.agrilink.id", Phone: "081234561001",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314,
+			},
+			{
+				ID: "frm_bgr_002", Name: "Gapoktan Dramaga Sejahtera", Email: "dramaga@agregator.agrilink.id", Phone: "081234561002",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380,
+			},
+			{
+				ID: "frm_bgr_003", Name: "Poktan Ciawi Mandiri", Email: "ciawi@agregator.agrilink.id", Phone: "081234561003",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505,
+			},
+			{
+				ID: "frm_bgr_004", Name: "Koperasi Tani Cariu", Email: "cariu@agregator.agrilink.id", Phone: "081234561004",
+				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Cariu", Regency: "Kabupaten Bogor", Lat: -6.5060, Lng: 107.1290,
+			},
+			{
+				ID: "byr_bgr_001", Name: "RM Segar Pagi Sukasari", Email: "segarpagi@buyer.agrilink.id", Phone: "081234562001",
+				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Sukasari", Regency: "Kota Bogor", Lat: -6.6156, Lng: 106.8116,
+			},
+			{
+				ID: "byr_bgr_002", Name: "Warteg Sifren Lodaya", Email: "sifren@buyer.agrilink.id", Phone: "081234562002",
+				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Bogor Tengah", Regency: "Kota Bogor", Lat: -6.5892, Lng: 106.8065,
 			},
 		}
 		if err := tx.Clauses(onConflict).Create(&users).Error; err != nil {
@@ -96,6 +129,14 @@ func Seed(db *gorm.DB) error {
 			{ID: "stk_8830", FarmerID: "frm_kbb_014", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-18"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
 			{ID: "stk_8831", FarmerID: "frm_kbb_019", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-17"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 8, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusActive},
 			{ID: "stk_8840", FarmerID: "frm_grt_008", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 300, AllocatedVolumeKg: 0, AvailableVolumeKg: 300, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cisurupan", Regency: "Kabupaten Garut", Lat: -7.2850, Lng: 107.8250, PoolStatus: model.PoolStatusActive},
+			// Pilot utama Bogor (H-1 hingga H-3 per 22 Des 2026; Cariu > 30 km untuk uji batas radius)
+			{ID: "stk_bgr_01", FarmerID: "frm_bgr_001", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_02", FarmerID: "frm_bgr_002", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 180, AllocatedVolumeKg: 0, AvailableVolumeKg: 180, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_03", FarmerID: "frm_bgr_003", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 150, AllocatedVolumeKg: 0, AvailableVolumeKg: 150, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_04", FarmerID: "frm_bgr_001", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 100, AllocatedVolumeKg: 0, AvailableVolumeKg: 100, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_05", FarmerID: "frm_bgr_002", Commodity: "Kentang", CommoditySlug: "kentang", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_06", FarmerID: "frm_bgr_003", Commodity: "Cabai Rawit Merah", CommoditySlug: "cabai_rawit_merah", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_07", FarmerID: "frm_bgr_004", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cariu", Regency: "Kabupaten Bogor", Lat: -6.5060, Lng: 107.1290, PoolStatus: model.PoolStatusActive},
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}},

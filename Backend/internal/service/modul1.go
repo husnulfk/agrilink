@@ -309,13 +309,9 @@ func (s *Modul1Service) SmartPoolSearch(ctx context.Context, in SmartPoolSearchI
 	}
 	deliveryDate, _ := time.Parse("2006-01-02", intent.DeliveryDate)
 
-	// FR-1.2 & FR-2.2: Deterministic lookup from curated market_prices table.
-	var ref model.MarketPrice
-	err = s.db.WithContext(ctx).
-		Where("commodity_slug = ? AND region_slug = ?", intent.CommoditySlug, DefaultRegionSlug).
-		Order("price_date DESC").
-		First(&ref).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	// FR-1.2 & FR-2.2: Deterministic lookup from curated market_prices table (city/regency first, fallback to Jawa Barat).
+	ref, err := s.lookupLatestMarketPrice(ctx, intent.CommoditySlug, NormalizeSlug(in.City))
+	if err != nil {
 		return nil, err
 	}
 	if intent.BuyerBidPricePerKg == 0 && ref.ProducerPricePerKg > 0 {
@@ -1262,6 +1258,30 @@ func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID s
 		return nil
 	})
 	return out, err
+}
+
+func (s *Modul1Service) lookupLatestMarketPrice(ctx context.Context, commoditySlug, regionSlug string) (model.MarketPrice, error) {
+	var ref model.MarketPrice
+	if regionSlug != "" && regionSlug != DefaultRegionSlug {
+		err := s.db.WithContext(ctx).
+			Where("commodity_slug = ? AND region_slug = ?", commoditySlug, regionSlug).
+			Order("price_date DESC").
+			First(&ref).Error
+		if err == nil {
+			return ref, nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.MarketPrice{}, err
+		}
+	}
+	err := s.db.WithContext(ctx).
+		Where("commodity_slug = ? AND region_slug = ?", commoditySlug, DefaultRegionSlug).
+		Order("price_date DESC").
+		First(&ref).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.MarketPrice{}, err
+	}
+	return ref, nil
 }
 
 func stockStatusFromVolumes(allocated, available float64) string {
