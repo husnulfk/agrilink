@@ -69,39 +69,39 @@ export default function BuyerOrdersPage() {
 
   return (
     <AppShell requiredRole="BUYER" badgeCount={orders.length}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
             Riwayat Pesanan &amp; Nota
           </h1>
-          <p className="text-base text-[#4F6153] mt-1">
+          <p className="text-base lg:text-sm text-[#4F6153] mt-0.5">
             Pantau pengiriman, pesan ulang bahan baku rutin, dan unduh nota.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2">
           <a
             href={buildAdminWhatsAppUrl(
               `Halo Admin AgriLink Jabar, saya ${user?.name || "Buyer"} butuh bantuan terkait riwayat pesanan.`
             )}
             target="_blank"
             rel="noreferrer"
-            className="agri-control px-4 bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] text-base font-bold inline-flex items-center gap-2"
+            className="agri-control px-4 bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] text-base lg:text-sm font-bold inline-flex items-center gap-2"
           >
-            <MessageCircle className="w-5 h-5" aria-hidden="true" />
+            <MessageCircle className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
             <span>Hubungi WhatsApp Admin</span>
           </a>
           <Link
             href="/buyer"
-            className="agri-control px-5 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2"
+            className="agri-control px-5 lg:px-4 bg-[#0D2914] hover:bg-[#13351A] text-white text-base lg:text-sm font-extrabold inline-flex items-center gap-2"
           >
-            <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+            <Plus className="w-5 h-5 lg:w-4 lg:h-4 text-[#86E076]" aria-hidden="true" />
             <span>Pesan Barang Baru</span>
           </Link>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap gap-2">
         {[
           ["ALL", "Semua"],
           ["WAITING_FARMER_CONFIRMATION", "Menunggu Konfirmasi"],
@@ -113,7 +113,7 @@ export default function BuyerOrdersPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold cursor-pointer transition border-2 ${
               filter === key
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"

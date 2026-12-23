@@ -117,30 +117,30 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-[#F3F5F1] text-[#112416]">
       <header className="sticky top-0 z-30 border-b border-[#D8E0D4] bg-white">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-3 min-h-12 hover:opacity-90 transition">
-            <BrandLogo variant="mark" sizeClass="h-10 w-10 shrink-0" />
+        <div className="mx-auto max-w-[1060px] px-4 sm:px-6 py-3 lg:py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-3 min-h-12 lg:min-h-10 hover:opacity-90 transition">
+            <BrandLogo variant="mark" sizeClass="h-10 w-10 lg:h-9 lg:w-9 shrink-0" />
             <div>
-              <div className="text-lg font-extrabold tracking-tight text-[#112416] leading-tight">
+              <div className="text-lg lg:text-base font-extrabold tracking-tight text-[#112416] leading-tight">
                 AgriLink Jabar
               </div>
-              <div className="text-sm text-[#4F6153] hidden sm:block">
+              <div className="text-sm lg:text-xs text-[#4F6153] hidden sm:block">
                 Pasar Panen &amp; Pasokan Jawa Barat
               </div>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="min-h-12 inline-flex items-center gap-2 rounded-xl bg-white border border-[#C9D4C4] px-4 text-base font-bold text-[#112416] hover:bg-[#F7F9F5] transition"
+              className="min-h-12 lg:min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#C9D4C4] px-4 lg:px-3.5 text-base lg:text-sm font-bold text-[#112416] hover:bg-[#F7F9F5] transition"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Beranda</span>
             </Link>
             <Link
               href="/login"
-              className="min-h-12 inline-flex items-center gap-2 rounded-xl bg-[#0D2914] px-4 text-base font-bold text-white hover:bg-[#13351A] transition"
+              className="min-h-12 lg:min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0D2914] px-4 lg:px-3.5 text-base lg:text-sm font-bold text-white hover:bg-[#13351A] transition"
             >
               <span>Masuk</span>
             </Link>
@@ -148,13 +148,13 @@ export default function RegisterPage() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-[1280px] p-4 sm:p-6">
-        <div className="agri-shell p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center max-w-md mx-auto w-full">
-            <h1 className="text-3xl font-extrabold text-[#112416] tracking-tight">
+      <main id="main-content" className="mx-auto max-w-[1060px] p-4 sm:p-6">
+        <div className="agri-shell p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-6 flex flex-col justify-center max-w-md mx-auto w-full py-1">
+            <h1 className="text-3xl lg:text-2xl font-extrabold text-[#112416] tracking-tight">
               Daftar Akun Baru
             </h1>
-            <p className="text-base text-[#334738] mt-1.5">
+            <p className="text-base lg:text-sm text-[#334738] mt-1">
               Pilih peran Anda sebagai Petani atau Buyer Bisnis.
             </p>
 
@@ -369,18 +369,18 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <div className="lg:col-span-6 relative min-h-[260px] lg:min-h-[600px] rounded-2xl overflow-hidden border border-[#D8E0D4]">
+          <div className="hidden lg:block lg:col-span-6 relative lg:min-h-[540px] rounded-2xl overflow-hidden border border-[#D8E0D4]">
             <Image
               src="/images/hero-lembang.jpg"
               alt="Lahan sayuran Lembang Jawa Barat"
               fill
               priority
-              sizes="(max-width: 1024px) 100vw, 50vw"
+              sizes="50vw"
               className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#08190C]/90 via-[#08190C]/25 to-transparent" />
-            <div className="absolute bottom-5 inset-x-5 rounded-2xl bg-white p-5 text-[#112416] shadow-lg space-y-1">
-              <div className="text-lg font-extrabold">
+            <div className="absolute bottom-5 inset-x-5 rounded-2xl bg-white p-4 text-[#112416] shadow-lg space-y-1">
+              <div className="text-base font-extrabold">
                 Jual Beli Panen Langsung Jawa Barat
               </div>
               <p className="text-sm text-[#334738] leading-relaxed">

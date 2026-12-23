@@ -218,17 +218,17 @@ export default function NewFarmerStockPage() {
 
   return (
     <AppShell requiredRole="FARMER">
-      <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
           Jual Panen Baru
         </h1>
-        <p className="text-base text-[#334738]">
+        <p className="text-base lg:text-sm text-[#334738]">
           Langkah {step} dari 3: {stepsMeta[step - 1].title}
         </p>
       </div>
 
       {/* Penanda Progres 3 Langkah */}
-      <ol aria-label="Tahapan unggah panen" className="grid grid-cols-3 gap-3">
+      <ol aria-label="Tahapan unggah panen" className="grid grid-cols-3 gap-2.5">
         {stepsMeta.map((s) => {
           const active = step === s.num;
           const done = step > s.num;
@@ -238,7 +238,7 @@ export default function NewFarmerStockPage() {
                 type="button"
                 onClick={() => setStep(s.num)}
                 aria-current={active ? "step" : undefined}
-                className={`w-full min-h-14 rounded-xl border-2 p-3 text-left transition cursor-pointer ${
+                className={`w-full min-h-14 lg:min-h-11 rounded-xl border-2 p-3 lg:px-3.5 lg:py-2 text-left transition cursor-pointer ${
                   active
                     ? "border-[#0D2914] bg-[#EDF6E8] text-[#112416]"
                     : done
@@ -248,7 +248,7 @@ export default function NewFarmerStockPage() {
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`w-7 h-7 rounded-full font-mono-code text-sm font-extrabold flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 lg:w-6 lg:h-6 rounded-full font-mono-code text-sm lg:text-xs font-extrabold flex items-center justify-center shrink-0 ${
                       active || done
                         ? "bg-[#0D2914] text-[#86E076]"
                         : "bg-[#D8E0D4] text-[#112416]"
@@ -256,7 +256,7 @@ export default function NewFarmerStockPage() {
                   >
                     {done ? "✓" : s.num}
                   </span>
-                  <span className="text-sm sm:text-base font-extrabold leading-tight">
+                  <span className="text-sm font-extrabold leading-tight">
                     {s.title}
                   </span>
                 </div>
@@ -379,7 +379,7 @@ export default function NewFarmerStockPage() {
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="min-h-14 w-full sm:w-auto px-8 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-14 lg:min-h-11 w-full sm:w-auto px-8 lg:px-6 rounded-2xl lg:rounded-xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg lg:text-base font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Lanjut ke Jumlah Panen</span>
                 <ArrowRight className="w-5 h-5 text-[#86E076]" aria-hidden="true" />

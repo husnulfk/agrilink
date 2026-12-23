@@ -407,9 +407,9 @@ function BuyerOrderDetailContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/buyer/orders"
-          className="min-h-12 px-4 rounded-xl border border-[#C9D4C4] bg-white hover:bg-[#F7F9F5] inline-flex items-center gap-2 text-base font-bold text-[#112416]"
+          className="min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl border border-[#C9D4C4] bg-white hover:bg-[#F7F9F5] inline-flex items-center gap-2 text-base lg:text-sm font-bold text-[#112416]"
         >
-          <ArrowLeft className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+          <ArrowLeft className="w-5 h-5 lg:w-4 lg:h-4 text-[#164E1C]" aria-hidden="true" />
           <span>Kembali ke Pesanan</span>
         </Link>
         {order ? <StatusBadge status={order.order_status} mode="hilir" /> : null}
@@ -428,11 +428,11 @@ function BuyerOrderDetailContent() {
               No. Nota:{" "}
               <span className="font-mono-code text-[#112416]">{order.invoice_number}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
               {order.commodity} •{" "}
               <span className="font-mono-code">{order.total_volume_kg} kg</span>
             </h1>
-            <p className="text-base text-[#334738]">
+            <p className="text-base lg:text-sm text-[#334738]">
               Asal: <strong>{order.origin_area}</strong> • Kirim:{" "}
               <strong>{formatDateIndo(order.delivery_date)}</strong> • Segar sekitar{" "}
               <strong>{order.arrival_freshness_days} hari</strong>
@@ -552,7 +552,7 @@ function BuyerOrderDetailContent() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-14 w-full rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-14 lg:min-h-11 w-full rounded-2xl lg:rounded-xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg lg:text-base font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Check className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
                 <span>Konfirmasi Serah Terima &amp; Bagi Hasil</span>

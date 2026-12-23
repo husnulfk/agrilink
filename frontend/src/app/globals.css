@@ -81,6 +81,15 @@
   --agri-input-font-size: 1rem;
 }
 
+@media (min-width: 1024px) {
+  :root,
+  .mode-hulu,
+  .mode-hilir {
+    --agri-control-height: 42px;
+    --agri-input-font-size: 0.9375rem;
+  }
+}
+
 html,
 body {
   background-color: var(--agri-canvas);

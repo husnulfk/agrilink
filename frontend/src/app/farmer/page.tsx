@@ -208,12 +208,12 @@ export default function FarmerDashboardPage() {
   return (
     <AppShell requiredRole="FARMER" badgeCount={waitingAllocations.length}>
       {/* Header + 1 Aksi Utama */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#E6ECE3]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E6ECE3]">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
             Kebun {user?.name || "Petani"}
           </h1>
-          <p className="text-base text-[#4F6153] mt-1">
+          <p className="text-base lg:text-sm text-[#4F6153] mt-0.5">
             {user?.district || "Lembang"}, {user?.regency || "Kab. Bandung Barat"}
             {todayLabel ? ` • ${todayLabel}` : ""}
           </p>
@@ -221,9 +221,9 @@ export default function FarmerDashboardPage() {
 
         <Link
           href="/farmer/stocks/new"
-          className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold shadow-sm inline-flex items-center justify-center gap-2.5 transition shrink-0"
+          className="min-h-14 lg:min-h-11 px-6 lg:px-5 rounded-2xl lg:rounded-xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg lg:text-base font-extrabold shadow-sm inline-flex items-center justify-center gap-2 transition shrink-0"
         >
-          <Plus className="w-6 h-6 text-[#86E076]" aria-hidden="true" />
+          <Plus className="w-6 h-6 lg:w-5 lg:h-5 text-[#86E076]" aria-hidden="true" />
           <span>Jual Panen</span>
         </Link>
       </div>
@@ -255,49 +255,49 @@ export default function FarmerDashboardPage() {
       ) : null}
 
       {/* Ringkasan Uang Masuk & Status Utama */}
-      <section aria-label="Ringkasan kebun" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <section aria-label="Ringkasan kebun" className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Link
           href="/farmer/allocations"
-          className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5 hover:bg-[#E4F6E0] transition block"
+          className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5 lg:p-4 hover:bg-[#E4F6E0] transition block"
         >
-          <div className="text-base font-bold text-[#164E1C] flex items-center gap-2">
-            <Wallet className="w-5 h-5" aria-hidden="true" />
+          <div className="text-base lg:text-sm font-bold text-[#164E1C] flex items-center gap-2">
+            <Wallet className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
             <span>Uang Masuk (Dana Cair)</span>
           </div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-2">
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1.5">
             {formatRupiah(totalDanaCair)}
           </div>
-          <div className="text-sm font-semibold text-[#164E1C] mt-1">
+          <div className="text-sm lg:text-xs font-semibold text-[#164E1C] mt-1">
             Lihat rincian pendapatan
           </div>
         </Link>
 
         <Link
           href="/farmer/allocations"
-          className="agri-card p-5 hover:border-[#0D2914] transition block"
+          className="agri-card p-5 lg:p-4 hover:border-[#0D2914] transition block"
         >
-          <div className="text-base font-bold text-[#4F6153]">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">
             Menunggu Konfirmasi
           </div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#6E4B00] mt-2">
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#6E4B00] mt-1.5">
             {waitingAllocations.length} pesanan
           </div>
-          <div className="text-sm font-semibold text-[#4F6153] mt-1">
+          <div className="text-sm lg:text-xs font-semibold text-[#4F6153] mt-1">
             Ketuk untuk lihat tawaran
           </div>
         </Link>
 
         <Link
           href="/farmer/stocks"
-          className="agri-card p-5 hover:border-[#0D2914] transition block"
+          className="agri-card p-5 lg:p-4 hover:border-[#0D2914] transition block"
         >
-          <div className="text-base font-bold text-[#4F6153]">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">
             Stok Barang Tersedia
           </div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-2">
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1.5">
             {totalAvailableKg} kg
           </div>
-          <div className="text-sm font-semibold text-[#4F6153] mt-1">
+          <div className="text-sm lg:text-xs font-semibold text-[#4F6153] mt-1">
             Dari {stocks.length} catatan panen
           </div>
         </Link>
@@ -477,14 +477,14 @@ export default function FarmerDashboardPage() {
             Pilih komoditas untuk membandingkan harga acuan resmi Bapanas &amp; SILINDA.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2">
           {PRICE_TABS.map((t) => (
             <button
               key={t.slug}
               type="button"
               aria-pressed={priceSlug === t.slug}
               onClick={() => setPriceSlug(t.slug)}
-              className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
+              className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold cursor-pointer transition border-2 ${
                 priceSlug === t.slug
                   ? "bg-[#0D2914] text-white border-[#0D2914]"
                   : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"

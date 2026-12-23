@@ -106,51 +106,51 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#F3F5F1] text-[#112416]">
       <header className="sticky top-0 z-30 border-b border-[#D8E0D4] bg-white">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="min-h-12 inline-flex items-center">
-            <BrandLogo variant="full" sizeClass="h-10 w-10" />
+        <div className="mx-auto max-w-[1120px] px-4 sm:px-6 py-3 lg:py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <Link href="/" className="min-h-12 lg:min-h-10 inline-flex items-center">
+            <BrandLogo variant="full" sizeClass="h-10 w-10 lg:h-9 lg:w-9" />
           </Link>
 
           <nav
             aria-label="Navigasi beranda"
-            className="hidden md:flex items-center gap-2 text-base font-bold text-[#334738]"
+            className="hidden md:flex items-center gap-1.5 text-base lg:text-sm font-bold text-[#334738]"
           >
             <a
               href="#cara-kerja"
-              className="min-h-12 px-4 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
+              className="min-h-12 lg:min-h-10 px-3.5 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
             >
               Cara Kerja
             </a>
             <a
               href="#harga-jabar"
-              className="min-h-12 px-4 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
+              className="min-h-12 lg:min-h-10 px-3.5 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
             >
               Harga Pasar Jabar
             </a>
             <Link
               href="/farmer"
-              className="min-h-12 px-4 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
+              className="min-h-12 lg:min-h-10 px-3.5 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
             >
               Untuk Petani
             </Link>
             <Link
               href="/buyer"
-              className="min-h-12 px-4 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
+              className="min-h-12 lg:min-h-10 px-3.5 rounded-xl inline-flex items-center hover:bg-[#F7F9F5] hover:text-[#112416]"
             >
               Untuk Buyer Bisnis
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className="min-h-12 inline-flex items-center rounded-xl bg-white border-2 border-[#C9D4C4] px-5 text-base font-bold text-[#112416] hover:bg-[#F7F9F5]"
+              className="min-h-12 lg:min-h-10 inline-flex items-center rounded-xl bg-white border-2 border-[#C9D4C4] px-4 text-base lg:text-sm font-bold text-[#112416] hover:bg-[#F7F9F5]"
             >
               Masuk
             </Link>
             <Link
               href="/register"
-              className="min-h-12 inline-flex items-center rounded-xl bg-[#0D2914] px-5 text-base font-extrabold text-white hover:bg-[#13351A]"
+              className="min-h-12 lg:min-h-10 inline-flex items-center rounded-xl bg-[#0D2914] px-4 text-base lg:text-sm font-extrabold text-white hover:bg-[#13351A]"
             >
               Daftar Akun
             </Link>
@@ -158,25 +158,25 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-[1280px]">
+      <main id="main-content" className="mx-auto max-w-[1120px]">
         {/* Hero */}
-        <section className="px-4 sm:px-6 pt-6 pb-12">
-          <div className="relative rounded-[24px] overflow-hidden min-h-[540px] flex flex-col justify-end border border-[#D8E0D4] shadow-md">
+        <section className="px-4 sm:px-6 pt-5 pb-10">
+          <div className="relative rounded-[24px] overflow-hidden min-h-[480px] lg:min-h-[460px] flex flex-col justify-end border border-[#D8E0D4] shadow-md">
             <Image
               src="/images/hero-lembang.jpg"
               alt="Lahan sayuran hortikultura di Lembang Jawa Barat"
               fill
               priority
-              sizes="(max-width: 1280px) 100vw, 1280px"
+              sizes="(max-width: 1120px) 100vw, 1120px"
               className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#08190C]/92 via-[#08190C]/55 to-[#08190C]/20" />
 
-            <div className="relative z-10 p-6 sm:p-10 max-w-3xl space-y-5">
-              <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-[-0.025em] leading-[1.12]">
+            <div className="relative z-10 p-6 sm:p-8 max-w-2xl space-y-4">
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-[-0.025em] leading-[1.15]">
                 Pasar Panen Langsung Petani dan Usaha Kuliner Jawa Barat
               </h1>
-              <p className="text-base sm:text-lg text-[#E6ECE3] leading-relaxed max-w-2xl">
+              <p className="text-base text-[#E6ECE3] leading-relaxed max-w-xl">
                 Gabungkan stok petani dalam radius 30 km dengan acuan harga harian{" "}
                 <strong className="text-white">Open Data Jabar</strong>. Pembagian hasil
                 dihitung sesuai berat timbangan aktual.
@@ -184,14 +184,14 @@ export default function LandingPage() {
               <div className="flex flex-wrap gap-3 pt-1">
                 <Link
                   href="/buyer"
-                  className="min-h-14 inline-flex items-center gap-2 rounded-2xl bg-[#86E076] px-6 text-lg font-extrabold text-[#0D2914] hover:bg-[#74DB66] transition"
+                  className="min-h-14 lg:min-h-12 inline-flex items-center gap-2 rounded-xl bg-[#86E076] px-5 text-base font-extrabold text-[#0D2914] hover:bg-[#74DB66] transition"
                 >
                   <span>Pesan Bahan Baku</span>
                   <ArrowRight className="w-5 h-5" aria-hidden="true" />
                 </Link>
                 <Link
                   href="/farmer"
-                  className="min-h-14 inline-flex items-center rounded-2xl bg-white px-6 text-lg font-extrabold text-[#112416] hover:bg-[#EDF6E8] transition"
+                  className="min-h-14 lg:min-h-12 inline-flex items-center rounded-xl bg-white px-5 text-base font-extrabold text-[#112416] hover:bg-[#EDF6E8] transition"
                 >
                   Jual Panen Petani
                 </Link>
@@ -428,7 +428,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="bg-[#0D2914] text-white mt-8">
-        <div className="mx-auto max-w-[1280px] px-6 py-10 flex flex-wrap items-center justify-between gap-6">
+        <div className="mx-auto max-w-[1120px] px-6 py-8 flex flex-wrap items-center justify-between gap-6">
           <div className="space-y-2">
             <BrandLogo variant="light" sizeClass="h-10 w-10" />
             <p className="text-base text-[#C8F2C1] max-w-md">
@@ -452,7 +452,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="border-t border-white/15">
-          <div className="mx-auto max-w-[1280px] px-6 py-4 text-sm text-[#C8F2C1]">
+          <div className="mx-auto max-w-[1120px] px-6 py-4 text-sm text-[#C8F2C1]">
             © 2026 AgriLink Jabar
           </div>
         </div>

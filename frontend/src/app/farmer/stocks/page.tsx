@@ -82,18 +82,18 @@ export default function FarmerStocksPage() {
 
   return (
     <AppShell requiredRole="FARMER">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
             Stok Barang Anda
           </h1>
-          <p className="text-base text-[#4F6153] mt-1">
+          <p className="text-base lg:text-sm text-[#4F6153] mt-0.5">
             Daftar hasil panen yang tersedia untuk pembeli restoran dan UMKM.
           </p>
         </div>
         <Link
           href="/farmer/stocks/new"
-          className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2 shadow-sm whitespace-nowrap"
+          className="min-h-14 lg:min-h-11 px-6 lg:px-5 rounded-2xl lg:rounded-xl bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2 shadow-sm whitespace-nowrap"
         >
           <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
           <span>Jual Panen</span>
@@ -121,28 +121,28 @@ export default function FarmerStocksPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5">
-          <div className="text-base font-bold text-[#164E1C]">Stok Tersedia</div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#164E1C]">Stok Tersedia</div>
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1">
             {totalAvailableKg} kg
           </div>
         </div>
-        <div className="agri-card p-5">
-          <div className="text-base font-bold text-[#4F6153]">Sudah Dipesan</div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
+        <div className="agri-card p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">Sudah Dipesan</div>
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1">
             {totalAllocatedKg} kg
           </div>
         </div>
-        <div className="agri-card p-5">
-          <div className="text-base font-bold text-[#4F6153]">Jumlah Catatan</div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
+        <div className="agri-card p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">Jumlah Catatan</div>
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1">
             {stocks.length} catatan
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap gap-2">
         {(
           [
             ["ALL", `Semua (${stocks.length})`],
@@ -155,7 +155,7 @@ export default function FarmerStocksPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold cursor-pointer transition border-2 ${
               filter === key
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"

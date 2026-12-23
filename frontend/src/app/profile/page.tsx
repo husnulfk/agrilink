@@ -269,12 +269,12 @@ export default function ProfileSettingsPage() {
 
   return (
     <AppShell requiredRole="ANY" rightPanel={rightPanel}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
             Profil &amp; Pengaturan Akun
           </h1>
-          <p className="text-base text-[#334738] mt-1">
+          <p className="text-base lg:text-sm text-[#334738] mt-0.5">
             Kelola catatan alamat, jam terima barang, dan riwayat aktivitas Anda.
           </p>
         </div>
@@ -286,13 +286,13 @@ export default function ProfileSettingsPage() {
               setTab("profile");
               setToast(null);
             }}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
               tab === "profile"
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <UserIcon className="w-5 h-5" aria-hidden="true" />
+            <UserIcon className="w-4 h-4" aria-hidden="true" />
             <span>Profil</span>
           </button>
           <button
@@ -301,13 +301,13 @@ export default function ProfileSettingsPage() {
               setTab("security");
               setToast(null);
             }}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
               tab === "security"
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <Lock className="w-5 h-5" aria-hidden="true" />
+            <Lock className="w-4 h-4" aria-hidden="true" />
             <span>Keamanan</span>
           </button>
           <button
@@ -316,13 +316,13 @@ export default function ProfileSettingsPage() {
               setTab("logs");
               setToast(null);
             }}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
               tab === "logs"
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <History className="w-5 h-5" aria-hidden="true" />
+            <History className="w-4 h-4" aria-hidden="true" />
             <span>Riwayat ({allLogs.length})</span>
           </button>
         </div>

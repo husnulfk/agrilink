@@ -179,7 +179,7 @@ export function AppShell({
           badge: badgeCount,
         },
         {
-          href: "/buyer#harga-pasar",
+          href: "/market-prices",
           label: "Harga Pasar",
           icon: BarChart3,
           exact: true,
@@ -208,7 +208,7 @@ export function AppShell({
           badge: badgeCount,
         },
         {
-          href: "/buyer#harga-pasar",
+          href: "/market-prices",
           label: "Harga Pasar",
           icon: BarChart3,
           exact: true,
@@ -229,33 +229,33 @@ export function AppShell({
   return (
     <div className={`min-h-screen bg-[#F3F5F1] text-[#112416] pb-28 lg:pb-10 ${modeClass}`}>
       <header className="sticky top-0 z-40 border-b border-[#D8E0D4] bg-white">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+        <div className="mx-auto max-w-[1120px] px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3 lg:py-2.5">
             <Link
               href={isHulu ? "/farmer" : "/buyer"}
-              className="flex items-center gap-3 hover:opacity-90 transition min-h-12"
+              className="flex items-center gap-3 hover:opacity-90 transition min-h-12 lg:min-h-10"
             >
-              <BrandLogo variant="mark" sizeClass="h-10 w-10 shrink-0" />
+              <BrandLogo variant="mark" sizeClass="h-10 w-10 lg:h-9 lg:w-9 shrink-0" />
               <div>
-                <span className="text-lg font-extrabold tracking-tight text-[#112416] leading-tight block">
+                <span className="text-lg lg:text-base font-extrabold tracking-tight text-[#112416] leading-tight block">
                   AgriLink Jabar
                 </span>
-                <p className="text-sm text-[#4F6153] leading-tight hidden sm:block">
+                <p className="text-sm lg:text-xs text-[#4F6153] leading-tight hidden sm:block">
                   {displayName || user.name} • {displayArea}
                 </p>
               </div>
             </Link>
 
-            <div className="flex items-center gap-2.5 relative">
-              <span className="hidden lg:inline-flex items-center gap-2 rounded-full bg-[#EDF6E8] border border-[#A8D69E] px-3.5 py-2 text-sm font-bold text-[#164E1C]">
+            <div className="flex items-center gap-2 relative">
+              <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-[#EDF6E8] border border-[#A8D69E] px-3 py-1.5 text-xs font-bold text-[#164E1C]">
                 {isHulu ? (
                   <>
-                    <Tractor className="h-4 w-4" aria-hidden="true" />
+                    <Tractor className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Petani</span>
                   </>
                 ) : (
                   <>
-                    <Store className="h-4 w-4" aria-hidden="true" />
+                    <Store className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Buyer Bisnis</span>
                   </>
                 )}
@@ -267,12 +267,12 @@ export function AppShell({
                   onClick={() => setNotifOpen((v) => !v)}
                   aria-label="Buka notifikasi"
                   aria-expanded={notifOpen}
-                  className="relative min-h-12 px-3.5 rounded-xl bg-[#F7F9F5] border border-[#C9D4C4] flex items-center gap-2 text-sm font-bold text-[#112416] hover:bg-[#EDF6E8] transition cursor-pointer"
+                  className="relative min-h-12 lg:min-h-10 px-3.5 lg:px-3 rounded-xl bg-[#F7F9F5] border border-[#C9D4C4] flex items-center gap-2 text-sm font-bold text-[#112416] hover:bg-[#EDF6E8] transition cursor-pointer"
                 >
-                  <Bell className="w-5 h-5" aria-hidden="true" />
+                  <Bell className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
                   <span className="hidden sm:inline">Notifikasi</span>
                   {unreadCount > 0 ? (
-                    <span className="min-w-6 h-6 px-1.5 rounded-full bg-[#8F1717] text-white font-mono-code text-xs font-bold flex items-center justify-center">
+                    <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#8F1717] text-white font-mono-code text-xs font-bold flex items-center justify-center">
                       {unreadCount}
                     </span>
                   ) : null}
@@ -370,7 +370,7 @@ export function AppShell({
                 href={waSupportUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="min-h-12 inline-flex items-center gap-2 rounded-xl bg-[#EDF6E8] border border-[#A8D69E] px-3.5 text-sm font-bold text-[#164E1C] hover:bg-[#E4F6E0] transition"
+                className="min-h-12 lg:min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#EDF6E8] border border-[#A8D69E] px-3.5 lg:px-3 text-sm font-bold text-[#164E1C] hover:bg-[#E4F6E0] transition"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden md:inline">WA Admin</span>
@@ -378,7 +378,7 @@ export function AppShell({
 
               <Link
                 href="/profile"
-                className={`hidden lg:inline-flex min-h-12 items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition ${
+                className={`hidden lg:inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-bold transition ${
                   pathname === "/profile"
                     ? "bg-[#0D2914] text-white border-[#0D2914]"
                     : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
@@ -391,7 +391,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={logout}
-                className="min-h-12 rounded-xl bg-[#0D2914] px-4 text-sm font-bold text-white hover:bg-[#13351A] transition inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-12 lg:min-h-10 rounded-xl bg-[#0D2914] px-4 lg:px-3.5 text-sm font-bold text-white hover:bg-[#13351A] transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4 text-[#86E076]" aria-hidden="true" />
                 <span>Keluar</span>
@@ -401,7 +401,7 @@ export function AppShell({
 
           <nav
             aria-label="Navigasi utama"
-            className="hidden lg:flex items-center gap-2 pb-3"
+            className="hidden lg:flex items-center gap-1.5 pb-2.5"
           >
             {desktopNavItems.map((item) => {
               const active = isActive(item.href, item.exact);
@@ -410,14 +410,14 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`min-h-12 inline-flex items-center gap-2 rounded-xl px-4 text-base font-bold transition ${
+                  className={`min-h-10 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition ${
                     active
                       ? "bg-[#0D2914] text-white shadow-sm"
                       : "text-[#334738] hover:bg-[#F7F9F5] hover:text-[#112416]"
                   }`}
                 >
                   <Icon
-                    className={`w-5 h-5 ${active ? "text-[#86E076]" : ""}`}
+                    className={`w-4 h-4 ${active ? "text-[#86E076]" : ""}`}
                     aria-hidden="true"
                   />
                   <span>{item.label}</span>
@@ -436,7 +436,7 @@ export function AppShell({
               );
             })}
             {!isHulu && pathname.startsWith("/buyer/orders/") ? (
-              <span className="min-h-12 inline-flex items-center gap-2 rounded-xl px-4 text-sm font-bold bg-[#EDF6E8] text-[#164E1C] border border-[#A8D69E]">
+              <span className="min-h-10 inline-flex items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold bg-[#EDF6E8] text-[#164E1C] border border-[#A8D69E]">
                 <FileText className="w-4 h-4" aria-hidden="true" />
                 Detail Nota &amp; Timbangan
               </span>
@@ -445,22 +445,22 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1280px] px-3 sm:px-6 pt-5">
+      <div className="mx-auto max-w-[1120px] px-3 sm:px-6 pt-4 lg:pt-5">
         <div className="agri-shell overflow-hidden">
           <div
             className={`grid ${
-              rightPanel ? "grid-cols-1 lg:grid-cols-[1fr_360px]" : "grid-cols-1"
-            } min-h-[640px]`}
+              rightPanel ? "grid-cols-1 lg:grid-cols-[1fr_320px]" : "grid-cols-1"
+            } min-h-[580px]`}
           >
             <main
               id="main-content"
-              className="p-4 sm:p-6 space-y-6 bg-white min-w-0"
+              className="p-4 sm:p-5 lg:p-6 space-y-6 lg:space-y-5 bg-white min-w-0"
             >
               {children}
             </main>
 
             {rightPanel ? (
-              <aside className="border-t lg:border-t-0 lg:border-l border-[#D8E0D4] bg-[#F7F9F5] p-5 flex flex-col justify-between gap-4">
+              <aside className="border-t lg:border-t-0 lg:border-l border-[#D8E0D4] bg-[#F7F9F5] p-4 sm:p-5 flex flex-col justify-between gap-4">
                 {rightPanel}
               </aside>
             ) : null}

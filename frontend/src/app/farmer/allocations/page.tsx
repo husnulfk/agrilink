@@ -137,12 +137,12 @@ export default function FarmerAllocationsPage() {
 
   return (
     <AppShell requiredRole="FARMER" badgeCount={waitingCount}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
             Pesanan Masuk &amp; Rekap Pendapatan
           </h1>
-          <p className="text-base text-[#4F6153] mt-1">
+          <p className="text-base lg:text-sm text-[#4F6153] mt-0.5">
             Terima pesanan pembeli, laporkan kendala stok, dan pantau uang masuk Anda.
           </p>
         </div>
@@ -151,40 +151,40 @@ export default function FarmerAllocationsPage() {
           href={waHelpGeneral}
           target="_blank"
           rel="noreferrer"
-          className="agri-control px-5 bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] hover:bg-[#E4F6E0] text-base font-extrabold inline-flex items-center gap-2 whitespace-nowrap"
+          className="agri-control px-4 bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] hover:bg-[#E4F6E0] text-base lg:text-sm font-extrabold inline-flex items-center gap-2 whitespace-nowrap"
         >
-          <MessageCircle className="w-5 h-5" aria-hidden="true" />
+          <MessageCircle className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
           <span>Hubungi WhatsApp Admin</span>
         </a>
       </div>
 
       {/* Ringkasan Uang Masuk */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5">
-          <div className="text-base font-bold text-[#164E1C] flex items-center gap-2">
-            <Wallet className="w-5 h-5" aria-hidden="true" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#164E1C] flex items-center gap-2">
+            <Wallet className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
             <span>Total Dana Cair (Selesai)</span>
           </div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1">
             {formatRupiah(totalDanaCair)}
           </div>
         </div>
-        <div className="agri-card p-5">
-          <div className="text-base font-bold text-[#4F6153]">Total Kuota Siap Panen</div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
+        <div className="agri-card p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">Total Kuota Siap Panen</div>
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#112416] mt-1">
             {totalKuotaTerkunci} kg
           </div>
         </div>
-        <div className="agri-card p-5">
-          <div className="text-base font-bold text-[#4F6153]">Menunggu Konfirmasi</div>
-          <div className="font-mono-code text-2xl font-extrabold text-[#6E4B00] mt-1.5">
+        <div className="agri-card p-5 lg:p-4">
+          <div className="text-base lg:text-sm font-bold text-[#4F6153]">Menunggu Konfirmasi</div>
+          <div className="font-mono-code text-2xl lg:text-xl font-extrabold text-[#6E4B00] mt-1">
             {waitingCount} pesanan
           </div>
         </div>
       </div>
 
       {/* Filter Status */}
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap gap-2">
         {(
           [
             ["ALL", `Semua (${allocations.length})`],
@@ -198,7 +198,7 @@ export default function FarmerAllocationsPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
+            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold cursor-pointer transition border-2 ${
               filter === key
                 ? "bg-[#0D2914] text-white border-[#0D2914]"
                 : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"
