@@ -406,6 +406,7 @@ export default function FarmerDashboardPage() {
         ) : (
           <div className="m3-group">
             {activeStocks.map((s) => {
+              const isSoldOut = (s.available_volume_kg || 0) <= 0;
               const total = Math.max(
                 1,
                 s.estimated_volume_kg || s.available_volume_kg + s.allocated_volume_kg
@@ -434,13 +435,24 @@ export default function FarmerDashboardPage() {
                     />
                   </div>
                   <div className="flex-1 min-w-0 space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-base font-medium truncate">
-                        {s.commodity}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base font-medium truncate">
+                          {s.commodity}
+                        </span>
+                        {isSoldOut ? (
+                          <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold m3-guard-red shrink-0">
+                            Habis
+                          </span>
+                        ) : null}
+                      </div>
                       <span
                         className="num text-lg font-semibold shrink-0"
-                        style={{ color: "var(--m3-primary)" }}
+                        style={{
+                          color: isSoldOut
+                            ? "var(--m3-red-ink)"
+                            : "var(--m3-primary)",
+                        }}
                       >
                         {s.available_volume_kg} kg
                       </span>
@@ -457,7 +469,9 @@ export default function FarmerDashboardPage() {
                         className="h-full rounded-full"
                         style={{
                           width: `${pct}%`,
-                          backgroundColor: "var(--m3-primary)",
+                          backgroundColor: isSoldOut
+                            ? "var(--m3-outline)"
+                            : "var(--m3-primary)",
                         }}
                       />
                     </div>

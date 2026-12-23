@@ -67,6 +67,11 @@ export default function LandingPage() {
   };
 
   const handleSelectProduct = (product: MarketplaceProduct) => {
+    if (!user) {
+      showSnack("Silakan masuk atau daftar akun untuk melanjutkan");
+      router.push("/login");
+      return;
+    }
     router.push(
       `/buyer?commodity=${encodeURIComponent(product.slug)}&view=detail`
     );

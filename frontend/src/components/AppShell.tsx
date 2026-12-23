@@ -459,10 +459,10 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="max-w-[1360px] mx-auto w-full flex flex-1 min-h-screen">
-        {/* DESKTOP ADAPTIVE M3 NAVIGATION RAIL (Compact so Settings/Akun NEVER clips) */}
+      <div className="w-full flex flex-1 min-h-screen">
+        {/* DESKTOP ADAPTIVE M3 NAVIGATION DRAWER (Flush-left, horizontal icon + label) */}
         <aside
-          className="hidden lg:flex w-[88px] shrink-0 py-3 px-2 flex-col items-center gap-1.5 sticky top-0 self-start h-screen overflow-y-auto no-scrollbar"
+          className="hidden lg:flex w-[240px] shrink-0 py-4 px-3 flex-col items-stretch gap-1.5 sticky top-0 self-start h-screen overflow-y-auto no-scrollbar"
           style={{
             backgroundColor: "var(--m3-surface-low)",
             borderRight: "1px solid var(--m3-divider)",
@@ -470,16 +470,16 @@ export function AppShell({
         >
           <Link
             href={homeHref}
-            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+            className="px-3 py-2 rounded-2xl flex items-center shrink-0 no-underline"
             title="AgriLink Jabar"
           >
-            <BrandLogo variant="mark" sizeClass="w-8 h-8" />
+            <BrandLogo variant="full" sizeClass="w-8 h-8" />
           </Link>
 
           {isFarmerShell ? (
             <Link
               href="/farmer/stocks/new"
-              className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+              className="w-full h-12 px-4 rounded-2xl flex items-center gap-3 text-[15px] font-medium shrink-0 no-underline"
               style={{
                 backgroundColor: "var(--m3-primary-container)",
                 color: "var(--m3-on-primary-container)",
@@ -488,12 +488,13 @@ export function AppShell({
               title="Catat Panen"
               aria-label="Catat Panen"
             >
-              <Plus className="w-5 h-5" aria-hidden="true" />
+              <Plus className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>Catat Panen</span>
             </Link>
           ) : null}
 
           <nav
-            className="flex flex-col items-center gap-1 w-full mt-1"
+            className="flex flex-col gap-1 w-full mt-2"
             aria-label="Navigasi Utama"
           >
             {railTabs.map((t) => {
@@ -504,92 +505,86 @@ export function AppShell({
                   key={t.href}
                   href={t.href}
                   aria-current={active ? "page" : undefined}
-                  className={`m3-nav-btn ${active ? "active" : ""}`}
+                  className={`m3-drawer-btn ${active ? "active" : ""}`}
                 >
-                  <span className="m3-nav-pill">
-                    <Icon
-                      className="w-[21px] h-[21px]"
-                      strokeWidth={active ? 2.3 : 1.9}
-                      aria-hidden="true"
-                    />
-                    {t.badge > 0 ? (
-                      <span
-                        className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-xs font-semibold num flex items-center justify-center"
-                        style={
-                          t.badgeTone === "yellow"
-                            ? {
-                                backgroundColor: "var(--m3-yellow-bg)",
-                                color: "var(--m3-yellow-ink)",
-                              }
-                            : {
-                                backgroundColor: "var(--m3-primary)",
-                                color: "var(--m3-on-primary)",
-                              }
-                        }
-                      >
-                        {t.badge}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span>{t.label}</span>
+                  <Icon
+                    className="w-5 h-5 shrink-0"
+                    strokeWidth={active ? 2.3 : 1.9}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{t.label}</span>
+                  {t.badge > 0 ? (
+                    <span
+                      className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-semibold num flex items-center justify-center"
+                      style={
+                        t.badgeTone === "yellow"
+                          ? {
+                              backgroundColor: "var(--m3-yellow-bg)",
+                              color: "var(--m3-yellow-ink)",
+                            }
+                          : {
+                              backgroundColor: "var(--m3-primary)",
+                              color: "var(--m3-on-primary)",
+                            }
+                      }
+                    >
+                      {t.badge}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="mt-auto pt-2 flex flex-col items-center gap-1 w-full shrink-0">
+          <div
+            className="mt-auto pt-3 flex flex-col gap-1 w-full shrink-0"
+            style={{ borderTop: "1px solid var(--m3-divider)" }}
+          >
             <button
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
               aria-label="Notifikasi"
               aria-expanded={notifOpen}
-              className="m3-nav-btn"
+              className="m3-drawer-btn"
               title="Notifikasi"
             >
-              <span className="m3-nav-pill">
-                <Bell className="w-[20px] h-[20px]" aria-hidden="true" />
-                {unreadCount > 0 ? (
-                  <span
-                    className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-xs font-semibold num flex items-center justify-center"
-                    style={{
-                      backgroundColor: "var(--m3-red-ink)",
-                      color: "#FFFFFF",
-                    }}
-                  >
-                    {unreadCount}
-                  </span>
-                ) : null}
-              </span>
-              <span>Notif</span>
+              <Bell className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Notifikasi</span>
+              {unreadCount > 0 ? (
+                <span
+                  className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-semibold num flex items-center justify-center"
+                  style={{
+                    backgroundColor: "var(--m3-red-ink)",
+                    color: "#FFFFFF",
+                  }}
+                >
+                  {unreadCount}
+                </span>
+              ) : null}
             </button>
 
             <Link
               href="/profile"
-              className={`m3-nav-btn ${isActive("/profile") ? "active" : ""}`}
+              className={`m3-drawer-btn ${isActive("/profile") ? "active" : ""}`}
               title="Pengaturan Akun"
             >
-              <span className="m3-nav-pill">
-                <Settings className="w-[20px] h-[20px]" aria-hidden="true" />
-              </span>
-              <span>Akun</span>
+              <Settings className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Akun</span>
             </Link>
 
             <button
               type="button"
               onClick={toggleDark}
-              className="w-9 h-9 rounded-full border-none cursor-pointer flex items-center justify-center mt-0.5"
-              style={{
-                backgroundColor: "var(--m3-surface-mid)",
-                color: "var(--m3-ink)",
-              }}
+              className="m3-drawer-btn"
               title={dark ? "Mode Terang" : "Mode Gelap"}
               aria-label={dark ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
             >
               {dark ? (
-                <Sun className="w-4 h-4" aria-hidden="true" />
+                <Sun className="w-5 h-5 shrink-0" aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4" aria-hidden="true" />
+                <Moon className="w-5 h-5 shrink-0" aria-hidden="true" />
               )}
+              <span className="truncate">{dark ? "Mode Terang" : "Mode Gelap"}</span>
             </button>
           </div>
         </aside>
@@ -741,7 +736,7 @@ export function AppShell({
 
           {/* DESKTOP TOP HEADER (Buyer / Public Views - strictly matching mockup) */}
           {showBuyerHeader ? (
-            <header className="hidden lg:flex px-6 py-3.5 items-center justify-between gap-4">
+            <header className="hidden lg:flex max-w-[1180px] mx-auto w-full px-6 py-3.5 items-center justify-between gap-4">
               <div className="m3-search-bar flex-1 min-w-[240px] max-w-xl">
                 <Search className="w-5 h-5 shrink-0" aria-hidden="true" />
                 <input

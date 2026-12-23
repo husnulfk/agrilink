@@ -568,14 +568,13 @@ export default function FarmerStocksPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-lg font-medium">{s.commodity}</span>
-                      <StatusBadge
-                        status={
-                          s.available_volume_kg > 0
-                            ? "ACTIVE_IN_POOL"
-                            : "FULLY_ALLOCATED"
-                        }
-                        mode="hulu"
-                      />
+                      {s.available_volume_kg > 0 ? (
+                        <StatusBadge status="ACTIVE_IN_POOL" mode="hulu" />
+                      ) : (
+                        <span className="inline-flex items-center rounded-full px-3 py-1 text-sm font-medium m3-guard-red">
+                          Habis
+                        </span>
+                      )}
                     </div>
                     {refPrice > 0 ? (
                       <span

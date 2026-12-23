@@ -305,6 +305,11 @@ function BuyerMarketplaceContent() {
   };
 
   const openDetail = (product: MarketplaceProduct) => {
+    if (!user) {
+      showSnack("Silakan masuk atau daftar akun untuk melanjutkan");
+      router.push("/login");
+      return;
+    }
     setSelectedSlug(product.slug);
     setBidPrice(product.price);
     setVolumeKg(Math.max(product.minOrder, 80));

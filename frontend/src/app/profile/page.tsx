@@ -191,7 +191,11 @@ export default function ProfileSettingsPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          <button type="button" onClick={toggleDark} className="m3-btn m3-btn-tonal flex-1 sm:flex-none">
+          <button
+            type="button"
+            onClick={toggleDark}
+            className="m3-btn m3-btn-tonal flex-1 sm:flex-none lg:hidden"
+          >
             {dark ? (
               <Sun className="w-4 h-4" aria-hidden="true" />
             ) : (
@@ -199,12 +203,16 @@ export default function ProfileSettingsPage() {
             )}
             <span>{dark ? "Terang" : "Gelap"}</span>
           </button>
-          <Link href="/login" className="m3-btn m3-btn-outlined flex-1 sm:flex-none">
-            Ganti Akun
-          </Link>
-          <Link href="/register" className="m3-btn m3-btn-tonal w-full sm:w-auto">
-            Daftar Baru
-          </Link>
+          {!user ? (
+            <>
+              <Link href="/login" className="m3-btn m3-btn-outlined flex-1 sm:flex-none">
+                Masuk
+              </Link>
+              <Link href="/register" className="m3-btn m3-btn-filled w-full sm:w-auto">
+                Daftar Baru
+              </Link>
+            </>
+          ) : null}
         </div>
       </div>
 

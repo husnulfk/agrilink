@@ -403,6 +403,36 @@ body {
     color: var(--m3-on-primary-container);
   }
 
+  .m3-drawer-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: var(--m3-ink-sub);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    text-align: left;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .m3-drawer-btn:hover {
+    background-color: var(--m3-state-hover);
+    color: var(--m3-ink);
+  }
+
+  .m3-drawer-btn.active {
+    background-color: var(--m3-primary-container);
+    color: var(--m3-on-primary-container);
+    font-weight: 600;
+  }
+
   /* Tactile 48px M3 Checkbox */
   .m3-check-hit {
     width: 48px;
