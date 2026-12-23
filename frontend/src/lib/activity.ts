@@ -4,6 +4,7 @@ export interface ProfileOverride {
   district?: string;
   regency?: string;
   addressNote?: string;
+  receivingWindow?: string;
   updatedAt?: string;
 }
 
@@ -17,6 +18,7 @@ export interface ActivityLogEntry {
 
 const PROFILE_PREFIX = "agrilink_profile_override_";
 const LOG_PREFIX = "agrilink_activity_logs_";
+const STOCK_PHOTO_PREFIX = "agrilink_stock_photo_";
 
 export function getProfileOverride(userId: string): ProfileOverride | null {
   if (typeof window === "undefined" || !userId) return null;
@@ -67,4 +69,22 @@ export function addActivityLog(
   const next = [entry, ...existing].slice(0, 100);
   localStorage.setItem(`${LOG_PREFIX}${userId}`, JSON.stringify(next));
   return next;
+}
+
+export function saveStockPhotoLocal(stockId: string, dataUrl: string): void {
+  if (typeof window === "undefined" || !stockId || !dataUrl) return;
+  try {
+    localStorage.setItem(`${STOCK_PHOTO_PREFIX}${stockId}`, dataUrl);
+  } catch {
+    // Ignore storage quota errors on device
+  }
+}
+
+export function getStockPhotoLocal(stockId: string): string | null {
+  if (typeof window === "undefined" || !stockId) return null;
+  try {
+    return localStorage.getItem(`${STOCK_PHOTO_PREFIX}${stockId}`);
+  } catch {
+    return null;
+  }
 }

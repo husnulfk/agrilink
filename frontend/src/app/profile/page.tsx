@@ -8,12 +8,19 @@ import {
   History,
   Lock,
   MapPin,
+  MessageCircle,
   User as UserIcon,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
-import { buyerApi, farmerApi, formatRupiah } from "@/lib/api";
+import {
+  activityApi,
+  buildAdminWhatsAppUrl,
+  buyerApi,
+  farmerApi,
+  formatRupiah,
+} from "@/lib/api";
 import {
   addActivityLog,
   getActivityLogs,
@@ -32,25 +39,34 @@ const JABAR_AREAS = [
   { district: "Cisurupan", regency: "Kabupaten Garut" },
 ];
 
+const RECEIVING_WINDOWS = [
+  "05.00 - 07.00 WIB",
+  "08.00 - 10.00 WIB",
+  "14.00 - 16.00 WIB",
+];
+
+function mapAuditCategory(action: string): ActivityLogEntry["category"] {
+  const up = (action || "").toUpperCase();
+  if (up.includes("STOCK") || up.includes("STOK")) return "STOK";
+  if (up.includes("LOGIN") || up.includes("AUTH") || up.includes("PASSWORD")) return "KEAMANAN";
+  if (up.includes("PROFILE") || up.includes("USER")) return "PROFIL";
+  return "TRANSAKSI";
+}
+
 export default function ProfileSettingsPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState<"profile" | "security" | "logs">("profile");
 
-  // Form Profil
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [district, setDistrict] = useState("Lembang");
   const [regency, setRegency] = useState("Kabupaten Bandung Barat");
   const [addressNote, setAddressNote] = useState("");
+  const [receivingWindow, setReceivingWindow] = useState(RECEIVING_WINDOWS[0]);
 
-  // Form Password
-  const [oldPw, setOldPw] = useState("");
-  const [newPw, setNewPw] = useState("");
-  const [confirmPw, setConfirmPw] = useState("");
-
-  // Feedback & Logs
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [localLogs, setLocalLogs] = useState<ActivityLogEntry[]>([]);
+  const [serverAuditLogs, setServerAuditLogs] = useState<ActivityLogEntry[]>([]);
   const [backendLogs, setBackendLogs] = useState<ActivityLogEntry[]>([]);
 
   useEffect(() => {
@@ -61,9 +77,31 @@ export default function ProfileSettingsPage() {
     setDistrict(ov?.district || user.district || "Lembang");
     setRegency(ov?.regency || user.regency || "Kabupaten Bandung Barat");
     setAddressNote(ov?.addressNote || "");
+    setReceivingWindow(ov?.receivingWindow || RECEIVING_WINDOWS[0]);
     setLocalLogs(getActivityLogs(user.user_id));
 
-    // Gabungkan aktivitas transaksi LIVE dari Backend Go
+    activityApi
+      .listAuditLogs(1, 50)
+      .then((res) => {
+        const mapped: ActivityLogEntry[] = (res.data || []).map((item) => {
+          const metaPairs = item.metadata
+            ? Object.entries(item.metadata)
+                .slice(0, 3)
+                .map(([k, v]) => `${k.replaceAll("_", " ")}: ${String(v)}`)
+                .join(" • ")
+            : "";
+          return {
+            id: `audit_${item.audit_id}`,
+            timestamp: item.created_at,
+            category: mapAuditCategory(item.action),
+            title: item.action.replaceAll("_", " "),
+            detail: metaPairs || `Pembaruan data ${item.entity_type}.`,
+          };
+        });
+        setServerAuditLogs(mapped);
+      })
+      .catch(() => {});
+
     if (user.role === "FARMER") {
       Promise.all([farmerApi.listStocks(1, 20), farmerApi.listAllocations(1, 20)])
         .then(([sRes, aRes]) => {
@@ -73,7 +111,7 @@ export default function ProfileSettingsPage() {
               id: `stk_${s.stock_id}`,
               timestamp: s.harvest_date,
               category: "STOK",
-              title: `Catatan Stok: ${s.commodity} (${s.estimated_volume_kg} kg)`,
+              title: `Stok ${s.commodity} (${s.estimated_volume_kg} kg)`,
               detail: `Tersedia ${s.available_volume_kg} kg • Panen ${formatDateIndo(s.harvest_date)}`,
             });
           });
@@ -82,8 +120,8 @@ export default function ProfileSettingsPage() {
               id: `alc_${a.allocation_id}`,
               timestamp: a.harvest_deadline,
               category: "TRANSAKSI",
-              title: `Tawaran ${a.commodity} (${a.my_quota_kg} kg)`,
-              detail: `${a.buyer_area} • ${formatRupiah(a.estimated_gross_revenue)} • Status: ${a.allocation_status.replaceAll("_", " ")}`,
+              title: `Pesanan ${a.commodity} (${a.my_quota_kg} kg)`,
+              detail: `${a.buyer_area} • ${formatRupiah(a.estimated_gross_revenue)}`,
             });
           });
           setBackendLogs(logs);
@@ -98,7 +136,7 @@ export default function ProfileSettingsPage() {
             timestamp: o.created_at || o.delivery_date,
             category: "TRANSAKSI",
             title: `Pesanan ${o.commodity} (${o.total_volume_kg} kg)`,
-            detail: `${o.invoice_number} • ${formatRupiah(o.total_amount)} • Status: ${o.order_status.replaceAll("_", " ")}`,
+            detail: `${o.invoice_number} • ${formatRupiah(o.total_amount)}`,
           }));
           setBackendLogs(logs);
         })
@@ -106,7 +144,12 @@ export default function ProfileSettingsPage() {
     }
   }, [user]);
 
-  const allLogs = [...localLogs, ...backendLogs].sort((a, b) =>
+  const combined =
+    serverAuditLogs.length > 0
+      ? [...serverAuditLogs, ...localLogs]
+      : [...localLogs, ...backendLogs];
+
+  const allLogs = combined.sort((a, b) =>
     b.timestamp.localeCompare(a.timestamp)
   );
 
@@ -119,51 +162,25 @@ export default function ProfileSettingsPage() {
       district,
       regency,
       addressNote: addressNote.trim(),
+      receivingWindow,
     });
     const updated = addActivityLog(
       user.user_id,
       "PROFIL",
-      "Perubahan Data Profil & Alamat",
+      "Preferensi Profil & Alamat Diperbarui",
       `Nama: ${name.trim()} • WA: ${phone.trim()} • Wilayah: ${district}, ${regency}`
     );
     setLocalLogs(updated);
     setToast({
       type: "ok",
-      text: "Perubahan profil berhasil disimpan dan tercatat di Log Aktivitas!",
-    });
-  };
-
-  const handleSavePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    if (newPw.length < 6) {
-      setToast({ type: "err", text: "Kata sandi baru minimal 6 karakter." });
-      return;
-    }
-    if (newPw !== confirmPw) {
-      setToast({ type: "err", text: "Konfirmasi kata sandi baru tidak cocok." });
-      return;
-    }
-    const updated = addActivityLog(
-      user.user_id,
-      "KEAMANAN",
-      "Permintaan Perubahan Kata Sandi",
-      "Kata sandi baru tervalidasi di sisi akun (siap disinkronkan saat endpoint ganti password backend aktif)."
-    );
-    setLocalLogs(updated);
-    setOldPw("");
-    setNewPw("");
-    setConfirmPw("");
-    setToast({
-      type: "ok",
-      text: "Perubahan kata sandi dicatat di Log Aktivitas! (Catatan: autentikasi database masih menunggu endpoint ganti password dari Backend.)",
+      text: "Catatan profil dan jadwal pengiriman tersimpan di perangkat ini.",
     });
   };
 
   const handleExportLogsCSV = () => {
     const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
     const rows = [
-      ["Waktu", "Kategori", "Aktivitas", "Detail Perubahan"],
+      ["Waktu", "Kategori", "Aktivitas", "Detail"],
       ...allLogs.map((l) => [
         formatDateIndo(l.timestamp),
         l.category,
@@ -176,55 +193,65 @@ export default function ProfileSettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `log-aktivitas-agrilink.csv`;
+    a.download = "riwayat-aktivitas-agrilink.csv";
     a.click();
     URL.revokeObjectURL(url);
   };
 
+  const waPasswordHelpUrl = buildAdminWhatsAppUrl(
+    `Halo Admin AgriLink Jabar, saya ${name || user?.name || ""} (${user?.email || ""}) ingin mengajukan penggantian kata sandi akun.`
+  );
+
   const rightPanel = user ? (
     <div className="space-y-4 flex flex-col justify-between h-full">
       <div className="space-y-4">
-        <div className="flex items-center gap-3 pb-3 border-b border-white/10">
-          <div className="w-12 h-12 rounded-full bg-[#62A441] text-white font-bold text-lg flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-3 pb-4 border-b border-[#D8E0D4]">
+          <div className="w-12 h-12 rounded-2xl bg-[#0D2914] text-[#86E076] font-extrabold text-lg flex items-center justify-center shrink-0">
             {(name || user.name || "A").slice(0, 2).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <div className="font-bold text-base text-white truncate">
+            <div className="font-extrabold text-lg text-[#112416] truncate">
               {name || user.name}
             </div>
-            <div className="text-xs text-[#9CE07D]">
-              {user.role === "FARMER" ? "Akun Petani / Poktan" : "Akun Buyer Bisnis / UMKM"}
+            <div className="text-sm font-semibold text-[#164E1C]">
+              {user.role === "FARMER" ? "Akun Petani" : "Akun Buyer Bisnis"}
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#16381D] border border-white/10 p-4 space-y-2.5 text-xs">
+        <dl className="rounded-2xl bg-white border border-[#D8E0D4] p-4 space-y-3 text-sm">
           <div className="flex justify-between gap-2">
-            <span className="text-white/65">Email</span>
-            <span className="font-medium text-white truncate">{user.email}</span>
+            <dt className="text-[#4F6153]">Email</dt>
+            <dd className="font-bold text-[#112416] truncate">{user.email}</dd>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="text-white/65">WhatsApp</span>
-            <span className="font-medium text-white">{phone || "-"}</span>
+            <dt className="text-[#4F6153]">WhatsApp</dt>
+            <dd className="font-mono-code font-bold text-[#112416]">{phone || "-"}</dd>
           </div>
           <div className="flex justify-between gap-2">
-            <span className="text-white/65">Wilayah</span>
-            <span className="font-medium text-[#9CE07D] text-right">
+            <dt className="text-[#4F6153]">Wilayah</dt>
+            <dd className="font-bold text-[#164E1C] text-right">
               {district}, {regency}
-            </span>
+            </dd>
           </div>
-        </div>
+          {user.role === "BUYER" ? (
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#4F6153]">Jam Terima</dt>
+              <dd className="font-bold text-[#112416]">{receivingWindow}</dd>
+            </div>
+          ) : null}
+        </dl>
 
-        <div className="rounded-2xl bg-white/10 border border-white/15 p-4 space-y-1.5 text-xs">
-          <div className="font-bold text-white flex items-center gap-1.5">
-            <History className="w-3.5 h-3.5 text-[#9CE07D]" />
-            <span>Total Jejak Aktivitas Tercatat</span>
+        <div className="rounded-2xl bg-white border border-[#D8E0D4] p-4 space-y-1.5">
+          <div className="text-sm font-bold text-[#4F6153] flex items-center gap-2">
+            <History className="w-4 h-4 text-[#164E1C]" aria-hidden="true" />
+            <span>Total Riwayat Aktivitas</span>
           </div>
-          <div className="text-2xl font-bold text-[#9CE07D] tabular-nums">
+          <div className="text-2xl font-extrabold text-[#112416] font-mono-code">
             {allLogs.length} catatan
           </div>
-          <p className="text-[11px] text-white/70">
-            Mencakup perubahan profil, keamanan, stok panen, dan riwayat pesanan.
+          <p className="text-sm text-[#4F6153]">
+            Mencatat aktivitas stok, pesanan, dan preferensi akun Anda.
           </p>
         </div>
       </div>
@@ -232,39 +259,40 @@ export default function ProfileSettingsPage() {
       <button
         type="button"
         onClick={handleExportLogsCSV}
-        className="min-h-10 w-full rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+        className="agri-control w-full bg-white hover:bg-[#EDF6E8] border-2 border-[#C9D4C4] text-[#112416] text-base font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5" />
-        <span>Unduh Riwayat Log (.CSV)</span>
+        <Download className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+        <span>Unduh Riwayat (.CSV)</span>
       </button>
     </div>
   ) : undefined;
 
   return (
     <AppShell requiredRole="ANY" rightPanel={rightPanel}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-bold tracking-[-0.025em] text-[#14281D]">
-            Profil, Pengaturan &amp; Log Aktivitas
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+            Profil &amp; Pengaturan Akun
           </h1>
-          <p className="text-xs text-[#637469] mt-0.5">
-            Kelola informasi {user?.role === "FARMER" ? "petani & lokasi kebun" : "UMKM & alamat pengiriman"}, keamanan akun, dan jejak perubahan.
+          <p className="text-base text-[#334738] mt-1">
+            Kelola catatan alamat, jam terima barang, dan riwayat aktivitas Anda.
           </p>
         </div>
 
-        {/* Pill Tabs */}
-        <div className="inline-flex rounded-full bg-[#F2F4EF] p-1 border border-[#E6EBE2]">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => {
               setTab("profile");
               setToast(null);
             }}
-            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-              tab === "profile" ? "bg-[#122B1D] text-white" : "text-[#4D6055]"
+            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+              tab === "profile"
+                ? "bg-[#0D2914] text-white border-[#0D2914]"
+                : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <UserIcon className="w-3.5 h-3.5" />
+            <UserIcon className="w-5 h-5" aria-hidden="true" />
             <span>Profil</span>
           </button>
           <button
@@ -273,12 +301,14 @@ export default function ProfileSettingsPage() {
               setTab("security");
               setToast(null);
             }}
-            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-              tab === "security" ? "bg-[#122B1D] text-white" : "text-[#4D6055]"
+            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+              tab === "security"
+                ? "bg-[#0D2914] text-white border-[#0D2914]"
+                : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Kata Sandi</span>
+            <Lock className="w-5 h-5" aria-hidden="true" />
+            <span>Keamanan</span>
           </button>
           <button
             type="button"
@@ -286,22 +316,23 @@ export default function ProfileSettingsPage() {
               setTab("logs");
               setToast(null);
             }}
-            className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-              tab === "logs" ? "bg-[#122B1D] text-white" : "text-[#4D6055]"
+            className={`min-h-12 px-4 rounded-xl text-base font-bold inline-flex items-center gap-2 cursor-pointer transition border-2 ${
+              tab === "logs"
+                ? "bg-[#0D2914] text-white border-[#0D2914]"
+                : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
             }`}
           >
-            <History className="w-3.5 h-3.5" />
-            <span>Log ({allLogs.length})</span>
+            <History className="w-5 h-5" aria-hidden="true" />
+            <span>Riwayat ({allLogs.length})</span>
           </button>
         </div>
       </div>
 
       {toast ? (
         <div
-          className={`rounded-2xl border p-4 text-xs font-semibold ${
-            toast.type === "err"
-              ? "bg-[#FDEEEE] border-[#F6CCCC] text-[#A92D26]"
-              : "bg-[#EAF5E4] border-[#CDE6C2] text-[#225C30]"
+          role="status"
+          className={`rounded-2xl p-4 text-base font-bold ${
+            toast.type === "err" ? "agri-guardrail-red" : "agri-guardrail-green"
           }`}
         >
           {toast.text}
@@ -309,51 +340,64 @@ export default function ProfileSettingsPage() {
       ) : null}
 
       {tab === "profile" ? (
-        <form
-          onSubmit={handleSaveProfile}
-          className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-5 space-y-4"
-        >
+        <form onSubmit={handleSaveProfile} className="agri-card p-5 sm:p-6 space-y-5">
+          <div className="rounded-xl bg-[#F7F9F5] border border-[#D8E0D4] px-4 py-3 text-sm text-[#334738]">
+            Catatan alamat dan jam terima tersimpan di perangkat ini untuk mempermudah pengisian formulir Anda.
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#192E22] ml-1">
-                {user?.role === "FARMER" ? "Nama Petani / Kelompok Tani" : "Nama Usaha / Katering / UMKM"}
+              <label
+                htmlFor="profile-name"
+                className="block text-base font-bold text-[#112416]"
+              >
+                {user?.role === "FARMER" ? "Nama Petani / Kelompok Tani" : "Nama Usaha / Restoran"}
               </label>
               <input
+                id="profile-name"
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm font-semibold text-[#14281D]"
+                className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-semibold text-[#112416]"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#192E22] ml-1">
+              <label
+                htmlFor="profile-phone"
+                className="block text-base font-bold text-[#112416]"
+              >
                 Nomor WhatsApp Aktif
               </label>
               <input
+                id="profile-phone"
                 type="tel"
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm font-semibold text-[#14281D]"
+                className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-mono-code font-semibold text-[#112416]"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#192E22] ml-1">
-              <MapPin className="w-3.5 h-3.5 inline mr-1 text-[#225C30]" />
-              Wilayah Jawa Barat (Untuk Radius Gabung Panen ≤30 km)
+            <label
+              htmlFor="profile-area"
+              className="flex items-center gap-2 text-base font-bold text-[#112416]"
+            >
+              <MapPin className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+              <span>Wilayah Jawa Barat</span>
             </label>
             <select
+              id="profile-area"
               value={`${district}|${regency}`}
               onChange={(e) => {
                 const [d, r] = e.target.value.split("|");
                 setDistrict(d);
                 setRegency(r);
               }}
-              className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm font-semibold text-[#14281D]"
+              className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-bold text-[#112416]"
             >
               {JABAR_AREAS.map((a) => (
                 <option key={`${a.district}|${a.regency}`} value={`${a.district}|${a.regency}`}>
@@ -363,145 +407,139 @@ export default function ProfileSettingsPage() {
             </select>
           </div>
 
+          {user?.role === "BUYER" ? (
+            <div className="space-y-2">
+              <span className="block text-base font-bold text-[#112416]">
+                Jadwal Penerimaan Barang Utama
+              </span>
+              <div className="flex flex-wrap gap-2.5">
+                {RECEIVING_WINDOWS.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={receivingWindow === slot}
+                    onClick={() => setReceivingWindow(slot)}
+                    className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer border-2 transition ${
+                      receivingWindow === slot
+                        ? "bg-[#0D2914] text-white border-[#0D2914]"
+                        : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#192E22] ml-1">
-              Alamat Lengkap / Patokan {user?.role === "FARMER" ? "Kebun" : "Dapur Pengiriman"}
+            <label
+              htmlFor="profile-address"
+              className="block text-base font-bold text-[#112416]"
+            >
+              Patokan Alamat {user?.role === "FARMER" ? "Kebun" : "Dapur Pengiriman"}
             </label>
             <textarea
+              id="profile-address"
               rows={2}
               value={addressNote}
               onChange={(e) => setAddressNote(e.target.value)}
-              placeholder="Contoh: Jl. Raya Lembang No. 12, dekat pasar induk..."
-              className="w-full rounded-2xl border border-[#DCE3D7] bg-white p-4 text-sm text-[#14281D]"
+              placeholder="Contoh: Dekat pasar induk, gerbang warna hijau"
+              className="w-full rounded-xl border-2 border-[#C9D4C4] bg-white p-4 text-base text-[#112416]"
             />
           </div>
 
           <button
             type="submit"
-            className="min-h-12 px-6 rounded-full bg-[#122B1D] hover:bg-[#193A27] text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+            className="agri-control px-6 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2 transition cursor-pointer"
           >
-            <Check className="w-4 h-4" />
+            <Check className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
             <span>Simpan Perubahan Profil</span>
           </button>
         </form>
       ) : null}
 
       {tab === "security" ? (
-        <form
-          onSubmit={handleSavePassword}
-          className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-5 space-y-4 max-w-lg"
-        >
-          <div>
-            <h2 className="text-base font-bold text-[#14281D]">Ubah Kata Sandi</h2>
-            <p className="text-xs text-[#637469] mt-0.5">
-              Gunakan minimal 6 karakter yang mudah diingat namun aman.
-            </p>
+        <div className="agri-card p-6 space-y-4 max-w-xl">
+          <div className="flex items-start gap-3">
+            <div className="w-12 h-12 rounded-xl bg-[#EDF6E8] text-[#164E1C] flex items-center justify-center shrink-0">
+              <Lock className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-xl font-extrabold text-[#112416]">
+                Ganti Kata Sandi Akun
+              </h2>
+              <p className="text-base text-[#334738] mt-1 leading-relaxed">
+                Demi keamanan transaksi, penggantian kata sandi diverifikasi langsung oleh Admin AgriLink Jabar melalui WhatsApp resmi.
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#192E22] ml-1">
-              Kata Sandi Saat Ini
-            </label>
-            <input
-              type="password"
-              required
-              value={oldPw}
-              onChange={(e) => setOldPw(e.target.value)}
-              className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#192E22] ml-1">
-              Kata Sandi Baru
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={newPw}
-              onChange={(e) => setNewPw(e.target.value)}
-              className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#192E22] ml-1">
-              Ulangi Kata Sandi Baru
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={confirmPw}
-              onChange={(e) => setConfirmPw(e.target.value)}
-              className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="min-h-12 px-6 rounded-full bg-[#122B1D] hover:bg-[#193A27] text-white text-sm font-bold inline-flex items-center gap-2 transition cursor-pointer"
+          <a
+            href={waPasswordHelpUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="agri-control px-5 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center justify-center gap-2"
           >
-            <Lock className="w-4 h-4" />
-            <span>Simpan Kata Sandi Baru</span>
-          </button>
-        </form>
+            <MessageCircle className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+            <span>Hubungi WhatsApp Admin</span>
+          </a>
+        </div>
       ) : null}
 
       {tab === "logs" ? (
-        <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="agri-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-[#14281D]">
-                Riwayat Perubahan &amp; Log Aktivitas
+              <h2 className="text-xl font-extrabold text-[#112416]">
+                Riwayat Aktivitas Akun
               </h2>
-              <p className="text-xs text-[#637469]">
-                Setiap perubahan profil, keamanan, stok, dan transaksi tercatat di sini.
+              <p className="text-sm text-[#4F6153]">
+                Seluruh pencatatan stok, pesanan, dan perubahan profil Anda.
               </p>
             </div>
             <button
               type="button"
               onClick={handleExportLogsCSV}
-              className="min-h-9 px-4 rounded-full border border-[#DCE3D7] bg-white hover:bg-[#EDF5E8] text-xs font-semibold text-[#192E22] inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-12 px-4 rounded-xl border-2 border-[#C9D4C4] bg-white hover:bg-[#EDF6E8] text-base font-bold text-[#112416] inline-flex items-center gap-2 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
               <span>Unduh CSV</span>
             </button>
           </div>
 
           {allLogs.length === 0 ? (
-            <div className="text-xs text-[#637469] py-6 text-center">
+            <div className="text-base text-[#4F6153] py-8 text-center">
               Belum ada catatan aktivitas.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {allLogs.map((log) => (
                 <div
                   key={log.id}
-                  className="rounded-2xl border border-[#E6EBE2] bg-white p-4 flex flex-wrap items-start justify-between gap-2"
+                  className="rounded-2xl border border-[#D8E0D4] bg-white p-4 flex flex-wrap items-start justify-between gap-3"
                 >
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-3 py-1 rounded-full text-xs font-extrabold ${
                           log.category === "PROFIL"
-                            ? "bg-[#EAF5E4] text-[#225C30]"
+                            ? "agri-guardrail-green"
                             : log.category === "KEAMANAN"
-                            ? "bg-[#FEF6E6] text-[#8F5A12]"
-                            : "bg-[#F2F4EF] text-[#14281D]"
+                            ? "agri-guardrail-yellow"
+                            : "bg-[#F7F9F5] border border-[#D8E0D4] text-[#112416]"
                         }`}
                       >
                         {log.category}
                       </span>
-                      <span className="text-sm font-bold text-[#14281D]">
+                      <span className="text-base font-extrabold text-[#112416]">
                         {log.title}
                       </span>
                     </div>
-                    <p className="text-xs text-[#5C6E63]">{log.detail}</p>
+                    <p className="text-sm text-[#334738]">{log.detail}</p>
                   </div>
-                  <span className="text-[11px] text-[#637469] inline-flex items-center gap-1 shrink-0">
-                    <Clock className="w-3 h-3" />
+                  <span className="text-sm text-[#4F6153] font-semibold inline-flex items-center gap-1.5 shrink-0">
+                    <Clock className="w-4 h-4" aria-hidden="true" />
                     {formatDateIndo(log.timestamp)}
                   </span>
                 </div>

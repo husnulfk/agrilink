@@ -1,5 +1,6 @@
 import type {
   ApiResponse,
+  AuditLogItem,
   AuthResult,
   BuyerOrderDetail,
   BuyerOrderSummary,
@@ -10,6 +11,8 @@ import type {
   HandoverResult,
   LatestBenchmarkSummary,
   MarketBenchmark,
+  NotificationItem,
+  NotificationListResult,
   RespondAllocationResult,
   SmartPoolSearchResult,
   StorageMethod,
@@ -44,12 +47,20 @@ export function clearTokens() {
   localStorage.removeItem(REFRESH_KEY);
 }
 
+const ADMIN_WHATSAPP_NUMBER =
+  process.env.NEXT_PUBLIC_ADMIN_WA || "6281200000000";
+
+export function buildAdminWhatsAppUrl(message: string): string {
+  return `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+    message
+  )}`;
+}
+
 export function formatRupiah(value: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
+  const safe = Number.isFinite(value) ? Math.round(value) : 0;
+  return `Rp${new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(safe)}`;
 }
 
 export function generateIdempotencyKey(): string {
@@ -104,7 +115,8 @@ export async function apiFetch<T>(
 
   const json: ApiResponse<T> = await res.json();
   if (!res.ok) {
-    throw new Error(json.message || `Request gagal (${res.status})`);
+    const prefix = json.error_code ? `[${json.error_code}] ` : "";
+    throw new Error(`${prefix}${json.message || `Request gagal (${res.status})`}`);
   }
   return json;
 }
@@ -208,7 +220,9 @@ export const buyerApi = {
   ) =>
     apiFetch<CheckoutResult>("/v1/buyer/orders", {
       method: "POST",
-      
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+      },
       body: JSON.stringify(payload),
     }),
 
@@ -225,5 +239,30 @@ export const buyerApi = {
     apiFetch<HandoverResult>(`/v1/orders/${orderId}/handover`, {
       method: "POST",
       body: JSON.stringify({ actual_deliveries: actualDeliveries }),
+    }),
+};
+
+export const activityApi = {
+  listAuditLogs: (page = 1, limit = 50, action?: string) => {
+    const q = action ? `&action=${encodeURIComponent(action)}` : "";
+    return apiFetch<AuditLogItem[]>(`/v1/audit-logs?page=${page}&limit=${limit}${q}`);
+  },
+
+  listNotifications: (page = 1, limit = 20, unreadOnly = false) =>
+    apiFetch<NotificationListResult>(
+      `/v1/notifications?page=${page}&limit=${limit}${unreadOnly ? "&unread_only=true" : ""}`
+    ),
+
+  unreadCount: () =>
+    apiFetch<{ unread_count: number }>("/v1/notifications/unread-count"),
+
+  markNotificationRead: (notificationId: string) =>
+    apiFetch<NotificationItem>(`/v1/notifications/${notificationId}/read`, {
+      method: "PATCH",
+    }),
+
+  markAllNotificationsRead: () =>
+    apiFetch<{ updated_count: number }>("/v1/notifications/read-all", {
+      method: "PATCH",
     }),
 };

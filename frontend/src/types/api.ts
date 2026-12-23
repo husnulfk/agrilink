@@ -212,3 +212,35 @@ export interface HandoverResult {
     payout_amount: number;
   }[];
 }
+
+export interface AuditLogItem {
+  audit_id: string;
+  actor_id: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  metadata?: Record<string, unknown>;
+  ip_address?: string;
+  request_id?: string;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  notification_id: string;
+  user_id: string;
+  user_role: string;
+  type: string;
+  title: string;
+  message: string;
+  entity_type?: string;
+  entity_id?: string;
+  is_read: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface NotificationListResult {
+  unread_count: number;
+  items: NotificationItem[];
+}

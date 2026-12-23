@@ -1,21 +1,23 @@
 import React from "react";
 import type { PriceStatus, StorageMethod } from "@/types/api";
 
-const PRICE_MAP: Record<PriceStatus, { label: string; dot: string; cls: string }> = {
+export type ExperienceMode = "hulu" | "hilir";
+
+const PRICE_MAP: Record<PriceStatus, { icon: string; label: string; cls: string }> = {
   GREEN: {
-    label: "Hijau • Harga Baik",
-    dot: "bg-[#2E7D32]",
-    cls: "bg-[#EAF5E4] text-[#225C30] border-[#CDE6C2]",
+    icon: "✓",
+    label: "Harga Sesuai Acuan Jabar",
+    cls: "agri-guardrail-green",
   },
   YELLOW: {
-    label: "Kuning • Wajar Grosir",
-    dot: "bg-[#C78514]",
-    cls: "bg-[#FEF6E6] text-[#8F5A12] border-[#F5DFB3]",
+    icon: "⚠",
+    label: "Wajar Grosir (Di Bawah Acuan)",
+    cls: "agri-guardrail-yellow",
   },
   RED: {
-    label: "Merah • Terlalu Rendah",
-    dot: "bg-[#C62828]",
-    cls: "bg-[#FDEEEE] text-[#A92D26] border-[#F6CCCC]",
+    icon: "✕",
+    label: "Terlalu Rendah (Risiko Ditolak)",
+    cls: "agri-guardrail-red",
   },
 };
 
@@ -29,72 +31,130 @@ export function PriceBadge({
   const cfg = PRICE_MAP[status] || PRICE_MAP.YELLOW;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${cfg.cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ${cfg.cls}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-      {suffix ? ` ${suffix}` : ""}
+      <span aria-hidden="true">{cfg.icon}</span>
+      <span>
+        {cfg.label}
+        {suffix ? ` ${suffix}` : ""}
+      </span>
     </span>
   );
 }
 
-const STATUS_MAP: Record<string, { label: string; cls: string }> = {
-  WAITING_FARMER_CONFIRMATION: {
-    label: "Menunggu Petani",
-    cls: "bg-[#FEF6E6] text-[#8F5A12] border-[#F5DFB3]",
-  },
-  WAITING_CONFIRMATION: {
-    label: "Menunggu Konfirmasi Anda",
-    cls: "bg-[#FEF6E6] text-[#8F5A12] border-[#F5DFB3]",
-  },
-  CONFIRMED_FOR_HARVEST: {
-    label: "Siap Panen & Kirim",
-    cls: "bg-[#EAF5E4] text-[#225C30] border-[#CDE6C2]",
-  },
-  CONFIRMED: {
-    label: "Disetujui Petani",
-    cls: "bg-[#EAF5E4] text-[#225C30] border-[#CDE6C2]",
-  },
-  PARTIAL_CONFIRMED: {
-    label: "Penyesuaian Stok Otomatis",
-    cls: "bg-[#FEF6E6] text-[#8F5A12] border-[#F5DFB3]",
-  },
-  REPOOLING_FAILED: {
-    label: "Perlu Pesan Ulang",
-    cls: "bg-[#FDEEEE] text-[#A92D26] border-[#F6CCCC]",
-  },
-  COMPLETED: {
-    label: "Selesai & Bagi Hasil",
-    cls: "bg-[#122B1D] text-[#9CE07D] border-[#122B1D]",
-  },
+const STATUS_DICT: Record<
+  string,
+  { hulu: string; hilir: string; cls: string }
+> = {
   ACTIVE_IN_POOL: {
-    label: "Tersedia untuk Pembeli",
-    cls: "bg-[#EAF5E4] text-[#225C30] border-[#CDE6C2]",
+    hulu: "Tersedia untuk Pembeli",
+    hilir: "Tersedia",
+    cls: "agri-guardrail-green",
+  },
+  PARTIALLY_ALLOCATED: {
+    hulu: "Sebagian Sudah Dipesan",
+    hilir: "Sebagian Teralokasi",
+    cls: "agri-guardrail-yellow",
   },
   FULLY_ALLOCATED: {
-    label: "Sudah Dipesan Penuh",
-    cls: "bg-[#122B1D] text-white border-[#122B1D]",
+    hulu: "Stok Terpesan Penuh",
+    hilir: "Stok Penuh",
+    cls: "bg-[#0D2914] text-[#C8F2C1] border border-[#0D2914]",
+  },
+  WAITING_CONFIRMATION: {
+    hulu: "Menunggu Konfirmasi Anda",
+    hilir: "Menunggu Konfirmasi",
+    cls: "agri-guardrail-yellow",
+  },
+  WAITING_FARMER_CONFIRMATION: {
+    hulu: "Menunggu Konfirmasi Anda",
+    hilir: "Menunggu Konfirmasi",
+    cls: "agri-guardrail-yellow",
+  },
+  CONFIRMED: {
+    hulu: "Siap Panen",
+    hilir: "Siap Panen & Kirim",
+    cls: "agri-guardrail-green",
+  },
+  CONFIRMED_FOR_HARVEST: {
+    hulu: "Siap Panen",
+    hilir: "Siap Panen & Kirim",
+    cls: "agri-guardrail-green",
+  },
+  PARTIAL_CONFIRMED: {
+    hulu: "Jumlah Disesuaikan",
+    hilir: "Penggantian Stok Otomatis",
+    cls: "agri-guardrail-yellow",
+  },
+  PARTIAL_FULFILLMENT_OFFERED: {
+    hulu: "Jumlah Disesuaikan",
+    hilir: "Tersedia Sebagian",
+    cls: "agri-guardrail-yellow",
+  },
+  ORDER_REPOOLED: {
+    hulu: "Jumlah Disesuaikan",
+    hilir: "Penggantian Stok Otomatis",
+    cls: "agri-guardrail-yellow",
+  },
+  REPOOLING_FAILED: {
+    hulu: "Perlu Penyesuaian Stok",
+    hilir: "Perlu Pesan Ulang",
+    cls: "agri-guardrail-red",
+  },
+  EXPIRED_NO_RESPONSE: {
+    hulu: "Waktu Konfirmasi Habis",
+    hilir: "Dialihkan ke Petani Lain",
+    cls: "agri-guardrail-red",
+  },
+  REJECTED: {
+    hulu: "Pesanan Dibatalkan",
+    hilir: "Dialihkan ke Petani Lain",
+    cls: "agri-guardrail-red",
+  },
+  COMPLETED: {
+    hulu: "Selesai & Dana Cair",
+    hilir: "Selesai & Nota Terbit",
+    cls: "bg-[#0D2914] text-[#86E076] border border-[#0D2914]",
   },
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_MAP[status] || {
-    label: status.replaceAll("_", " "),
-    cls: "bg-[#F2F4EF] text-[#4D6055] border-[#DCE3D7]",
-  };
+export function StatusBadge({
+  status,
+  mode = "hilir",
+}: {
+  status: string;
+  mode?: ExperienceMode;
+}) {
+  const cfg = STATUS_DICT[status];
+  const label = cfg ? cfg[mode] : status.replaceAll("_", " ");
+  const cls = cfg ? cfg.cls : "bg-[#F7F9F5] text-[#334738] border border-[#D8E0D4]";
+
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${cfg.cls}`}
+      className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-bold ${cls}`}
     >
-      {cfg.label}
+      {label}
     </span>
   );
 }
 
-export function storageLabel(method: StorageMethod | string): string {
-  if (method === "COLD_STORAGE") return "Pendingin";
-  if (method === "VENTILATED_SHADE") return "Teduh Berventilasi";
-  return "Suhu Ruang";
+export function storageLabel(
+  method: StorageMethod | string,
+  mode: ExperienceMode = "hulu"
+): string {
+  if (method === "COLD_STORAGE") {
+    return mode === "hulu"
+      ? "Ruang Pendingin (Segar sekitar 10-12 hari)"
+      : "Ruang Pendingin";
+  }
+  if (method === "VENTILATED_SHADE") {
+    return mode === "hulu"
+      ? "Teduh Berventilasi (Segar sekitar 7 hari)"
+      : "Simpan Teduh Berventilasi";
+  }
+  return mode === "hulu"
+    ? "Suhu Ruang (Segar sekitar 4 hari)"
+    : "Simpan Suhu Ruang";
 }
 
 export function commodityImage(slugOrName: string): string {

@@ -2,23 +2,30 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  Minus,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { FarmerAiPanel } from "@/components/FarmerAiPanel";
 import {
   addDaysISO,
-  commodityImage,
   formatDateIndo,
   storageLabel,
 } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
+import { addActivityLog, saveStockPhotoLocal } from "@/lib/activity";
 import type { Commodity, StorageMethod } from "@/types/api";
 
 const FALLBACK_COMMODITIES: Commodity[] = [
-  { commodity_id: "1", commodity_slug: "cabai_merah_keriting", display_name: "Cabai Merah Keriting", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 10 },
-  { commodity_id: "2", commodity_slug: "cabai_rawit_merah", display_name: "Cabai Rawit Merah", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 10 },
-  { commodity_id: "3", commodity_slug: "tomat_merah", display_name: "Tomat Merah", shelf_life_room_temp_days: 3, shelf_life_ventilated_shade_days: 6, shelf_life_cold_storage_days: 9 },
+  { commodity_id: "1", commodity_slug: "cabai_merah_keriting", display_name: "Cabai Merah Keriting", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "2", commodity_slug: "cabai_rawit_merah", display_name: "Cabai Rawit Merah", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "3", commodity_slug: "tomat_merah", display_name: "Tomat Merah", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
   { commodity_id: "4", commodity_slug: "bawang_merah", display_name: "Bawang Merah", shelf_life_room_temp_days: 10, shelf_life_ventilated_shade_days: 18, shelf_life_cold_storage_days: 30 },
   { commodity_id: "5", commodity_slug: "kentang", display_name: "Kentang", shelf_life_room_temp_days: 14, shelf_life_ventilated_shade_days: 21, shelf_life_cold_storage_days: 35 },
 ];
@@ -31,22 +38,90 @@ const REF_PRICES: Record<string, number> = {
   kentang: 13500,
 };
 
+type HarvestUnit = "KG" | "KARUNG" | "KUINTAL";
+
+const UNIT_CONFIG: Record<
+  HarvestUnit,
+  { label: string; factorKg: number; step: number; presets: number[]; hint: string }
+> = {
+  KG: {
+    label: "Kg",
+    factorKg: 1,
+    step: 25,
+    presets: [50, 100, 150, 200, 300],
+    hint: "1 Kg = 1 kg",
+  },
+  KARUNG: {
+    label: "Karung",
+    factorKg: 50,
+    step: 1,
+    presets: [1, 2, 3, 5, 10],
+    hint: "1 Karung = 50 kg",
+  },
+  KUINTAL: {
+    label: "Kuintal",
+    factorKg: 100,
+    step: 1,
+    presets: [1, 2, 3, 5],
+    hint: "1 Kuintal = 100 kg",
+  },
+};
+
+async function compressImageFile(file: File): Promise<{ dataUrl: string; sizeKb: number }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca foto."));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onerror = () => reject(new Error("Format gambar tidak didukung."));
+      img.onload = () => {
+        const maxSide = 800;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Perangkat gagal memproses foto."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        const approxBytes = Math.round((dataUrl.length * 3) / 4);
+        resolve({ dataUrl, sizeKb: Math.max(1, Math.round(approxBytes / 1024)) });
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function NewFarmerStockPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<"chips" | "ai">("chips");
+
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [commodities, setCommodities] = useState<Commodity[]>(FALLBACK_COMMODITIES);
   const [slug, setSlug] = useState("cabai_merah_keriting");
-  const [volumeKg, setVolumeKg] = useState<number>(150);
+
+  const [unit, setUnit] = useState<HarvestUnit>("KG");
+  const [unitValue, setUnitValue] = useState<number>(150);
+
+  const [harvestPreset, setHarvestPreset] = useState<"TODAY" | "TOMORROW" | "3DAYS" | "CUSTOM">("TOMORROW");
   const [harvestDate, setHarvestDate] = useState<string>("");
   const [storageMethod, setStorageMethod] = useState<StorageMethod>("VENTILATED_SHADE");
-  const [freeText, setFreeText] = useState("Hari ini tanam 2.000 bibit tomat di lahan atas");
-  const [parsed, setParsed] = useState<{ slug: string; name: string; kg: number; date: string } | null>(null);
+
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoSizeKb, setPhotoSizeKb] = useState<number | null>(null);
+  const [compressing, setCompressing] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setHarvestDate(addDaysISO(3));
+    setHarvestDate(addDaysISO(1));
     publicApi
       .commodities()
       .then((res) => {
@@ -56,34 +131,39 @@ export default function NewFarmerStockPage() {
   }, []);
 
   const current = commodities.find((c) => c.commodity_slug === slug) || commodities[0];
-  const shelfDays =
-    storageMethod === "ROOM_TEMP"
-      ? current.shelf_life_room_temp_days
-      : storageMethod === "COLD_STORAGE"
-      ? current.shelf_life_cold_storage_days
-      : current.shelf_life_ventilated_shade_days;
-
+  const unitCfg = UNIT_CONFIG[unit];
+  const totalVolumeKg = Math.max(10, Math.round(unitValue * unitCfg.factorKg));
   const estPrice = REF_PRICES[current.commodity_slug] || 20000;
-  const estRevenue = volumeKg * estPrice;
+  const estRevenue = totalVolumeKg * estPrice;
 
-  const handleParseText = () => {
-    const low = freeText.toLowerCase();
-    const detectedSlug = low.includes("tomat")
-      ? "tomat_merah"
-      : low.includes("bawang")
-      ? "bawang_merah"
-      : low.includes("kentang")
-      ? "kentang"
-      : low.includes("rawit")
-      ? "cabai_rawit_merah"
-      : "cabai_merah_keriting";
-    const found = commodities.find((c) => c.commodity_slug === detectedSlug) || commodities[0];
-    setParsed({
-      slug: found.commodity_slug,
-      name: found.display_name,
-      kg: low.includes("2.000") || low.includes("2000") ? 420 : 180,
-      date: addDaysISO(75),
-    });
+  const handleSelectUnit = (nextUnit: HarvestUnit) => {
+    setUnit(nextUnit);
+    if (nextUnit === "KG") setUnitValue(100);
+    if (nextUnit === "KARUNG") setUnitValue(2);
+    if (nextUnit === "KUINTAL") setUnitValue(1);
+  };
+
+  const handleSelectDatePreset = (preset: "TODAY" | "TOMORROW" | "3DAYS") => {
+    setHarvestPreset(preset);
+    if (preset === "TODAY") setHarvestDate(addDaysISO(0));
+    if (preset === "TOMORROW") setHarvestDate(addDaysISO(1));
+    if (preset === "3DAYS") setHarvestDate(addDaysISO(3));
+  };
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setCompressing(true);
+    try {
+      const compressed = await compressImageFile(file);
+      setPhotoPreview(compressed.dataUrl);
+      setPhotoSizeKb(compressed.sizeKb);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memproses foto.");
+    } finally {
+      setCompressing(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -91,9 +171,9 @@ export default function NewFarmerStockPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await farmerApi.createStock({
+      const res = await farmerApi.createStock({
         commodity_slug: slug,
-        estimated_volume_kg: Number(volumeKg),
+        estimated_volume_kg: totalVolumeKg,
         harvest_date: harvestDate,
         storage_method: storageMethod,
         farm_location: {
@@ -103,295 +183,502 @@ export default function NewFarmerStockPage() {
           lng: user?.lng || 107.6175,
         },
       });
+      if (photoPreview && res.data?.stock_id) {
+        saveStockPhotoLocal(res.data.stock_id, photoPreview);
+      }
+      if (user) {
+        addActivityLog(
+          user.user_id,
+          "STOK",
+          `Jual Panen ${current.display_name} (${totalVolumeKg} kg)`,
+          `Panen ${formatDateIndo(harvestDate)} • ${storageLabel(storageMethod, "hulu")}`
+        );
+      }
+      sessionStorage.setItem(
+        "agrilink_stock_created",
+        `${current.display_name} sebanyak ${totalVolumeKg} kg (panen ${formatDateIndo(harvestDate)}) tersimpan di daftar stok.`
+      );
       router.push("/farmer/stocks");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan stok panen.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan stok panen. Periksa sinyal internet Anda."
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const stepsMeta = [
+    { num: 1, title: "Pilih Hasil Panen" },
+    { num: 2, title: "Jumlah & Satuan" },
+    { num: 3, title: "Jadwal & Simpan" },
+  ] as const;
+
   return (
-    <AppShell
-      requiredRole="FARMER"
-      rightPanel={
-        <FarmerAiPanel
-          referencePrice={estPrice}
-          onQuickCreateFromAi={(s, kg) => {
-            setSlug(s);
-            setVolumeKg(kg);
-            setTab("chips");
-          }}
-        />
-      }
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-[-0.025em] text-[#14281D]">
-            Catat Hasil Panen Anda
-          </h1>
-          <p className="text-xs text-[#637469]">
-            Isi 4 langkah singkat agar hasil panen langsung ditawarkan ke pembeli terdekat.
-          </p>
-        </div>
-
-        <div className="inline-flex rounded-full bg-[#F2F4EF] p-1 border border-[#E6EBE2]">
-          <button
-            type="button"
-            onClick={() => setTab("chips")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
-              tab === "chips" ? "bg-[#122B1D] text-white shadow-sm" : "text-[#4D6055] hover:text-[#14281D]"
-            }`}
-          >
-            Pilih Cepat
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("ai")}
-            className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition ${
-              tab === "ai" ? "bg-[#122B1D] text-white shadow-sm" : "text-[#4D6055] hover:text-[#14281D]"
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Tulis Cerita ke AI</span>
-          </button>
-        </div>
+    <AppShell requiredRole="FARMER">
+      <div className="space-y-2">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+          Jual Panen Baru
+        </h1>
+        <p className="text-base text-[#334738]">
+          Langkah {step} dari 3: {stepsMeta[step - 1].title}
+        </p>
       </div>
 
-      <div className="crop-card rounded-[24px] p-5 min-h-[150px] flex flex-wrap items-end justify-between gap-4 text-white shadow-sm">
-        <img
-          src={commodityImage(current.commodity_slug)}
-          alt={current.display_name}
-          className="crop-card-bg"
-        />
-        <div className="crop-scrim-side" />
-        <div className="relative z-10 space-y-1">
-          <span className="px-3 py-1 rounded-full bg-[#62A441] text-white text-xs font-semibold">
-            Ringkasan Panen Anda
-          </span>
-          <h2 className="text-2xl font-bold mt-1">
-            {current.display_name} • {volumeKg} kg
-          </h2>
-          <p className="text-xs text-white/90">
-            Panen {formatDateIndo(harvestDate)} • {storageLabel(storageMethod)} • Tahan Segar{" "}
-            <strong>±{shelfDays} Hari</strong>
-          </p>
-        </div>
-        <div className="relative z-10 rounded-2xl glass-dark px-4 py-2.5 text-right">
-          <div className="text-[11px] text-white/75 font-medium">
-            Perkiraan Hasil (Acuan Jabar)
-          </div>
-          <div className="text-xl font-bold text-[#9CE07D] tabular-nums">
-            {formatRupiah(estRevenue)}
-          </div>
-        </div>
-      </div>
+      {/* Penanda Progres 3 Langkah */}
+      <ol aria-label="Tahapan unggah panen" className="grid grid-cols-3 gap-3">
+        {stepsMeta.map((s) => {
+          const active = step === s.num;
+          const done = step > s.num;
+          return (
+            <li key={s.num}>
+              <button
+                type="button"
+                onClick={() => setStep(s.num)}
+                aria-current={active ? "step" : undefined}
+                className={`w-full min-h-14 rounded-xl border-2 p-3 text-left transition cursor-pointer ${
+                  active
+                    ? "border-[#0D2914] bg-[#EDF6E8] text-[#112416]"
+                    : done
+                    ? "border-[#A8D69E] bg-white text-[#164E1C]"
+                    : "border-[#D8E0D4] bg-[#F7F9F5] text-[#4F6153]"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-7 h-7 rounded-full font-mono-code text-sm font-extrabold flex items-center justify-center shrink-0 ${
+                      active || done
+                        ? "bg-[#0D2914] text-[#86E076]"
+                        : "bg-[#D8E0D4] text-[#112416]"
+                    }`}
+                  >
+                    {done ? "✓" : s.num}
+                  </span>
+                  <span className="text-sm sm:text-base font-extrabold leading-tight">
+                    {s.title}
+                  </span>
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
       {error ? (
-        <div className="rounded-2xl border border-[#F6CCCC] bg-[#FDEEEE] px-4 py-3 text-xs font-medium text-[#A92D26]">
+        <div role="alert" className="rounded-2xl agri-guardrail-red px-4 py-3.5 text-base font-bold">
           {error}
         </div>
       ) : null}
 
-      {tab === "chips" ? (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-4 space-y-2.5">
-            <div className="flex justify-between items-center">
-              <span className="text-sm font-bold text-[#14281D]">
-                1. Pilih Komoditas
-              </span>
-              <span className="text-xs text-[#225C30] font-semibold">
-                Acuan {formatRupiah(estPrice)}/kg
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {commodities.map((c) => {
-                const active = slug === c.commodity_slug;
-                return (
-                  <button
-                    key={c.commodity_slug}
-                    type="button"
-                    onClick={() => setSlug(c.commodity_slug)}
-                    className={`rounded-2xl border p-3 text-left transition cursor-pointer ${
-                      active
-                        ? "border-[#122B1D] bg-[#122B1D] text-white shadow-sm"
-                        : "border-[#E6EBE2] bg-white text-[#192E22] hover:border-[#62A441]"
-                    }`}
-                  >
-                    <div className="text-xs font-bold leading-snug">
-                      {c.display_name}
-                    </div>
-                    <div
-                      className={`text-[11px] mt-1 ${
-                        active ? "text-[#9CE07D]" : "text-[#5C6E63]"
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {step === 1 ? (
+          <div className="space-y-6">
+            <section className="agri-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xl font-extrabold text-[#112416]">
+                  1. Pilih Komoditas Panen
+                </h2>
+                <span className="font-mono-code text-base font-extrabold text-[#164E1C] bg-[#EDF6E8] px-3.5 py-1.5 rounded-full border border-[#A8D69E]">
+                  Acuan {formatRupiah(estPrice)}/kg
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {commodities.map((c) => {
+                  const active = slug === c.commodity_slug;
+                  return (
+                    <button
+                      key={c.commodity_slug}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSlug(c.commodity_slug)}
+                      className={`min-h-20 rounded-2xl border-2 p-4 text-left transition cursor-pointer ${
+                        active
+                          ? "border-[#0D2914] bg-[#0D2914] text-white shadow-sm"
+                          : "border-[#C9D4C4] bg-white text-[#112416] hover:border-[#164E1C]"
                       }`}
                     >
-                      Segar {c.shelf_life_ventilated_shade_days} hr
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                      <div className="text-lg font-extrabold leading-snug">
+                        {c.display_name}
+                      </div>
+                      <div
+                        className={`text-sm mt-1 ${
+                          active ? "text-[#C8F2C1]" : "text-[#4F6153]"
+                        }`}
+                      >
+                        Tahan segar sekitar {c.shelf_life_ventilated_shade_days} hari
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-4 space-y-2.5">
-              <label className="block text-sm font-bold text-[#14281D]">
-                2. Perkiraan Hasil Panen (kg)
-              </label>
-              <input
-                type="number"
-                min={10}
-                required
-                value={volumeKg}
-                onChange={(e) => setVolumeKg(Number(e.target.value))}
-                className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-base font-bold text-[#14281D] tabular-nums"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {[50, 100, 150, 200, 300].map((v) => (
+            {/* Foto Panen dari Kamera + Kompresi */}
+            <section className="agri-card p-5 space-y-4">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#112416]">
+                  Foto Hasil Panen (Opsional)
+                </h2>
+                <p className="text-base text-[#4F6153] mt-0.5">
+                  Ambil foto langsung dari kamera. Aplikasi otomatis memperkecil ukuran foto agar hemat sinyal.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="min-h-14 px-5 rounded-xl bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] hover:bg-[#E4F6E0] text-base font-extrabold inline-flex items-center gap-2.5 cursor-pointer">
+                  <Camera className="w-6 h-6" aria-hidden="true" />
+                  <span>{compressing ? "Memperkecil foto..." : "Ambil Foto dari Kamera"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handlePhotoChange}
+                    className="sr-only"
+                  />
+                </label>
+
+                {photoPreview ? (
                   <button
-                    key={v}
                     type="button"
-                    onClick={() => setVolumeKg(v)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
-                      volumeKg === v
-                        ? "bg-[#62A441] text-white"
-                        : "bg-[#EDF5E8] text-[#225C30] hover:bg-[#DFF0D6]"
-                    }`}
+                    onClick={() => {
+                      setPhotoPreview(null);
+                      setPhotoSizeKb(null);
+                    }}
+                    className="min-h-12 px-4 rounded-xl border-2 border-[#F2A7A7] text-[#8F1717] text-base font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
-                    {v} kg
+                    <Trash2 className="w-5 h-5" aria-hidden="true" />
+                    <span>Hapus Foto</span>
                   </button>
-                ))}
+                ) : null}
               </div>
-            </div>
 
-            <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-4 space-y-2.5">
-              <label className="block text-sm font-bold text-[#14281D]">
-                3. Tanggal Perkiraan Panen
-              </label>
-              <input
-                type="date"
-                required
-                value={harvestDate}
-                onChange={(e) => setHarvestDate(e.target.value)}
-                className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-white px-5 text-sm font-semibold text-[#14281D]"
-              />
-              <p className="text-xs text-[#5C6E63]">
-                Catat minimal 3 hari sebelum panen agar mudah dipesan katering &amp; restoran.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-4 space-y-2.5">
-            <span className="block text-sm font-bold text-[#14281D]">
-              4. Cara Penyimpanan Setelah Dipetik
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {(
-                [
-                  ["ROOM_TEMP", "Suhu Ruang", current.shelf_life_room_temp_days],
-                  ["VENTILATED_SHADE", "Teduh Berventilasi", current.shelf_life_ventilated_shade_days],
-                  ["COLD_STORAGE", "Pendingin", current.shelf_life_cold_storage_days],
-                ] as [StorageMethod, string, number][]
-              ).map(([key, label, days]) => {
-                const active = storageMethod === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setStorageMethod(key)}
-                    className={`min-h-14 rounded-2xl border p-3.5 text-left transition cursor-pointer ${
-                      active
-                        ? "border-[#122B1D] bg-[#122B1D] text-white shadow-sm"
-                        : "border-[#E6EBE2] bg-white text-[#192E22] hover:border-[#62A441]"
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{label}</div>
-                    <div
-                      className={`text-[11px] mt-0.5 ${
-                        active ? "text-[#9CE07D]" : "text-[#5C6E63]"
-                      }`}
-                    >
-                      Tahan segar ±{days} hari
+              {photoPreview ? (
+                <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-[#F7F9F5] border border-[#D8E0D4] p-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local compressed data URL from camera */}
+                  <img
+                    src={photoPreview}
+                    alt="Pratinjau foto panen"
+                    className="w-28 h-28 rounded-xl object-cover border border-[#C9D4C4]"
+                  />
+                  <div className="space-y-1">
+                    <div className="text-base font-extrabold text-[#164E1C]">
+                      Foto siap ({photoSizeKb} KB)
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <p className="text-sm text-[#334738]">
+                      Foto dikompresi ringan dan disimpan di perangkat ini sebagai catatan visual stok Anda.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </section>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-12 w-full rounded-full bg-[#122B1D] hover:bg-[#193A27] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
-          >
-            <Check className="w-4 h-4" />
-            <span>
-              {submitting ? "Menyimpan..." : "Simpan & Tawarkan Hasil Panen"}
-            </span>
-          </button>
-        </form>
-      ) : (
-        <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-5 space-y-4">
-          <div>
-            <h3 className="text-base font-bold text-[#14281D]">
-              Tulis Catatan Kebun dengan Bahasa Sehari-hari
-            </h3>
-            <p className="text-xs text-[#5C6E63] mt-1">
-              Cukup ceritakan aktivitas tanam atau panen Anda, AI akan otomatis mengisi perkiraan panennya.
-            </p>
-          </div>
-          <textarea
-            rows={3}
-            value={freeText}
-            onChange={(e) => setFreeText(e.target.value)}
-            className="w-full rounded-2xl border border-[#DCE3D7] bg-white p-4 text-sm focus:border-[#62A441] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={handleParseText}
-            className="min-h-11 px-5 rounded-full bg-[#62A441] hover:bg-[#569438] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Bantu Isi Otomatis</span>
-          </button>
-
-          {parsed ? (
-            <div className="rounded-2xl bg-[#EDF5E8] border border-[#CDE6C2] p-4 space-y-3">
-              <div className="text-sm font-bold text-[#14281D]">
-                Apakah data ini sudah sesuai?
-              </div>
-              <div className="grid grid-cols-3 gap-3 text-xs">
-                <div>
-                  <span className="text-[#5C6E63] block">Komoditas</span>
-                  <strong className="font-bold text-[#14281D]">{parsed.name}</strong>
-                </div>
-                <div>
-                  <span className="text-[#5C6E63] block">Perkiraan Panen</span>
-                  <strong className="font-bold text-[#14281D]">{parsed.kg} kg</strong>
-                </div>
-                <div>
-                  <span className="text-[#5C6E63] block">Tanggal Panen</span>
-                  <strong className="font-bold text-[#14281D]">{formatDateIndo(parsed.date)}</strong>
-                </div>
-              </div>
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setSlug(parsed.slug);
-                  setVolumeKg(parsed.kg);
-                  setHarvestDate(parsed.date);
-                  setTab("chips");
-                }}
-                className="min-h-10 px-5 rounded-full bg-[#122B1D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setStep(2)}
+                className="min-h-14 w-full sm:w-auto px-8 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Check className="w-3.5 h-3.5" />
-                <span>Ya, Lanjut Simpan</span>
+                <span>Lanjut ke Jumlah Panen</span>
+                <ArrowRight className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
               </button>
             </div>
-          ) : null}
-        </div>
-      )}
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div className="space-y-6">
+            <section className="agri-card p-5 space-y-5">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#112416]">
+                  2. Pilih Satuan &amp; Jumlah Panen
+                </h2>
+                <p className="text-base text-[#4F6153] mt-0.5">
+                  Pilih satuan yang biasa dipakai di kebun. Sistem menghitung berat kilogram otomatis.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-base font-bold text-[#112416]">
+                  Satuan Berat
+                </span>
+                <div className="grid grid-cols-3 gap-3">
+                  {(["KG", "KARUNG", "KUINTAL"] as HarvestUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      aria-pressed={unit === u}
+                      onClick={() => handleSelectUnit(u)}
+                      className={`min-h-14 rounded-xl border-2 px-3 py-2 text-center transition cursor-pointer ${
+                        unit === u
+                          ? "border-[#0D2914] bg-[#0D2914] text-white"
+                          : "border-[#C9D4C4] bg-white text-[#112416] hover:bg-[#EDF6E8]"
+                      }`}
+                    >
+                      <div className="text-lg font-extrabold">{UNIT_CONFIG[u].label}</div>
+                      <div
+                        className={`text-xs font-semibold ${
+                          unit === u ? "text-[#C8F2C1]" : "text-[#4F6153]"
+                        }`}
+                      >
+                        {UNIT_CONFIG[u].hint}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label
+                  htmlFor="volume-input"
+                  className="block text-base font-bold text-[#112416]"
+                >
+                  Jumlah ({unitCfg.label})
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setUnitValue((v) => Math.max(1, v - unitCfg.step))}
+                    aria-label={`Kurangi ${unitCfg.step} ${unitCfg.label}`}
+                    className="min-h-14 min-w-14 rounded-xl border-2 border-[#C9D4C4] bg-[#F7F9F5] hover:bg-[#EDF6E8] flex items-center justify-center text-[#112416] cursor-pointer shrink-0"
+                  >
+                    <Minus className="w-6 h-6" aria-hidden="true" />
+                  </button>
+                  <input
+                    id="volume-input"
+                    type="number"
+                    min={1}
+                    required
+                    value={unitValue}
+                    onChange={(e) => setUnitValue(Math.max(1, Number(e.target.value)))}
+                    className="min-h-14 flex-1 text-center font-mono-code text-2xl font-extrabold rounded-xl border-2 border-[#C9D4C4] bg-white px-4 text-[#112416]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setUnitValue((v) => v + unitCfg.step)}
+                    aria-label={`Tambah ${unitCfg.step} ${unitCfg.label}`}
+                    className="min-h-14 min-w-14 rounded-xl border-2 border-[#C9D4C4] bg-[#F7F9F5] hover:bg-[#EDF6E8] flex items-center justify-center text-[#112416] cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-6 h-6" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  {unitCfg.presets.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={unitValue === v}
+                      onClick={() => setUnitValue(v)}
+                      className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer border-2 transition ${
+                        unitValue === v
+                          ? "border-[#0D2914] bg-[#EDF6E8] text-[#164E1C]"
+                          : "border-[#C9D4C4] bg-white text-[#112416] hover:bg-[#F7F9F5]"
+                      }`}
+                    >
+                      {v} {unitCfg.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-[#164E1C]">Total Berat Tercatat</div>
+                  <div className="font-mono-code text-2xl font-extrabold text-[#112416]">
+                    {totalVolumeKg} kg
+                  </div>
+                </div>
+                <div className="text-left sm:text-right">
+                  <div className="text-sm font-bold text-[#164E1C]">
+                    Perkiraan Nilai (Acuan Jabar)
+                  </div>
+                  <div className="font-mono-code text-2xl font-extrabold text-[#164E1C]">
+                    {formatRupiah(estRevenue)}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="min-h-14 px-6 rounded-2xl border-2 border-[#C9D4C4] bg-white text-[#112416] text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+                <span>Kembali</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Lanjut ke Jadwal Panen</span>
+                <ArrowRight className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="space-y-6">
+            <section className="agri-card p-5 space-y-5">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#112416]">
+                  3. Estimasi Panen &amp; Cara Simpan
+                </h2>
+                <p className="text-base text-[#4F6153] mt-0.5">
+                  Pilih kapan hasil panen siap diambil pembeli.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <span className="block text-base font-bold text-[#112416]">
+                  Perkiraan Waktu Panen
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      ["TODAY", "Hari Ini", addDaysISO(0)],
+                      ["TOMORROW", "Besok", addDaysISO(1)],
+                      ["3DAYS", "3 Hari Lagi", addDaysISO(3)],
+                    ] as const
+                  ).map(([key, label, iso]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={harvestPreset === key}
+                      onClick={() => handleSelectDatePreset(key)}
+                      className={`min-h-14 rounded-xl border-2 px-4 py-2 text-left transition cursor-pointer ${
+                        harvestPreset === key
+                          ? "border-[#0D2914] bg-[#0D2914] text-white"
+                          : "border-[#C9D4C4] bg-white text-[#112416] hover:bg-[#EDF6E8]"
+                      }`}
+                    >
+                      <div className="text-base font-extrabold">{label}</div>
+                      <div
+                        className={`text-xs font-semibold ${
+                          harvestPreset === key ? "text-[#C8F2C1]" : "text-[#4F6153]"
+                        }`}
+                      >
+                        {formatDateIndo(iso)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="custom-harvest-date"
+                    className="block text-sm font-bold text-[#4F6153] mb-1.5"
+                  >
+                    Atau pilih tanggal lain:
+                  </label>
+                  <input
+                    id="custom-harvest-date"
+                    type="date"
+                    required
+                    value={harvestDate}
+                    onChange={(e) => {
+                      setHarvestPreset("CUSTOM");
+                      setHarvestDate(e.target.value);
+                    }}
+                    className="agri-control w-full sm:w-72 border-2 border-[#C9D4C4] bg-white px-4 font-bold text-[#112416]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-2 border-t border-[#E6ECE3]">
+                <span className="block text-base font-bold text-[#112416]">
+                  Cara Penyimpanan Setelah Petik
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      ["ROOM_TEMP", "Suhu Ruang", current.shelf_life_room_temp_days],
+                      ["VENTILATED_SHADE", "Teduh Berventilasi", current.shelf_life_ventilated_shade_days],
+                      ["COLD_STORAGE", "Ruang Pendingin", current.shelf_life_cold_storage_days],
+                    ] as [StorageMethod, string, number][]
+                  ).map(([key, label, days]) => {
+                    const active = storageMethod === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setStorageMethod(key)}
+                        className={`min-h-16 rounded-xl border-2 p-4 text-left transition cursor-pointer ${
+                          active
+                            ? "border-[#0D2914] bg-[#0D2914] text-white"
+                            : "border-[#C9D4C4] bg-white text-[#112416] hover:bg-[#EDF6E8]"
+                        }`}
+                      >
+                        <div className="text-base font-extrabold">{label}</div>
+                        <div
+                          className={`text-sm mt-0.5 ${
+                            active ? "text-[#C8F2C1]" : "text-[#4F6153]"
+                          }`}
+                        >
+                          Segar sekitar {days} hari
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Ringkasan sebelum Simpan */}
+              <dl className="rounded-2xl bg-[#F7F9F5] border-2 border-[#D8E0D4] p-4 space-y-2.5 text-base">
+                <div className="font-extrabold text-lg text-[#112416] pb-1 border-b border-[#E6ECE3]">
+                  Ringkasan Panen Anda
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#4F6153]">Komoditas</dt>
+                  <dd className="font-extrabold text-[#112416]">{current.display_name}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#4F6153]">Jumlah</dt>
+                  <dd className="font-mono-code font-extrabold text-[#112416]">
+                    {totalVolumeKg} kg
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#4F6153]">Tanggal Panen</dt>
+                  <dd className="font-bold text-[#112416]">{formatDateIndo(harvestDate)}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#4F6153]">Perkiraan Nilai</dt>
+                  <dd className="font-mono-code text-xl font-extrabold text-[#164E1C]">
+                    {formatRupiah(estRevenue)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="min-h-14 px-6 rounded-2xl border-2 border-[#C9D4C4] bg-white text-[#112416] text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+                <span>Kembali</span>
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <Check className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+                <span>{submitting ? "Menyimpan..." : "Simpan & Jual Panen"}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </form>
     </AppShell>
   );
 }

@@ -1,11 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, Check, Plus, Zap } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  MessageCircle,
+  Plus,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { FarmerAiPanel } from "@/components/FarmerAiPanel";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PriceBarChart } from "@/components/PriceBarChart";
 import {
   PriceBadge,
@@ -16,7 +24,8 @@ import {
   todayIndo,
 } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
-import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
+import { buildAdminWhatsAppUrl, farmerApi, formatRupiah, publicApi } from "@/lib/api";
+import { getStockPhotoLocal } from "@/lib/activity";
 import type {
   FarmerAllocation,
   FarmerStock,
@@ -31,23 +40,29 @@ const PRICE_TABS = [
   { slug: "kentang", label: "Kentang" },
 ];
 
+const QUICK_SHORTFALL_REASONS = [
+  "Curah hujan tinggi di lahan",
+  "Serangan hama / penyakit",
+  "Sebagian belum matang",
+  "Kendala angkutan kebun",
+];
+
 export default function FarmerDashboardPage() {
   const { user } = useAuth();
-  const router = useRouter();
   const [stocks, setStocks] = useState<FarmerStock[]>([]);
-  const [stockFilter, setStockFilter] = useState<"AVAILABLE" | "ALL">("AVAILABLE");
   const [allocations, setAllocations] = useState<FarmerAllocation[]>([]);
   const [priceSlug, setPriceSlug] = useState("cabai_merah_keriting");
   const [benchmark, setBenchmark] = useState<MarketBenchmark | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "warn"; title: string; body: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [dynamicPriceApplied, setDynamicPriceApplied] = useState(false);
 
+  const [acceptTarget, setAcceptTarget] = useState<FarmerAllocation | null>(null);
   const [shortfallTarget, setShortfallTarget] = useState<FarmerAllocation | null>(null);
   const [confirmedKg, setConfirmedKg] = useState<number>(80);
-  const [reason, setReason] = useState("Sebagian buah terdampak hujan di lahan atas");
+  const [reason, setReason] = useState(QUICK_SHORTFALL_REASONS[0]);
 
   useEffect(() => {
     setTodayLabel(todayIndo());
@@ -55,14 +70,25 @@ export default function FarmerDashboardPage() {
     if (savedMsg) {
       setToast({
         type: "ok",
-        title: "Stok Panen Berhasil Dicatat!",
+        title: "Stok Panen Tersimpan",
         body: savedMsg,
       });
       sessionStorage.removeItem("agrilink_stock_created");
     }
   }, []);
 
+  useEffect(() => {
+    if (!shortfallTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busyId) setShortfallTarget(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shortfallTarget, busyId]);
+
   const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [sRes, aRes] = await Promise.all([
         farmerApi.listStocks(1, 50),
@@ -71,19 +97,21 @@ export default function FarmerDashboardPage() {
       setStocks(sRes.data || []);
       setAllocations(aRes.data || []);
     } catch (err) {
-      setToast({
-        type: "warn",
-        title: "Belum terhubung ke server",
-        body: err instanceof Error ? err.message : "Periksa koneksi internet Anda",
-      });
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat data kebun. Periksa sinyal internet Anda lalu coba lagi."
+      );
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (user?.role === "FARMER") {
+      loadData();
+    }
+  }, [user, loadData]);
 
   useEffect(() => {
     publicApi
@@ -95,41 +123,50 @@ export default function FarmerDashboardPage() {
   const waitingAllocations = allocations.filter(
     (a) => a.allocation_status === "WAITING_CONFIRMATION"
   );
-  const primaryAlloc = waitingAllocations[0] || allocations[0] || null;
+  const primaryAlloc = waitingAllocations[0] || null;
+  const totalDanaCair = allocations
+    .filter((a) => a.allocation_status === "COMPLETED")
+    .reduce((sum, a) => sum + (a.estimated_gross_revenue || 0), 0);
+  const totalAvailableKg = stocks.reduce(
+    (sum, s) => sum + (s.available_volume_kg || 0),
+    0
+  );
 
-  // Urutkan stok yang masih tersedia (> 0 kg) & tanggal panen terbaru di paling depan!
-  const sortedStocks = [...stocks].sort((a, b) => {
-    const aAvail = a.available_volume_kg > 0 ? 1 : 0;
-    const bAvail = b.available_volume_kg > 0 ? 1 : 0;
-    if (aAvail !== bAvail) return bAvail - aAvail;
-    return b.harvest_date.localeCompare(a.harvest_date);
-  });
+  const activeStocks = [...stocks]
+    .sort((a, b) => {
+      const aAvail = a.available_volume_kg > 0 ? 1 : 0;
+      const bAvail = b.available_volume_kg > 0 ? 1 : 0;
+      if (aAvail !== bAvail) return bAvail - aAvail;
+      return b.harvest_date.localeCompare(a.harvest_date);
+    })
+    .slice(0, 4);
 
-  const availableStocks = sortedStocks.filter((s) => s.available_volume_kg > 0);
-  const displayedStocks =
-    stockFilter === "AVAILABLE" && availableStocks.length > 0
-      ? availableStocks
-      : sortedStocks;
-
-  const handleAccept = async (alloc: FarmerAllocation) => {
-    setBusyId(alloc.allocation_id);
+  const confirmAccept = async () => {
+    if (!acceptTarget) return;
+    setBusyId(acceptTarget.allocation_id);
     setToast(null);
     try {
-      const res = await farmerApi.respondAllocation(alloc.allocation_id, {
+      const res = await farmerApi.respondAllocation(acceptTarget.allocation_id, {
         action: "ACCEPT",
-        confirmed_volume_kg: alloc.my_quota_kg,
+        confirmed_volume_kg: acceptTarget.my_quota_kg,
       });
       setToast({
         type: "ok",
-        title: "Kuota Panen Berhasil Disetujui",
-        body: res.data.message || `Kuota ${alloc.my_quota_kg} kg sudah terkunci.`,
+        title: "Pesanan Disetujui",
+        body:
+          res.data.message ||
+          `Pesanan ${acceptTarget.my_quota_kg} kg ${acceptTarget.commodity} sudah dikunci.`,
       });
+      setAcceptTarget(null);
       await loadData();
     } catch (err) {
       setToast({
         type: "warn",
-        title: "Gagal menyetujui kuota",
-        body: err instanceof Error ? err.message : "Terjadi kesalahan",
+        title: "Gagal Menyetujui Pesanan",
+        body:
+          err instanceof Error
+            ? err.message
+            : "Periksa koneksi internet Anda lalu coba lagi.",
       });
     } finally {
       setBusyId(null);
@@ -149,402 +186,433 @@ export default function FarmerDashboardPage() {
       });
       setToast({
         type: "warn",
-        title: "Kekurangan Stok Dialihkan Otomatis",
-        body: res.data.message,
+        title: "Laporan Stok Terkirim",
+        body: res.data.message || "Sisa pesanan dialihkan ke petani terdekat tanpa denda.",
       });
       setShortfallTarget(null);
       await loadData();
     } catch (err) {
       setToast({
         type: "warn",
-        title: "Gagal mengirim laporan",
-        body: err instanceof Error ? err.message : "Terjadi kesalahan",
+        title: "Gagal Mengirim Laporan",
+        body:
+          err instanceof Error
+            ? err.message
+            : "Periksa koneksi internet Anda lalu coba lagi.",
       });
     } finally {
       setBusyId(null);
     }
   };
 
-  const pct =
-    primaryAlloc && primaryAlloc.total_pool_kg > 0
-      ? Math.round((primaryAlloc.my_quota_kg / primaryAlloc.total_pool_kg) * 100)
-      : 0;
-
   return (
-    <AppShell
-      requiredRole="FARMER"
-      badgeCount={waitingAllocations.length}
-      rightPanel={
-        <FarmerAiPanel
-          pendingAllocation={primaryAlloc}
-          referencePrice={benchmark?.producer_price_per_kg || 22500}
-          onQuickCreateFromAi={() => router.push("/farmer/stocks/new")}
-        />
-      }
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <AppShell requiredRole="FARMER" badgeCount={waitingAllocations.length}>
+      {/* Header + 1 Aksi Utama */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#E6ECE3]">
         <div>
-          <h1 className="text-xl sm:text-[26px] font-bold tracking-[-0.025em] text-[#14281D]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
             Kebun {user?.name || "Petani"}
           </h1>
-          <p className="text-xs text-[#637469] mt-0.5">
+          <p className="text-base text-[#4F6153] mt-1">
             {user?.district || "Lembang"}, {user?.regency || "Kab. Bandung Barat"}
             {todayLabel ? ` • ${todayLabel}` : ""}
           </p>
         </div>
+
         <Link
           href="/farmer/stocks/new"
-          className="min-h-11 px-5 py-2 rounded-full bg-[#62A441] text-white text-xs font-bold hover:bg-[#569438] shadow-sm transition inline-flex items-center gap-1.5"
+          className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold shadow-sm inline-flex items-center justify-center gap-2.5 transition shrink-0"
         >
-          <Plus className="w-4 h-4" />
-          <span>Catat Hasil Panen Baru</span>
+          <Plus className="w-6 h-6 text-[#86E076]" aria-hidden="true" />
+          <span>Jual Panen</span>
         </Link>
       </div>
 
       {toast ? (
         <div
-          className={`rounded-2xl border p-4 text-xs ${
-            toast.type === "warn"
-              ? "bg-[#FEF6E6] border-[#F5DFB3] text-[#8F5A12]"
-              : "bg-[#EAF5E4] border-[#CDE6C2] text-[#225C30]"
+          role="status"
+          className={`rounded-2xl p-4 text-base ${
+            toast.type === "warn" ? "agri-guardrail-yellow" : "agri-guardrail-green"
           }`}
         >
-          <div className="font-bold text-sm">{toast.title}</div>
-          <div className="mt-0.5">{toast.body}</div>
+          <div className="font-extrabold text-lg">{toast.title}</div>
+          <div className="mt-1">{toast.body}</div>
         </div>
       ) : null}
 
+      {loadError ? (
+        <div role="alert" className="rounded-2xl agri-guardrail-red p-5 space-y-3">
+          <div className="text-base font-extrabold">{loadError}</div>
+          <button
+            type="button"
+            onClick={loadData}
+            className="agri-control px-5 bg-[#8F1717] text-white text-base font-bold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <RefreshCw className="w-5 h-5" aria-hidden="true" />
+            <span>Coba Muat Ulang</span>
+          </button>
+        </div>
+      ) : null}
+
+      {/* Ringkasan Uang Masuk & Status Utama */}
+      <section aria-label="Ringkasan kebun" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Link
+          href="/farmer/allocations"
+          className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5 hover:bg-[#E4F6E0] transition block"
+        >
+          <div className="text-base font-bold text-[#164E1C] flex items-center gap-2">
+            <Wallet className="w-5 h-5" aria-hidden="true" />
+            <span>Uang Masuk (Dana Cair)</span>
+          </div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-2">
+            {formatRupiah(totalDanaCair)}
+          </div>
+          <div className="text-sm font-semibold text-[#164E1C] mt-1">
+            Lihat rincian pendapatan
+          </div>
+        </Link>
+
+        <Link
+          href="/farmer/allocations"
+          className="agri-card p-5 hover:border-[#0D2914] transition block"
+        >
+          <div className="text-base font-bold text-[#4F6153]">
+            Menunggu Konfirmasi
+          </div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#6E4B00] mt-2">
+            {waitingAllocations.length} pesanan
+          </div>
+          <div className="text-sm font-semibold text-[#4F6153] mt-1">
+            Ketuk untuk lihat tawaran
+          </div>
+        </Link>
+
+        <Link
+          href="/farmer/stocks"
+          className="agri-card p-5 hover:border-[#0D2914] transition block"
+        >
+          <div className="text-base font-bold text-[#4F6153]">
+            Stok Barang Tersedia
+          </div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-2">
+            {totalAvailableKg} kg
+          </div>
+          <div className="text-sm font-semibold text-[#4F6153] mt-1">
+            Dari {stocks.length} catatan panen
+          </div>
+        </Link>
+      </section>
+
+      {/* Pesanan Masuk Perlu Konfirmasi */}
       {primaryAlloc ? (
-        <section className="rounded-[24px] bg-[#F6F8F4] border border-[#CDE6C2] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#3C7B30]">
-              {primaryAlloc.allocation_status === "WAITING_CONFIRMATION"
-                ? "Tawaran Pembeli Menunggu Jawaban Anda"
-                : "Status Tawaran Terakhir"}
+        <section className="rounded-2xl bg-[#FFF3C4]/50 border-2 border-[#E5C158] p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <StatusBadge status={primaryAlloc.allocation_status} mode="hulu" />
+              <h2 className="text-xl font-extrabold text-[#112416]">
+                {primaryAlloc.commodity}:{" "}
+                <span className="font-mono-code">{primaryAlloc.my_quota_kg} kg</span>
+              </h2>
+              <p className="text-base text-[#334738]">
+                Pembeli: <strong>{primaryAlloc.buyer_area}</strong> • Panen{" "}
+                <strong>{formatDateIndo(primaryAlloc.harvest_deadline)}</strong>
+              </p>
             </div>
-            <div className="text-[16px] font-bold text-[#14281D]">
-              {primaryAlloc.my_quota_kg} kg {primaryAlloc.commodity}{" "}
-              <span className="text-[#236B2D] tabular-nums">
-                ({formatRupiah(primaryAlloc.estimated_gross_revenue)})
-              </span>
-            </div>
-            <div className="text-xs text-[#5C6E63] flex flex-wrap items-center gap-2">
-              <span>Pembeli: {primaryAlloc.buyer_area}</span>
-              <span>•</span>
-              <strong className="font-semibold text-[#192E22]">
+            <div className="text-left sm:text-right">
+              <div className="text-sm font-semibold text-[#4F6153]">
+                Perkiraan Uang Masuk
+              </div>
+              <div className="font-mono-code text-2xl font-extrabold text-[#164E1C]">
+                {formatRupiah(primaryAlloc.estimated_gross_revenue)}
+              </div>
+              <div className="font-mono-code text-lg font-bold text-[#112416] mt-0.5">
                 {formatRupiah(primaryAlloc.offered_price_per_kg)}/kg
-              </strong>
-              <PriceBadge status={primaryAlloc.price_status} />
+              </div>
             </div>
           </div>
 
-          {primaryAlloc.allocation_status === "WAITING_CONFIRMATION" ? (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={busyId === primaryAlloc.allocation_id}
-                onClick={() => {
-                  setShortfallTarget(primaryAlloc);
-                  setConfirmedKg(Math.max(0, Math.round(primaryAlloc.my_quota_kg * 0.5)));
-                }}
-                className="min-h-11 px-4 py-2 rounded-full border border-[#DCE3D7] bg-white text-[#192E22] text-xs font-semibold hover:bg-[#FEF9EC] cursor-pointer inline-flex items-center gap-1.5 transition"
-              >
-                <AlertTriangle className="w-3.5 h-3.5 text-[#C78514]" />
-                <span>Lapor Stok Berkurang</span>
-              </button>
-              <button
-                type="button"
-                disabled={busyId === primaryAlloc.allocation_id}
-                onClick={() => handleAccept(primaryAlloc)}
-                className="min-h-11 px-5 py-2 rounded-full bg-[#122B1D] text-white text-xs font-bold hover:bg-[#193A27] cursor-pointer inline-flex items-center gap-1.5 transition disabled:opacity-60"
-              >
-                <Check className="w-4 h-4" />
-                <span>
-                  {busyId === primaryAlloc.allocation_id
-                    ? "Menyimpan..."
-                    : `Setujui & Siap Panen (${primaryAlloc.my_quota_kg} kg)`}
-                </span>
-              </button>
-            </div>
-          ) : (
-            <StatusBadge status={primaryAlloc.allocation_status} />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <PriceBadge status={primaryAlloc.price_status} />
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-1">
+            <button
+              type="button"
+              disabled={busyId === primaryAlloc.allocation_id}
+              onClick={() => setAcceptTarget(primaryAlloc)}
+              className="agri-control px-6 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <Check className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+              <span>Terima Pesanan ({primaryAlloc.my_quota_kg} kg)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyId === primaryAlloc.allocation_id}
+              onClick={() => {
+                setShortfallTarget(primaryAlloc);
+                setConfirmedKg(Math.max(0, Math.round(primaryAlloc.my_quota_kg * 0.5)));
+              }}
+              className="agri-control px-5 bg-white border-2 border-[#6E4B00] text-[#6E4B00] hover:bg-[#FFF3C4] text-base font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              <span>Lapor Stok Turun</span>
+            </button>
+
+            <a
+              href={buildAdminWhatsAppUrl(
+                `Halo Admin AgriLink Jabar, saya petani ${user?.name || ""} butuh bantuan soal pesanan ${primaryAlloc.commodity} (${primaryAlloc.my_quota_kg} kg).`
+              )}
+              target="_blank"
+              rel="noreferrer"
+              className="agri-control px-5 bg-white border-2 border-[#A8D69E] text-[#164E1C] hover:bg-[#EDF6E8] text-base font-bold inline-flex items-center gap-2"
+            >
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+              <span>Hubungi WhatsApp Admin</span>
+            </a>
+          </div>
         </section>
       ) : null}
 
-      {/* SEMUA STOK PANEN SAYA (TIDAK TERPOTONG LAGI!) */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-bold text-[#14281D]">
-            Daftar Stok Panen Saya ({stocks.length})
+      {/* Daftar Ringkas Stok Barang (Putih Bersih Kontras Tinggi) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-extrabold text-[#112416]">
+            Stok Barang Anda ({stocks.length})
           </h2>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setStockFilter("AVAILABLE")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition ${
-                stockFilter === "AVAILABLE"
-                  ? "bg-[#62A441] text-white"
-                  : "bg-[#F2F4EF] text-[#4D6055]"
-              }`}
-            >
-              Tersedia ({availableStocks.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setStockFilter("ALL")}
-              className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition ${
-                stockFilter === "ALL"
-                  ? "bg-[#122B1D] text-white"
-                  : "bg-[#F2F4EF] text-[#4D6055]"
-              }`}
-            >
-              Semua ({stocks.length})
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-          {loading ? (
-            <div className="col-span-3 rounded-[24px] border border-[#E6EBE2] p-6 text-sm text-[#5C6E63]">
-              Memuat stok kebun Anda...
-            </div>
-          ) : (
-            displayedStocks.map((s) => (
-              <div
-                key={s.stock_id}
-                onClick={() => {
-                  router.push("/farmer/stocks");
-                }}
-                className="cursor-pointer crop-card rounded-[24px] p-4 min-h-[205px] flex flex-col justify-between text-white shadow-sm"
-              >
-                <img
-                  src={commodityImage(s.commodity_slug || s.commodity)}
-                  alt={s.commodity}
-                  className="crop-card-bg"
-                />
-                <div className="crop-scrim" />
-                <div className="flex items-center justify-between gap-2 relative z-10">
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                      s.available_volume_kg > 0
-                        ? "bg-[#62A441] text-white"
-                        : "bg-white text-[#14281D]"
-                    }`}
-                  >
-                    {s.available_volume_kg > 0 ? "Tersedia di Pool" : "Sudah Dipesan"}
-                  </span>
-                  <span className="w-8 h-8 rounded-full bg-black/35 inline-flex items-center justify-center">
-                    <ArrowRight className="w-4 h-4" />
-                  </span>
-                </div>
-                <div className="relative z-10 space-y-1 pt-8">
-                  <div className="text-[19px] font-bold leading-snug">
-                    {s.commodity}
-                  </div>
-                  <div className="text-xs text-white/95 font-semibold">
-                    Tersedia {s.available_volume_kg} kg • Panen {formatDateIndo(s.harvest_date)}
-                  </div>
-                  <div className="text-xs text-white/80">
-                    {storageLabel(s.storage_method)} • Total catat {s.estimated_volume_kg} kg
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-
           <Link
-            href="/farmer/stocks/new"
-            className="crop-card rounded-[24px] p-4 min-h-[205px] flex flex-col justify-between text-left text-white shadow-sm"
+            href="/farmer/stocks"
+            className="min-h-12 px-4 rounded-xl border border-[#C9D4C4] bg-white hover:bg-[#F7F9F5] text-base font-bold text-[#164E1C] inline-flex items-center gap-2"
           >
-            <img
-              src="/images/hero-lembang.jpg"
-              alt="Catat Panen Baru"
-              className="crop-card-bg"
-            />
-            <div className="crop-scrim" />
-            <div className="flex items-center justify-between w-full relative z-10">
-              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/15 text-[#DCF7D6] border border-white/25">
-                Mudah &amp; Cepat
-              </span>
-              <span className="w-9 h-9 rounded-full bg-[#62A441] text-white inline-flex items-center justify-center">
-                <Plus className="w-5 h-5" />
-              </span>
-            </div>
-            <div className="relative z-10 space-y-1 pt-8">
-              <div className="text-[19px] font-bold leading-snug">
-                Catat Panen Baru
-              </div>
-              <div className="text-xs text-white/85">
-                Tambahkan komoditas lain agar langsung tampil di sini.
-              </div>
-            </div>
+            <span>Lihat Semua Stok</span>
+            <ArrowRight className="w-5 h-5" aria-hidden="true" />
           </Link>
         </div>
-      </section>
 
-      {/* PANDUAN HARGA 5 KOMODITAS & PORSI PANEN */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-7 space-y-2.5">
-          <div>
-            <h2 className="text-[15px] font-bold text-[#14281D]">
-              Panduan Harga Petani Jawa Barat (7 Hari)
-            </h2>
-            <p className="text-xs text-[#6B7C71]">
-              Pilih komoditas di bawah untuk melihat tren harga resminya
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PRICE_TABS.map((t) => (
-              <button
-                key={t.slug}
-                type="button"
-                onClick={() => setPriceSlug(t.slug)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
-                  priceSlug === t.slug
-                    ? "bg-[#122B1D] text-[#9CE07D]"
-                    : "bg-[#F2F4EF] text-[#4D6055] hover:bg-[#E5EAE1]"
-                }`}
-              >
-                {t.label}
-              </button>
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-busy="true">
+            {[1, 2].map((i) => (
+              <div key={i} className="agri-card p-5 space-y-3">
+                <div className="h-6 w-40 rounded bg-[#E6ECE3] animate-pulse" />
+                <div className="h-5 w-56 rounded bg-[#E6ECE3] animate-pulse" />
+                <div className="h-5 w-32 rounded bg-[#E6ECE3] animate-pulse" />
+              </div>
             ))}
           </div>
-          <PriceBarChart
-            benchmark={benchmark}
-            bidPrice={
-              priceSlug === "cabai_merah_keriting"
-                ? primaryAlloc?.offered_price_per_kg
-                : null
-            }
-          />
-        </div>
-
-        <div className="xl:col-span-5 space-y-2.5">
-          <div>
-            <h2 className="text-[15px] font-bold text-[#14281D]">
-              Porsi Panen &amp; Diskon Cepat Jual
-            </h2>
-            <p className="text-xs text-[#6B7C71]">
-              Hanya menampilkan bagian panen Anda
+        ) : activeStocks.length === 0 ? (
+          <div className="agri-card p-8 text-center space-y-4">
+            <p className="text-base text-[#334738]">
+              Anda belum mencatat hasil panen. Mulai unggah stok panen pertama Anda.
             </p>
-          </div>
-
-          <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-4 space-y-3.5">
-            {primaryAlloc ? (
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold">
-                  <span>
-                    Bagian Anda: {primaryAlloc.my_quota_kg} /{" "}
-                    {primaryAlloc.total_pool_kg} kg
-                  </span>
-                  <span>{pct}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-[#E6EBE2] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#5E9E3D]"
-                    style={{ width: `${Math.min(100, pct)}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="text-xs text-[#5C6E63]">
-                Belum ada pesanan aktif.
-              </div>
-            )}
-
-            <div
-              className={`rounded-2xl border p-4 space-y-2.5 ${
-                dynamicPriceApplied
-                  ? "bg-[#EAF5E4] border-[#CDE6C2]"
-                  : "bg-[#FEF6E6] border-[#F5DFB3]"
-              }`}
+            <Link
+              href="/farmer/stocks/new"
+              className="agri-control px-6 bg-[#0D2914] text-white text-base font-extrabold inline-flex items-center gap-2"
             >
-              <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                <span>Bantu Jual Cepat Sebelum Layu</span>
-                <span
-                  className={
-                    dynamicPriceApplied ? "text-[#225C30]" : "text-[#8F5A12]"
-                  }
-                >
-                  {dynamicPriceApplied ? "Aktif -8%" : "Saran AI"}
-                </span>
-              </div>
-              <p className="text-xs text-[#57695E] leading-relaxed">
-                {dynamicPriceApplied
-                  ? "Potongan harga -8% sudah aktif agar stok cepat dibeli katering."
-                  : "Aktifkan potongan ringan -8% untuk stok yang hampir lewat masa segar supaya bebas rugi busuk."}
-              </p>
-              {!dynamicPriceApplied ? (
-                <button
-                  type="button"
-                  onClick={() => setDynamicPriceApplied(true)}
-                  className="min-h-9 rounded-full bg-[#122B1D] hover:bg-[#1A3B28] px-4 py-1.5 text-xs font-semibold text-[#9CE07D] inline-flex items-center gap-1.5 cursor-pointer transition"
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Aktifkan Diskon -8%</span>
-                </button>
-              ) : null}
-            </div>
+              <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+              <span>Jual Panen Sekarang</span>
+            </Link>
           </div>
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {activeStocks.map((s) => {
+              const localImg = getStockPhotoLocal(s.stock_id);
+              return (
+                <Link
+                  key={s.stock_id}
+                  href="/farmer/stocks"
+                  className="agri-card bg-white p-4 flex items-center gap-4 hover:border-[#0D2914] transition"
+                >
+                  <div className="relative w-24 h-24 rounded-2xl overflow-hidden border border-[#D8E0D4] shrink-0 bg-[#F7F9F5]">
+                    {localImg ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- local compressed data URL from camera
+                      <img
+                        src={localImg}
+                        alt={s.commodity}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Image
+                        src={commodityImage(s.commodity_slug || s.commodity)}
+                        alt={s.commodity}
+                        fill
+                        sizes="96px"
+                        className="object-cover"
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-extrabold text-[#112416]">
+                        {s.commodity}
+                      </h3>
+                      <StatusBadge
+                        status={
+                          s.available_volume_kg > 0 ? "ACTIVE_IN_POOL" : "FULLY_ALLOCATED"
+                        }
+                        mode="hulu"
+                      />
+                    </div>
+                    <div className="font-mono-code text-xl font-extrabold text-[#164E1C]">
+                      Sisa {s.available_volume_kg} kg
+                    </div>
+                    <div className="text-sm text-[#334738]">
+                      Panen {formatDateIndo(s.harvest_date)} •{" "}
+                      {storageLabel(s.storage_method, "hulu")}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
+      {/* Grafik Harga Pasar Acuan */}
+      <section className="space-y-3 pt-2">
+        <div>
+          <h2 className="text-xl font-extrabold text-[#112416]">
+            Harga Pasar Jawa Barat (7 Hari Terakhir)
+          </h2>
+          <p className="text-base text-[#4F6153]">
+            Pilih komoditas untuk membandingkan harga acuan resmi Bapanas &amp; SILINDA.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          {PRICE_TABS.map((t) => (
+            <button
+              key={t.slug}
+              type="button"
+              aria-pressed={priceSlug === t.slug}
+              onClick={() => setPriceSlug(t.slug)}
+              className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
+                priceSlug === t.slug
+                  ? "bg-[#0D2914] text-white border-[#0D2914]"
+                  : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <PriceBarChart
+          benchmark={benchmark}
+          bidPrice={
+            priceSlug === "cabai_merah_keriting"
+              ? primaryAlloc?.offered_price_per_kg
+              : null
+          }
+        />
+      </section>
+
+      <ConfirmDialog
+        open={Boolean(acceptTarget)}
+        title="Konfirmasi Terima Pesanan"
+        description="Pastikan hasil panen Anda siap dikirim sesuai jadwal sebelum menyetujui pesanan ini."
+        items={
+          acceptTarget
+            ? [
+                { label: "Komoditas", value: acceptTarget.commodity },
+                { label: "Jumlah Pesanan", value: `${acceptTarget.my_quota_kg} kg` },
+                {
+                  label: "Harga per Kg",
+                  value: `${formatRupiah(acceptTarget.offered_price_per_kg)}/kg`,
+                },
+                {
+                  label: "Batas Panen",
+                  value: formatDateIndo(acceptTarget.harvest_deadline),
+                },
+                {
+                  label: "Perkiraan Uang Masuk",
+                  value: formatRupiah(acceptTarget.estimated_gross_revenue),
+                  highlight: true,
+                },
+              ]
+            : []
+        }
+        confirmLabel="Ya, Terima Pesanan"
+        busy={Boolean(busyId)}
+        onConfirm={confirmAccept}
+        onCancel={() => setAcceptTarget(null)}
+      />
+
       {shortfallTarget ? (
-        <div className="fixed inset-0 z-50 bg-[#122B1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shortfall-modal-title"
+          className="fixed inset-0 z-50 bg-[#08190C]/65 flex items-center justify-center p-4"
+        >
           <form
             onSubmit={handleShortfallSubmit}
-            className="bg-white border border-[#E2E8DD] rounded-[28px] w-full max-w-md p-6 shadow-2xl space-y-4"
+            className="bg-white border-2 border-[#C9D4C4] rounded-[22px] w-full max-w-md p-6 shadow-2xl space-y-5"
           >
             <div>
-              <h3 className="text-lg font-bold text-[#14281D]">
-                Lapor Stok Panen Berkurang
+              <h3 id="shortfall-modal-title" className="text-xl font-extrabold text-[#112416]">
+                Lapor Stok Panen Turun
               </h3>
-              <p className="text-xs text-[#5C6E63] mt-1">
-                Kuota awal Anda <strong>{shortfallTarget.my_quota_kg} kg</strong>.
-                Isi jumlah yang sanggup Anda setor, sisanya otomatis dicarikan dari petani terdekat.
+              <p className="text-base text-[#334738] mt-1">
+                Kuota awal{" "}
+                <strong className="font-mono-code">{shortfallTarget.my_quota_kg} kg</strong>.
+                Sisa kuota dialihkan ke petani terdekat tanpa denda.
               </p>
             </div>
+
             <div>
-              <label className="block text-xs font-semibold text-[#192E22] mb-1.5 ml-1">
+              <label
+                htmlFor="shortfall-kg"
+                className="block text-base font-bold text-[#112416] mb-1.5"
+              >
                 Jumlah yang Sanggup Disetor (kg)
               </label>
               <input
+                id="shortfall-kg"
                 type="number"
                 min={0}
                 max={shortfallTarget.my_quota_kg - 1}
                 required
                 value={confirmedKg}
                 onChange={(e) => setConfirmedKg(Number(e.target.value))}
-                className="min-h-12 w-full rounded-full border border-[#DCE3D7] bg-[#F8FAF6] px-5 text-sm font-semibold"
+                className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-mono-code text-xl font-extrabold text-[#112416]"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#192E22] mb-1.5 ml-1">
-                Alasan Kendala di Kebun
-              </label>
-              <textarea
-                rows={2}
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full rounded-2xl border border-[#DCE3D7] bg-[#F8FAF6] p-3.5 text-sm"
-              />
+
+            <div className="space-y-2.5">
+              <span className="block text-base font-bold text-[#112416]">
+                Pilih Alasan di Kebun
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_SHORTFALL_REASONS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    aria-pressed={reason === chip}
+                    onClick={() => setReason(chip)}
+                    className={`min-h-12 px-4 rounded-xl text-sm font-bold cursor-pointer transition border-2 ${
+                      reason === chip
+                        ? "bg-[#0D2914] text-white border-[#0D2914]"
+                        : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#F7F9F5]"
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => setShortfallTarget(null)}
-                className="min-h-10 px-4 rounded-full border border-[#DCE3D7] text-xs font-semibold text-[#192E22] cursor-pointer"
+                className="agri-control px-4 border-2 border-[#C9D4C4] text-base font-bold text-[#112416] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={busyId === shortfallTarget.allocation_id}
-                className="min-h-10 px-5 rounded-full bg-[#122B1D] text-white text-xs font-semibold cursor-pointer"
+                className="agri-control px-5 bg-[#0D2914] text-white text-base font-extrabold cursor-pointer disabled:opacity-60"
               >
-                Kirim Laporan
+                {busyId ? "Mengirim..." : "Kirim Laporan Stok"}
               </button>
             </div>
           </form>

@@ -1,108 +1,203 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-agri-forest-950: #08190C;
+  --color-agri-forest-900: #0D2914;
+  --color-agri-forest-800: #13351A;
+  --color-agri-forest-700: #1B4723;
+  --color-agri-ink-900: #112416;
+  --color-agri-ink-700: #334738;
+  --color-agri-ink-500: #4F6153;
+  --color-agri-ink-400: #56685A;
+  --color-agri-lime-500: #74DB66;
+  --color-agri-lime-400: #86E076;
+  --color-agri-lime-200: #C8F2C1;
+  --color-agri-lime-100: #EDF6E8;
+  --color-agri-canvas: #F3F5F1;
+  --color-agri-surface: #FFFFFF;
+  --color-agri-surface-subtle: #F7F9F5;
+  --color-agri-border-strong: #C9D4C4;
+  --color-agri-border-default: #D8E0D4;
+  --color-agri-border-subtle: #E6ECE3;
+}
+
+:root {
+  --agri-forest-950: #08190C;
+  --agri-forest-900: #0D2914;
+  --agri-forest-800: #13351A;
+  --agri-forest-700: #1B4723;
+  --agri-ink-900: #112416;
+  --agri-ink-700: #334738;
+  --agri-ink-500: #4F6153;
+  --agri-ink-400: #56685A;
+
+  --agri-lime-500: #74DB66;
+  --agri-lime-400: #86E076;
+  --agri-lime-200: #C8F2C1;
+  --agri-lime-100: #EDF6E8;
+
+  --agri-canvas: #F3F5F1;
+  --agri-surface: #FFFFFF;
+  --agri-surface-elevated: #FFFFFF;
+  --agri-surface-subtle: #F7F9F5;
+
+  --agri-border-strong: #C9D4C4;
+  --agri-border-default: #D8E0D4;
+  --agri-border-subtle: #E6ECE3;
+
+  --agri-price-green-bg: #E4F6E0;
+  --agri-price-green-border: #A8D69E;
+  --agri-price-green-text: #164E1C;
+
+  --agri-price-yellow-bg: #FFF3C4;
+  --agri-price-yellow-border: #E5C158;
+  --agri-price-yellow-text: #6E4B00;
+  --agri-amber-400: #F4C430;
+
+  --agri-price-red-bg: #FDE8E8;
+  --agri-price-red-border: #F2A7A7;
+  --agri-price-red-text: #8F1717;
+
+  --agri-radius-shell: 24px;
+  --agri-radius-modal: 22px;
+  --agri-radius-card: 18px;
+  --agri-radius-panel: 16px;
+  --agri-radius-control: 12px;
+
+  --agri-shadow-shell: 0 12px 32px rgba(16, 40, 21, 0.06);
+  --agri-shadow-card: 0 2px 10px rgba(16, 40, 21, 0.04);
+  --agri-shadow-modal: 0 24px 60px rgba(13, 41, 20, 0.24);
+
+  --agri-control-height: 48px;
+  --agri-input-font-size: 1rem;
+}
+
+.mode-hulu,
+.mode-hilir {
+  --agri-control-height: 48px;
+  --agri-input-font-size: 1rem;
 }
 
 html,
 body {
-  background-color: #F2F4EF;
-  color: #192E22;
-  font-family: var(--font-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--agri-canvas);
+  color: var(--agri-ink-900);
+  font-size: 16px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1,
-h2,
-h3 {
-  letter-spacing: -0.02em;
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--agri-forest-900);
+  outline-offset: 2px;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+@layer components {
+  .font-mono-code {
+    font-family: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .agri-shell {
+    background-color: var(--agri-surface);
+    border: 1px solid var(--agri-border-default);
+    border-radius: var(--agri-radius-shell);
+    box-shadow: var(--agri-shadow-shell);
+  }
+
+  .agri-card {
+    background-color: var(--agri-surface-elevated);
+    border: 1px solid var(--agri-border-default);
+    border-radius: var(--agri-radius-card);
+    box-shadow: var(--agri-shadow-card);
+  }
+
+  .agri-ai-panel,
+  .ai-panel {
+    background-color: var(--agri-forest-900);
+    color: #F2F7F2;
+    border-radius: var(--agri-radius-card);
+  }
+
+  .agri-control {
+    min-height: var(--agri-control-height);
+    border-radius: var(--agri-radius-control);
+    font-size: var(--agri-input-font-size);
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  }
+
+  .agri-guardrail-green {
+    background-color: var(--agri-price-green-bg);
+    border: 1px solid var(--agri-price-green-border);
+    color: var(--agri-price-green-text);
+  }
+
+  .agri-guardrail-yellow {
+    background-color: var(--agri-price-yellow-bg);
+    border: 1px solid var(--agri-price-yellow-border);
+    color: var(--agri-price-yellow-text);
+  }
+
+  .agri-guardrail-red {
+    background-color: var(--agri-price-red-bg);
+    border: 1px solid var(--agri-price-red-border);
+    color: var(--agri-price-red-text);
+  }
+
+  .agri-bar-active {
+    background: linear-gradient(180deg, var(--agri-lime-500) 0%, var(--agri-lime-200) 100%);
+  }
+
+  .agri-bar-muted {
+    background: linear-gradient(180deg, #DDE3D8 0%, #ECEFE9 100%);
+  }
 }
 
-.ai-panel {
-  background-color: #122B1D;
-  background-image: radial-gradient(circle at 50% 0%, rgba(122, 194, 88, 0.16), transparent 60%);
-  color: #EFF5F0;
+input[type="range"].agri-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  border-radius: 9999px;
+  background: #D8E0D4;
 }
 
-.crop-card {
-  position: relative;
-  overflow: hidden;
-  background-color: #122B1D;
+input[type="range"].agri-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0D2914;
+  border: 3px solid #86E076;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(13, 41, 20, 0.28);
 }
 
-.crop-card-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+input[type="range"].agri-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0D2914;
+  border: 3px solid #86E076;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(13, 41, 20, 0.28);
 }
 
-.crop-card:hover .crop-card-bg {
-  transform: scale(1.045);
-}
-
-.crop-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(10, 28, 16, 0.42) 0%,
-    rgba(10, 28, 16, 0.12) 34%,
-    rgba(10, 28, 16, 0.74) 68%,
-    rgba(8, 24, 14, 0.95) 100%
-  );
-}
-
-.crop-scrim-side {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    rgba(10, 28, 16, 0.92) 0%,
-    rgba(10, 28, 16, 0.72) 55%,
-    rgba(10, 28, 16, 0.32) 100%
-  );
-}
-
-.glass-dark {
-  background: rgba(16, 40, 26, 0.68);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-.glass-card {
-  background: rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-}
-
-.shell-shadow {
-  box-shadow: 0 18px 48px rgba(18, 43, 29, 0.06), 0 2px 6px rgba(18, 43, 29, 0.03);
-}
-
-.botanical-shadow {
-  box-shadow: 0 10px 28px rgba(18, 43, 29, 0.045), 0 1px 4px rgba(18, 43, 29, 0.025);
-}
-
-.botanical-green-card {
-  background: linear-gradient(135deg, #6EB44A 0%, #559636 100%);
-}
-
-.ai-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.ai-scroll::-webkit-scrollbar-thumb {
-  background: rgba(186, 218, 188, 0.25);
-  border-radius: 999px;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

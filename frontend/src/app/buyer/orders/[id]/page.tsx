@@ -3,12 +3,39 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Check, Download, Printer, Scale } from "lucide-react";
+import {
+  ArrowLeft,
+  Calculator,
+  Check,
+  CheckCheck,
+  Download,
+  MessageCircle,
+  Printer,
+  Repeat,
+  Scale,
+  TrendingDown,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { StatusBadge, formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
-import { buyerApi, formatRupiah } from "@/lib/api";
-import type { BuyerOrderDetail, HandoverResult } from "@/types/api";
+import {
+  buildAdminWhatsAppUrl,
+  buyerApi,
+  formatRupiah,
+  publicApi,
+} from "@/lib/api";
+import type { BuyerOrderDetail, HandoverResult, MarketBenchmark } from "@/types/api";
+
+function commodityNameToSlug(name: string): string {
+  const low = (name || "").toLowerCase();
+  if (low.includes("rawit")) return "cabai_rawit_merah";
+  if (low.includes("cabai")) return "cabai_merah_keriting";
+  if (low.includes("tomat")) return "tomat_merah";
+  if (low.includes("bawang")) return "bawang_merah";
+  if (low.includes("kentang")) return "kentang";
+  return "cabai_merah_keriting";
+}
 
 function BuyerOrderDetailContent() {
   const { user } = useAuth();
@@ -16,11 +43,16 @@ function BuyerOrderDetailContent() {
   const orderId = Array.isArray(params.id) ? params.id[0] : (params.id as string);
 
   const [order, setOrder] = useState<BuyerOrderDetail | null>(null);
+  const [benchmark, setBenchmark] = useState<MarketBenchmark | null>(null);
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [handoverRes, setHandoverRes] = useState<HandoverResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmHandoverOpen, setConfirmHandoverOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [yieldPct, setYieldPct] = useState<number>(85);
+  const [gramsPerPortion, setGramsPerPortion] = useState<number>(25);
 
   const loadOrder = useCallback(async () => {
     if (!orderId) return;
@@ -32,19 +64,39 @@ function BuyerOrderDetailContent() {
         initW[al.allocation_id] = al.allocated_kg;
       });
       setWeights(initW);
+
+      const slug = commodityNameToSlug(res.data.commodity);
+      publicApi
+        .benchmark(slug)
+        .then((bRes) => setBenchmark(bRes.data || null))
+        .catch(() => {});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memuat detail invoice.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat detail nota. Periksa koneksi internet Anda."
+      );
     } finally {
       setLoading(false);
     }
   }, [orderId]);
 
   useEffect(() => {
-    loadOrder();
-  }, [loadOrder]);
+    if (user?.role === "BUYER") {
+      loadOrder();
+    }
+  }, [user, loadOrder]);
 
-  const handleHandover = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleMatchAllQuota = () => {
+    if (!order) return;
+    const matched: Record<string, number> = {};
+    order.allocations.forEach((al) => {
+      matched[al.allocation_id] = al.allocated_kg;
+    });
+    setWeights(matched);
+  };
+
+  const executeHandover = async () => {
     if (!order) return;
     setSubmitting(true);
     setError(null);
@@ -55,12 +107,14 @@ function BuyerOrderDetailContent() {
       }));
       const res = await buyerApi.completeHandover(order.order_id, deliveries);
       setHandoverRes(res.data);
+      setConfirmHandoverOpen(false);
       await loadOrder();
     } catch (err) {
+      setConfirmHandoverOpen(false);
       setError(
         err instanceof Error
           ? err.message
-          : "Konfirmasi serah terima belum bisa dilakukan — pastikan semua petani sudah menyetujui kuota."
+          : "Konfirmasi serah terima belum bisa diproses. Pastikan semua petani sudah menyetujui kuota."
       );
     } finally {
       setSubmitting(false);
@@ -75,29 +129,47 @@ function BuyerOrderDetailContent() {
     : 0;
   const liveTotalValue = order ? liveTotalWeight * order.agreed_price_per_kg : 0;
 
+  const consumerPrice = benchmark?.consumer_price_per_kg || 0;
+  const marketComparableTotal = consumerPrice > 0 ? liveTotalWeight * consumerPrice : 0;
+  const hppSavingTotal =
+    marketComparableTotal > liveTotalValue ? marketComparableTotal - liveTotalValue : 0;
+  const hppSavingPct =
+    marketComparableTotal > 0 && hppSavingTotal > 0
+      ? Math.round((hppSavingTotal / marketComparableTotal) * 100)
+      : 0;
+
+  const safeYield = Math.max(10, Math.min(100, yieldPct || 85));
+  const safeGram = Math.max(5, gramsPerPortion || 25);
+  const cookedWeightKg = Number(((liveTotalWeight * safeYield) / 100).toFixed(1));
+  const estimatedPortions = Math.floor((cookedWeightKg * 1000) / safeGram);
+  const hppPerPortion =
+    estimatedPortions > 0 ? Math.round(liveTotalValue / estimatedPortions) : 0;
+  const marketHppPerPortion =
+    estimatedPortions > 0 && marketComparableTotal > 0
+      ? Math.round(marketComparableTotal / estimatedPortions)
+      : 0;
+  const savingPerPortion =
+    marketHppPerPortion > hppPerPortion ? marketHppPerPortion - hppPerPortion : 0;
+
   const handleDownloadCSV = () => {
     if (!order) return;
     const esc = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
     const rows: (string | number)[][] = [
-      ["INVOICE RESMI AGRILINK JABAR"],
-      ["No. Invoice", order.invoice_number],
-      ["Pembeli", user?.name || "Buyer B2B"],
+      ["NOTA RESMI AGRILINK JABAR"],
+      ["No. Nota", order.invoice_number],
+      ["Pembeli", user?.name || "Buyer Bisnis"],
       ["Komoditas", order.commodity],
       ["Asal Panen", order.origin_area],
       ["Tanggal Panen", formatDateIndo(order.estimated_harvest_date)],
       ["Tanggal Pengiriman", formatDateIndo(order.delivery_date)],
       ["Status Pesanan", order.order_status],
-      ["Harga Disepakati (Rp/kg)", order.agreed_price_per_kg],
+      ["Harga Satuan (Rp/kg)", order.agreed_price_per_kg],
+      ["Biaya Layanan (Rp)", 0],
+      ["Ongkos Kirim", "Dikonfirmasi bersama armada"],
       ["Total Berat Aktual (kg)", liveTotalWeight],
       ["Total Pembayaran (Rp)", liveTotalValue],
       [],
-      [
-        "Petani",
-        "Kuota Kontrak (kg)",
-        "Berat Aktual (kg)",
-        "Porsi (%)",
-        "Nominal Pembayaran (Rp)",
-      ],
+      ["Petani", "Kuota Kontrak (kg)", "Berat Aktual (kg)", "Porsi (%)", "Nominal Pembayaran (Rp)"],
       ...order.allocations.map((al) => {
         const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
         const share = liveTotalWeight > 0 ? ((w / liveTotalWeight) * 100).toFixed(1) : "0.0";
@@ -118,7 +190,7 @@ function BuyerOrderDetailContent() {
 
   const handlePrintPDF = () => {
     if (!order) return;
-    const win = window.open("", "_blank", "width=900,height=700");
+    const win = window.open("", "_blank", "width=900,height=720");
     if (!win) return;
 
     const allocRows = order.allocations
@@ -140,7 +212,7 @@ function BuyerOrderDetailContent() {
 
     const statusText =
       order.order_status === "COMPLETED"
-        ? "SELESAI & BAGI HASIL"
+        ? "SELESAI & NOTA TERBIT"
         : order.order_status === "CONFIRMED_FOR_HARVEST"
         ? "SIAP PANEN & KIRIM"
         : "MENUNGGU KONFIRMASI PETANI";
@@ -149,79 +221,63 @@ function BuyerOrderDetailContent() {
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <title>Invoice ${order.invoice_number} — AgriLink Jabar</title>
+  <title>Nota ${order.invoice_number} | AgriLink Jabar</title>
   <style>
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #14281D; margin: 36px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #122B1D; padding-bottom: 16px; margin-bottom: 24px; }
-    .brand { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
-    .brand span { color: #4E9435; }
-    .sub { font-size: 11px; letter-spacing: 3px; color: #5B6E62; font-weight: 700; margin-top: 2px; }
-    .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #122B1D; color: #9CE07D; font-size: 11px; font-weight: 700; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; font-size: 13px; }
-    .box { background: #F6F8F4; border: 1px solid #E2E8DD; border-radius: 14px; padding: 14px 16px; }
-    .label { font-size: 11px; color: #637469; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 700; margin-bottom: 4px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-    th { background: #122B1D; color: #FFFFFF; padding: 10px 12px; text-align: left; font-size: 12px; }
-    td { border-bottom: 1px solid #E5EAE1; padding: 10px 12px; }
-    .total-box { margin-top: 22px; margin-left: auto; width: 320px; background: #122B1D; color: #FFFFFF; border-radius: 16px; padding: 16px 20px; }
-    .total-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: #D8EBD9; }
-    .total-grand { display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; color: #9CE07D; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 10px; margin-top: 10px; }
-    .footer { margin-top: 36px; font-size: 11px; color: #637469; border-top: 1px solid #E5EAE1; padding-top: 12px; display: flex; justify-content: space-between; }
-    @media print { body { margin: 18px; } }
+    body { font-family: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif; color: #112416; margin: 36px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0D2914; padding-bottom: 16px; margin-bottom: 24px; }
+    .brand { font-size: 26px; font-weight: 800; }
+    .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #0D2914; color: #86E076; font-size: 12px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; font-size: 14px; }
+    .box { background: #F7F9F5; border: 1px solid #D8E0D4; border-radius: 12px; padding: 14px 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+    th { background: #0D2914; color: #FFFFFF; padding: 10px 12px; text-align: left; }
+    td { border-bottom: 1px solid #E6ECE3; padding: 10px 12px; }
+    .total-box { margin-top: 22px; margin-left: auto; width: 360px; background: #0D2914; color: #FFFFFF; border-radius: 14px; padding: 16px 20px; }
+    .total-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; color: #C8F2C1; }
+    .total-grand { display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; color: #86E076; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 10px; margin-top: 10px; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
-      <div class="brand">Agri<span>Link</span></div>
-      <div class="sub">JAWA BARAT • RANTAI PASOK B2B</div>
+      <div class="brand">AgriLink Jabar</div>
+      <div>Pasar Panen &amp; Pasokan Hortikultura Jawa Barat</div>
     </div>
     <div style="text-align:right">
-      <div style="font-size:12px;color:#637469">INVOICE RESMI</div>
-      <div style="font-size:16px;font-weight:700;margin:2px 0 8px">${order.invoice_number}</div>
+      <div>NOTA RESMI</div>
+      <div style="font-size:18px;font-weight:800;margin:4px 0 8px">${order.invoice_number}</div>
       <span class="badge">${statusText}</span>
     </div>
   </div>
-
   <div class="grid">
     <div class="box">
-      <div class="label">Pembeli (B2B / UMKM)</div>
-      <div style="font-weight:700;font-size:15px">${user?.name || "Buyer AgriLink"}</div>
-      <div style="color:#5C6E63;margin-top:2px">${user?.regency || "Kota Bandung"}</div>
+      <strong>Pembeli</strong><br />
+      ${user?.name || "Buyer AgriLink"} (${user?.regency || "Kota Bandung"})
     </div>
     <div class="box">
-      <div class="label">Detail Pengiriman &amp; Komoditas</div>
-      <div style="font-weight:700;font-size:15px">${order.commodity} (${order.total_volume_kg} kg)</div>
-      <div style="color:#5C6E63;margin-top:2px">Asal: ${order.origin_area}</div>
-      <div style="color:#5C6E63;margin-top:2px">Panen: ${formatDateIndo(order.estimated_harvest_date)} • Kirim: ${formatDateIndo(order.delivery_date)}</div>
+      <strong>Detail Pengiriman</strong><br />
+      ${order.commodity} (${order.total_volume_kg} kg)<br />
+      Asal: ${order.origin_area} | Kirim: ${formatDateIndo(order.delivery_date)}
     </div>
   </div>
-
-  <div class="label">Rincian Pembagian Hasil Proporsional Berdasarkan Berat Aktual</div>
   <table>
     <thead>
       <tr>
         <th>Petani</th>
-        <th style="text-align:right">Kuota Kontrak</th>
+        <th style="text-align:right">Kuota</th>
         <th style="text-align:right">Berat Aktual</th>
         <th style="text-align:right">Porsi</th>
-        <th style="text-align:right">Nominal Pembayaran</th>
+        <th style="text-align:right">Pembayaran</th>
       </tr>
     </thead>
-    <tbody>
-      ${allocRows}
-    </tbody>
+    <tbody>${allocRows}</tbody>
   </table>
-
   <div class="total-box">
-    <div class="total-row"><span>Total Timbangan Aktual</span><strong>${liveTotalWeight} kg</strong></div>
-    <div class="total-row"><span>Harga Kontrak</span><strong>${formatRupiah(order.agreed_price_per_kg)}/kg</strong></div>
+    <div class="total-row"><span>Total Berat Aktual</span><strong>${liveTotalWeight} kg</strong></div>
+    <div class="total-row"><span>Harga Satuan</span><strong>${formatRupiah(order.agreed_price_per_kg)}/kg</strong></div>
+    <div class="total-row"><span>Biaya Layanan</span><strong>Rp0</strong></div>
+    <div class="total-row"><span>Ongkos Kirim</span><strong>Konfirmasi Armada</strong></div>
     <div class="total-grand"><span>Total Pembayaran</span><span>${formatRupiah(liveTotalValue)}</span></div>
-  </div>
-
-  <div class="footer">
-    <span>Dokumen ini dihasilkan otomatis oleh sistem AgriLink Jabar • Acuan Harga Open Data Jabar</span>
-    <span>${order.invoice_number}</span>
   </div>
 </body>
 </html>`);
@@ -230,46 +286,61 @@ function BuyerOrderDetailContent() {
     setTimeout(() => win.print(), 250);
   };
 
+  const reorderHref = order
+    ? `/buyer?commodity=${encodeURIComponent(
+        commodityNameToSlug(order.commodity)
+      )}&kg=${encodeURIComponent(order.total_volume_kg)}&price=${encodeURIComponent(
+        order.agreed_price_per_kg
+      )}`
+    : "/buyer";
+
+  const waOrderUrl = buildAdminWhatsAppUrl(
+    `Halo Admin AgriLink Jabar, saya ${user?.name || "Buyer"} butuh bantuan terkait nota ${order?.invoice_number || orderId} (${order?.commodity || ""}).`
+  );
+
   const rightPanel = order ? (
-    <div className="space-y-4 flex flex-col justify-between h-full">
+    <div className="space-y-5 flex flex-col justify-between h-full">
       <div className="space-y-4">
-        <div className="pb-3 border-b border-white/10">
-          <div className="text-xs text-[#9CE07D] font-semibold uppercase tracking-wider">
-            Ringkasan Pembagian Hasil
+        <div className="pb-3 border-b border-[#D8E0D4]">
+          <div className="text-lg font-extrabold text-[#112416]">
+            Ringkasan Nota &amp; Bagi Hasil
           </div>
-          <div className="text-lg font-bold text-white mt-0.5">
-            Bagi Hasil Sesuai Timbangan
-          </div>
-          <p className="text-xs text-white/70 mt-1">
-            Setiap petani menerima dana persis sesuai berat aktual yang disetor.
+          <p className="text-sm text-[#4F6153] mt-1">
+            Setiap petani menerima dana sesuai berat timbangan aktual saat diterima.
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#16381D] border border-white/10 p-4 space-y-2">
-          <div className="flex justify-between text-xs text-white/75">
-            <span>Total Timbangan Aktual</span>
-            <strong className="font-bold text-white tabular-nums">
+        <dl className="rounded-2xl bg-white border border-[#D8E0D4] p-4 space-y-2.5 text-sm">
+          <div className="flex justify-between gap-2">
+            <dt className="text-[#4F6153]">Total Berat Aktual</dt>
+            <dd className="font-mono-code text-base font-extrabold text-[#112416]">
               {liveTotalWeight} kg
-            </strong>
+            </dd>
           </div>
-          <div className="flex justify-between text-xs text-white/75">
-            <span>Harga Disepakati</span>
-            <strong className="font-semibold text-white tabular-nums">
+          <div className="flex justify-between gap-2">
+            <dt className="text-[#4F6153]">Harga Satuan</dt>
+            <dd className="font-mono-code text-base font-bold text-[#112416]">
               {formatRupiah(order.agreed_price_per_kg)}/kg
-            </strong>
+            </dd>
           </div>
-          <div className="pt-2 border-t border-white/10 flex justify-between items-baseline">
-            <span className="text-xs text-white/80">Total Pembayaran</span>
-            <span className="text-xl font-bold text-[#9CE07D] tabular-nums">
+          <div className="flex justify-between gap-2">
+            <dt className="text-[#4F6153]">Biaya Layanan</dt>
+            <dd className="font-mono-code font-bold text-[#164E1C]">Rp0</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[#4F6153]">Ongkos Kirim</dt>
+            <dd className="font-semibold text-[#334738] text-right">Konfirmasi armada</dd>
+          </div>
+          <div className="pt-3 border-t border-[#E6ECE3] flex justify-between items-baseline">
+            <dt className="text-base font-extrabold text-[#112416]">Total Tagihan</dt>
+            <dd className="font-mono-code text-xl font-extrabold text-[#164E1C]">
               {formatRupiah(liveTotalValue)}
-            </span>
+            </dd>
           </div>
-        </div>
+        </dl>
 
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-white/80">
-            Rincian Bagian per Petani
-          </div>
+        <div className="space-y-2.5">
+          <div className="text-base font-extrabold text-[#112416]">Bagian per Petani</div>
           {order.allocations.map((al) => {
             const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
             const share = liveTotalWeight > 0 ? (w / liveTotalWeight) * 100 : 0;
@@ -277,15 +348,15 @@ function BuyerOrderDetailContent() {
             return (
               <div
                 key={al.allocation_id}
-                className="rounded-2xl bg-white/10 border border-white/15 px-3.5 py-2.5 text-xs flex items-center justify-between gap-2"
+                className="rounded-xl bg-white border border-[#D8E0D4] px-4 py-3 flex items-center justify-between gap-2"
               >
                 <div>
-                  <div className="font-semibold text-white">{al.farmer_alias}</div>
-                  <div className="text-[11px] text-white/70">
+                  <div className="text-sm font-extrabold text-[#112416]">{al.farmer_alias}</div>
+                  <div className="font-mono-code text-xs text-[#4F6153]">
                     {w} kg ({share.toFixed(1)}%)
                   </div>
                 </div>
-                <div className="font-bold text-[#9CE07D] tabular-nums">
+                <div className="font-mono-code text-base font-extrabold text-[#164E1C]">
                   {formatRupiah(payout)}
                 </div>
               </div>
@@ -294,158 +365,171 @@ function BuyerOrderDetailContent() {
         </div>
       </div>
 
-      {/* Tombol Unduh Invoice langsung di Panel Kanan */}
-      <div className="space-y-2 pt-2 border-t border-white/10">
+      <div className="space-y-2.5 pt-3 border-t border-[#D8E0D4]">
         <button
           type="button"
           onClick={handlePrintPDF}
-          className="min-h-10 w-full rounded-full bg-[#62A441] hover:bg-[#569438] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+          className="agri-control w-full bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Printer className="w-3.5 h-3.5" />
-          <span>Cetak / Simpan Invoice PDF</span>
+          <Printer className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+          <span>Cetak / Simpan PDF</span>
         </button>
         <button
           type="button"
           onClick={handleDownloadCSV}
-          className="min-h-10 w-full rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer"
+          className="agri-control w-full bg-white hover:bg-[#EDF6E8] border-2 border-[#C9D4C4] text-[#112416] text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Download className="w-3.5 h-3.5" />
-          <span>Unduh Data Excel (.CSV)</span>
+          <Download className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+          <span>Unduh CSV</span>
         </button>
+        <Link
+          href={reorderHref}
+          className="agri-control w-full bg-white hover:bg-[#EDF6E8] border-2 border-[#C9D4C4] text-[#112416] text-base font-bold inline-flex items-center justify-center gap-2"
+        >
+          <Repeat className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+          <span>Pesan Lagi</span>
+        </Link>
+        <a
+          href={waOrderUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="agri-control w-full bg-[#EDF6E8] hover:bg-[#E4F6E0] border-2 border-[#A8D69E] text-[#164E1C] text-base font-extrabold inline-flex items-center justify-center gap-2"
+        >
+          <MessageCircle className="w-5 h-5" aria-hidden="true" />
+          <span>Hubungi WhatsApp Admin</span>
+        </a>
       </div>
     </div>
   ) : undefined;
 
   return (
     <AppShell requiredRole="BUYER" rightPanel={rightPanel}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/buyer/orders"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#225C30] hover:underline"
+          className="min-h-12 px-4 rounded-xl border border-[#C9D4C4] bg-white hover:bg-[#F7F9F5] inline-flex items-center gap-2 text-base font-bold text-[#112416]"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Kembali ke Daftar Pesanan</span>
+          <ArrowLeft className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+          <span>Kembali ke Pesanan</span>
         </Link>
-        {order ? <StatusBadge status={order.order_status} /> : null}
+        {order ? <StatusBadge status={order.order_status} mode="hilir" /> : null}
       </div>
 
       {loading ? (
-        <div className="rounded-[24px] border border-[#E6EBE2] p-6 text-sm text-[#5C6E63]">
-          Memuat detail pesanan...
-        </div>
+        <div className="agri-card p-6 text-base text-[#4F6153]">Memuat detail nota...</div>
       ) : !order ? (
-        <div className="rounded-[24px] border border-[#F6CCCC] bg-[#FDEEEE] p-5 text-sm text-[#A92D26]">
+        <div role="alert" className="rounded-2xl agri-guardrail-red p-5 text-base font-bold">
           {error || "Pesanan tidak ditemukan."}
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-[#5C6E63]">
-                No. Invoice:{" "}
-                <span className="font-mono text-[#14281D]">{order.invoice_number}</span>
-              </div>
-              <h1 className="text-[26px] font-bold tracking-[-0.025em] text-[#14281D] mt-0.5">
-                {order.commodity} • {order.total_volume_kg} kg
-              </h1>
-              <p className="text-xs text-[#5C6E63] mt-1">
-                Asal: <strong className="text-[#192E22]">{order.origin_area}</strong> •
-                Panen: <strong className="text-[#192E22]">{formatDateIndo(order.estimated_harvest_date)}</strong> •
-                Kirim: <strong className="text-[#192E22]">{formatDateIndo(order.delivery_date)}</strong> •
-                Perkiraan Segar: <strong className="text-[#225C30]">±{order.arrival_freshness_days} hari</strong>
-              </p>
+        <div className="space-y-6">
+          <div className="space-y-1.5">
+            <div className="text-sm font-bold text-[#4F6153]">
+              No. Nota:{" "}
+              <span className="font-mono-code text-[#112416]">{order.invoice_number}</span>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadCSV}
-                className="min-h-10 px-4 rounded-full border border-[#DCE3D7] bg-white hover:bg-[#EDF5E8] text-xs font-semibold text-[#192E22] inline-flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Unduh CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={handlePrintPDF}
-                className="min-h-10 px-4 rounded-full bg-[#122B1D] hover:bg-[#193A27] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Simpan PDF</span>
-              </button>
-            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+              {order.commodity} •{" "}
+              <span className="font-mono-code">{order.total_volume_kg} kg</span>
+            </h1>
+            <p className="text-base text-[#334738]">
+              Asal: <strong>{order.origin_area}</strong> • Kirim:{" "}
+              <strong>{formatDateIndo(order.delivery_date)}</strong> • Segar sekitar{" "}
+              <strong>{order.arrival_freshness_days} hari</strong>
+            </p>
           </div>
 
           {error ? (
-            <div className="rounded-2xl border border-[#F6CCCC] bg-[#FDEEEE] px-4 py-3 text-xs font-medium text-[#A92D26]">
+            <div role="alert" className="rounded-2xl agri-guardrail-red px-4 py-3.5 text-base font-bold">
               {error}
             </div>
           ) : null}
 
           {handoverRes ? (
-            <div className="rounded-2xl border border-[#CDE6C2] bg-[#EAF5E4] p-4 space-y-1.5 text-xs text-[#225C30]">
-              <div className="text-sm font-bold">
-                Serah Terima Berhasil! Pembagian Dana Petani Sudah Terkunci.
+            <div role="status" className="rounded-2xl agri-guardrail-green p-4 space-y-1 text-base">
+              <div className="text-lg font-extrabold">
+                Serah Terima Tersimpan! Nota &amp; Bagi Hasil Sudah Terkunci.
               </div>
               <div>
-                Total Berat Aktual: <strong>{handoverRes.total_actual_weight_kg} kg</strong> •
-                Total Pembayaran: <strong>{formatRupiah(handoverRes.total_transaction_value)}</strong>
+                Berat Aktual:{" "}
+                <strong className="font-mono-code">{handoverRes.total_actual_weight_kg} kg</strong>{" "}
+                • Total:{" "}
+                <strong className="font-mono-code">
+                  {formatRupiah(handoverRes.total_transaction_value)}
+                </strong>
               </div>
             </div>
           ) : null}
 
           {order.repooling_history && order.repooling_history.length > 0 ? (
-            <div className="rounded-2xl border border-[#F5DFB3] bg-[#FEF6E6] p-4 space-y-2">
-              <div className="text-xs font-bold text-[#8F5A12]">
-                Catatan Penggantian Stok Otomatis
-              </div>
+            <div className="rounded-2xl agri-guardrail-yellow p-4 space-y-2 text-base">
+              <div className="font-extrabold">Catatan Penggantian Stok Otomatis</div>
               {order.repooling_history.map((h, i) => (
-                <div key={i} className="text-xs text-[#72470D]">
-                  <strong>{formatDateIndo(h.timestamp)}</strong> — {h.note}
+                <div key={i} className="text-sm">
+                  <strong>{formatDateIndo(h.timestamp)}:</strong> {h.note}
                 </div>
               ))}
             </div>
           ) : null}
 
+          {/* Verifikasi Timbang Aktual */}
           <form
-            onSubmit={handleHandover}
-            className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-5 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmHandoverOpen(true);
+            }}
+            className="agri-card p-5 space-y-4"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Scale className="w-4 h-4 text-[#225C30]" />
-                <h2 className="text-[15px] font-bold text-[#14281D]">
-                  Rincian Petani &amp; Input Timbangan Saat Barang Tiba
+                <Scale className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+                <h2 className="text-xl font-extrabold text-[#112416]">
+                  Timbang Aktual Saat Barang Tiba
                 </h2>
               </div>
-              <span className="text-xs text-[#5C6E63]">
-                {order.allocations.length} petani
-              </span>
+              {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
+                <button
+                  type="button"
+                  onClick={handleMatchAllQuota}
+                  className="min-h-12 px-4 rounded-xl agri-guardrail-green text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <CheckCheck className="w-5 h-5" aria-hidden="true" />
+                  <span>Semua Berat Sesuai Kuota</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="space-y-3">
               {order.allocations.map((al) => (
                 <div
                   key={al.allocation_id}
-                  className="rounded-2xl border border-[#E6EBE2] bg-white p-4 flex flex-wrap items-center justify-between gap-3"
+                  className="rounded-2xl border border-[#D8E0D4] bg-white p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-[#14281D]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-extrabold text-[#112416]">
                         {al.farmer_alias}
                       </span>
-                      <StatusBadge status={al.allocation_status} />
+                      <StatusBadge status={al.allocation_status} mode="hilir" />
                     </div>
-                    <div className="text-xs text-[#5C6E63] mt-0.5">
-                      Kuota Pesanan: <strong>{al.allocated_kg} kg</strong> ({al.share_percentage}%)
+                    <div className="text-sm text-[#4F6153] mt-1">
+                      Kuota Pesanan:{" "}
+                      <strong className="font-mono-code text-base text-[#112416]">
+                        {al.allocated_kg} kg
+                      </strong>{" "}
+                      ({al.share_percentage}%)
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-semibold text-[#5C6E63]">
-                      Berat Timbang (kg):
+                  <div className="flex items-center gap-3">
+                    <label
+                      htmlFor={`weight-${al.allocation_id}`}
+                      className="text-base font-bold text-[#334738]"
+                    >
+                      Berat (kg):
                     </label>
                     <input
+                      id={`weight-${al.allocation_id}`}
                       type="number"
                       min={0}
                       step="0.5"
@@ -457,7 +541,7 @@ function BuyerOrderDetailContent() {
                           [al.allocation_id]: Number(e.target.value),
                         }))
                       }
-                      className="min-h-10 w-24 rounded-full border border-[#DCE3D7] bg-[#F8FAF6] px-4 text-sm font-bold text-[#14281D] tabular-nums disabled:opacity-60"
+                      className="agri-control w-28 border-2 border-[#C9D4C4] bg-white px-3 font-mono-code text-lg font-extrabold text-[#112416] disabled:opacity-60"
                     />
                   </div>
                 </div>
@@ -468,25 +552,125 @@ function BuyerOrderDetailContent() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-12 w-full rounded-full bg-[#62A441] hover:bg-[#569438] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                className="min-h-14 w-full rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-lg font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                <Check className="w-4 h-4" />
-                <span>
-                  {submitting
-                    ? "Menyimpan Serah Terima..."
-                    : "Konfirmasi Barang Diterima & Bagi Hasil"}
-                </span>
+                <Check className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+                <span>Konfirmasi Serah Terima &amp; Bagi Hasil</span>
               </button>
             ) : (
-              <div className="rounded-2xl bg-[#F2F4EF] px-4 py-3 text-xs text-[#5C6E63]">
+              <div className="rounded-xl bg-[#F7F9F5] border border-[#D8E0D4] px-4 py-3.5 text-base text-[#334738]">
                 {order.order_status === "COMPLETED"
-                  ? "Barang sudah diterima dan pembagian dana petani sudah selesai. Anda bisa mengunduh Invoice PDF atau CSV di atas."
-                  : "Tombol konfirmasi timbangan akan otomatis aktif setelah seluruh petani menyetujui kuota panen."}
+                  ? "Barang sudah diterima dan nota selesai. Anda bisa mencetak PDF atau mengunduh CSV."
+                  : "Tombol konfirmasi timbangan aktif setelah seluruh petani menyetujui kuota panen."}
               </div>
             )}
           </form>
+
+          {/* Kalkulator HPP per Porsi */}
+          <section className="rounded-2xl border-2 border-[#A8D69E] bg-[#EDF6E8]/50 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Calculator className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+                <h2 className="text-lg font-extrabold text-[#112416]">
+                  Kalkulator HPP Bahan per Porsi
+                </h2>
+              </div>
+              {hppSavingTotal > 0 ? (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full agri-guardrail-green text-sm font-extrabold">
+                  <TrendingDown className="w-4 h-4" aria-hidden="true" />
+                  Hemat {formatRupiah(hppSavingTotal)} ({hppSavingPct}%) vs Pasar
+                </span>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="hpp-yield" className="block text-base font-bold text-[#112416]">
+                  Estimasi Rendemen Matang (%)
+                </label>
+                <input
+                  id="hpp-yield"
+                  type="number"
+                  min={20}
+                  max={100}
+                  value={yieldPct}
+                  onChange={(e) => setYieldPct(Number(e.target.value))}
+                  className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-mono-code font-extrabold text-[#112416]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="hpp-gram" className="block text-base font-bold text-[#112416]">
+                  Takaran per Porsi (gram)
+                </label>
+                <input
+                  id="hpp-gram"
+                  type="number"
+                  min={5}
+                  max={500}
+                  step={5}
+                  value={gramsPerPortion}
+                  onChange={(e) => setGramsPerPortion(Number(e.target.value))}
+                  className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-mono-code font-extrabold text-[#112416]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl bg-white border border-[#D8E0D4] p-3.5">
+                <span className="text-sm text-[#4F6153] block">Berat Matang</span>
+                <strong className="font-mono-code text-lg font-extrabold text-[#112416]">
+                  {cookedWeightKg} kg
+                </strong>
+              </div>
+              <div className="rounded-xl bg-white border border-[#D8E0D4] p-3.5">
+                <span className="text-sm text-[#4F6153] block">Jumlah Porsi</span>
+                <strong className="font-mono-code text-lg font-extrabold text-[#112416]">
+                  {estimatedPortions.toLocaleString("id-ID")} porsi
+                </strong>
+              </div>
+              <div className="rounded-xl bg-[#0D2914] text-white p-3.5">
+                <span className="text-sm text-[#C8F2C1] block">HPP / Porsi</span>
+                <strong className="font-mono-code text-lg font-extrabold text-[#86E076]">
+                  {formatRupiah(hppPerPortion)}
+                </strong>
+              </div>
+              <div className="rounded-xl agri-guardrail-green p-3.5">
+                <span className="text-sm font-bold block">Hemat / Porsi</span>
+                <strong className="font-mono-code text-lg font-extrabold">
+                  {savingPerPortion > 0 ? formatRupiah(savingPerPortion) : "Optimal"}
+                </strong>
+              </div>
+            </div>
+          </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmHandoverOpen}
+        title="Konfirmasi Serah Terima Barang"
+        description="Setelah dikonfirmasi, nota resmi terbit dan dana dicairkan proporsional ke tiap petani sesuai berat aktual."
+        items={
+          order
+            ? [
+                { label: "No. Nota", value: order.invoice_number },
+                { label: "Total Berat Aktual", value: `${liveTotalWeight} kg` },
+                {
+                  label: "Harga Satuan",
+                  value: `${formatRupiah(order.agreed_price_per_kg)}/kg`,
+                },
+                {
+                  label: "Total Pembayaran",
+                  value: formatRupiah(liveTotalValue),
+                  highlight: true,
+                },
+              ]
+            : []
+        }
+        confirmLabel="Ya, Kunci Serah Terima"
+        busy={submitting}
+        onConfirm={executeHandover}
+        onCancel={() => setConfirmHandoverOpen(false)}
+      />
     </AppShell>
   );
 }
@@ -495,8 +679,8 @@ export default function BuyerOrderDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F2F4EF] flex items-center justify-center p-6 text-sm font-medium text-[#192E22]">
-          Memuat detail pesanan...
+        <div className="min-h-screen bg-[#F3F5F1] flex items-center justify-center p-6 text-base font-bold text-[#112416]">
+          Memuat detail nota...
         </div>
       }
     >

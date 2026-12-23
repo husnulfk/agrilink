@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Package, Plus } from "lucide-react";
+import { ArrowRight, Package, Plus, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { FarmerAiPanel } from "@/components/FarmerAiPanel";
 import {
   StatusBadge,
   commodityImage,
@@ -13,6 +13,7 @@ import {
 } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
+import { getStockPhotoLocal } from "@/lib/activity";
 import type { FarmerStock, LatestBenchmarkSummary } from "@/types/api";
 
 export default function FarmerStocksPage() {
@@ -21,6 +22,7 @@ export default function FarmerStocksPage() {
   const [priceMap, setPriceMap] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<"ALL" | "AVAILABLE" | "ALLOCATED">("ALL");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,6 +34,8 @@ export default function FarmerStocksPage() {
   }, []);
 
   const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [sRes, bRes] = await Promise.all([
         farmerApi.listStocks(1, 50),
@@ -43,6 +47,12 @@ export default function FarmerStocksPage() {
         map[b.commodity_slug] = b.producer_price_per_kg;
       });
       setPriceMap(map);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat daftar stok. Periksa sinyal internet Anda."
+      );
     } finally {
       setLoading(false);
     }
@@ -71,69 +81,84 @@ export default function FarmerStocksPage() {
   const totalAllocatedKg = stocks.reduce((sum, s) => sum + (s.allocated_volume_kg || 0), 0);
 
   return (
-    <AppShell requiredRole="FARMER" rightPanel={<FarmerAiPanel />}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <AppShell requiredRole="FARMER">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-bold tracking-[-0.025em] text-[#14281D]">
-            Daftar Stok Panen Saya
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#112416]">
+            Stok Barang Anda
           </h1>
-          <p className="text-xs text-[#637469] mt-0.5">
-            Semua hasil panen yang sudah Anda catat dan siap digabung ke pesanan pembeli.
+          <p className="text-base text-[#4F6153] mt-1">
+            Daftar hasil panen yang tersedia untuk pembeli restoran dan UMKM.
           </p>
         </div>
         <Link
           href="/farmer/stocks/new"
-          className="min-h-11 px-5 rounded-full bg-[#62A441] hover:bg-[#569438] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+          className="min-h-14 px-6 rounded-2xl bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center gap-2 shadow-sm whitespace-nowrap"
         >
-          <Plus className="w-4 h-4" />
-          <span>Catat Panen Baru</span>
+          <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+          <span>Jual Panen</span>
         </Link>
       </div>
 
       {toast ? (
-        <div className="rounded-2xl border border-[#CDE6C2] bg-[#EAF5E4] p-4 text-xs text-[#225C30]">
-          <div className="font-bold text-sm">Berhasil Disimpan!</div>
-          <div className="mt-0.5">{toast}</div>
+        <div role="status" className="rounded-2xl agri-guardrail-green p-4 text-base">
+          <div className="font-extrabold text-lg">Stok Tersimpan</div>
+          <div className="mt-1">{toast}</div>
         </div>
       ) : null}
 
-      {/* 3 Ringkasan Angka Stok */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-[22px] border border-[#E6EBE2] bg-[#F8FAF6] p-4">
-          <div className="text-xs font-medium text-[#637469]">Stok Tersedia di Pool</div>
-          <div className="text-2xl font-bold text-[#225C30] tabular-nums mt-1">
+      {loadError ? (
+        <div role="alert" className="rounded-2xl agri-guardrail-red p-5 space-y-3">
+          <div className="text-base font-extrabold">{loadError}</div>
+          <button
+            type="button"
+            onClick={loadData}
+            className="agri-control px-5 bg-[#8F1717] text-white text-base font-bold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <RefreshCw className="w-5 h-5" aria-hidden="true" />
+            <span>Coba Muat Ulang</span>
+          </button>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl bg-[#EDF6E8] border-2 border-[#A8D69E] p-5">
+          <div className="text-base font-bold text-[#164E1C]">Stok Tersedia</div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
             {totalAvailableKg} kg
           </div>
         </div>
-        <div className="rounded-[22px] border border-[#E6EBE2] bg-[#F8FAF6] p-4">
-          <div className="text-xs font-medium text-[#637469]">Sudah Dipesan Pembeli</div>
-          <div className="text-2xl font-bold text-[#14281D] tabular-nums mt-1">
+        <div className="agri-card p-5">
+          <div className="text-base font-bold text-[#4F6153]">Sudah Dipesan</div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
             {totalAllocatedKg} kg
           </div>
         </div>
-        <div className="rounded-[22px] border border-[#E6EBE2] bg-[#F8FAF6] p-4">
-          <div className="text-xs font-medium text-[#637469]">Total Catatan Panen</div>
-          <div className="text-2xl font-bold text-[#14281D] tabular-nums mt-1">
+        <div className="agri-card p-5">
+          <div className="text-base font-bold text-[#4F6153]">Jumlah Catatan</div>
+          <div className="font-mono-code text-2xl font-extrabold text-[#112416] mt-1.5">
             {stocks.length} catatan
           </div>
         </div>
       </div>
 
-      {/* Filter Pill */}
-      <div className="flex flex-wrap gap-1.5">
-        {[
-          ["ALL", `Semua (${stocks.length})`],
-          ["AVAILABLE", `Tersedia (${stocks.filter((s) => s.available_volume_kg > 0).length})`],
-          ["ALLOCATED", `Sudah Dipesan (${stocks.filter((s) => s.available_volume_kg <= 0).length})`],
-        ].map(([key, label]) => (
+      <div className="flex flex-wrap gap-2.5">
+        {(
+          [
+            ["ALL", `Semua (${stocks.length})`],
+            ["AVAILABLE", `Tersedia (${stocks.filter((s) => s.available_volume_kg > 0).length})`],
+            ["ALLOCATED", `Sudah Dipesan (${stocks.filter((s) => s.available_volume_kg <= 0).length})`],
+          ] as const
+        ).map(([key, label]) => (
           <button
             key={key}
             type="button"
-            onClick={() => setFilter(key as "ALL" | "AVAILABLE" | "ALLOCATED")}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            className={`min-h-12 px-4 rounded-xl text-base font-bold cursor-pointer transition border-2 ${
               filter === key
-                ? "bg-[#122B1D] text-white"
-                : "bg-[#F2F4EF] text-[#4D6055] hover:bg-[#E5EAE1]"
+                ? "bg-[#0D2914] text-white border-[#0D2914]"
+                : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"
             }`}
           >
             {label}
@@ -141,47 +166,71 @@ export default function FarmerStocksPage() {
         ))}
       </div>
 
-      {/* Daftar Detail Setiap Stok */}
       {loading ? (
-        <div className="rounded-[24px] border border-[#E6EBE2] p-6 text-sm text-[#5C6E63]">
-          Memuat daftar stok panen...
+        <div className="space-y-4" aria-busy="true">
+          {[1, 2].map((i) => (
+            <div key={i} className="agri-card p-5 space-y-3">
+              <div className="h-6 w-48 rounded bg-[#E6ECE3] animate-pulse" />
+              <div className="h-5 w-72 rounded bg-[#E6ECE3] animate-pulse" />
+            </div>
+          ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-[24px] border border-[#E6EBE2] bg-[#FCFDFB] p-8 text-center space-y-3">
-          <Package className="w-8 h-8 text-[#829287] mx-auto" />
-          <div className="text-sm text-[#5C6E63]">Belum ada stok pada filter ini.</div>
+        <div className="agri-card p-8 text-center space-y-4">
+          <Package className="w-10 h-10 text-[#4F6153] mx-auto" aria-hidden="true" />
+          <div className="text-base text-[#334738]">Belum ada stok pada kategori ini.</div>
           <Link
             href="/farmer/stocks/new"
-            className="inline-flex min-h-11 items-center gap-1.5 px-5 rounded-full bg-[#62A441] text-white text-xs font-bold"
+            className="inline-flex agri-control items-center gap-2 px-6 bg-[#0D2914] text-white text-base font-extrabold"
           >
-            <Plus className="w-4 h-4" />
-            <span>Catat Hasil Panen Pertama</span>
+            <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+            <span>Jual Panen Pertama</span>
           </Link>
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           {filtered.map((s) => {
-            const total = Math.max(1, s.estimated_volume_kg || s.available_volume_kg + s.allocated_volume_kg);
-            const allocatedPct = Math.min(100, Math.round(((s.allocated_volume_kg || 0) / total) * 100));
+            const total = Math.max(
+              1,
+              s.estimated_volume_kg || s.available_volume_kg + s.allocated_volume_kg
+            );
+            const allocatedPct = Math.min(
+              100,
+              Math.round(((s.allocated_volume_kg || 0) / total) * 100)
+            );
             const refPrice = priceMap[s.commodity_slug] || 0;
             const estValue = refPrice > 0 ? s.available_volume_kg * refPrice : 0;
+            const localImg = getStockPhotoLocal(s.stock_id);
 
             return (
               <div
                 key={s.stock_id}
-                className="rounded-[24px] border border-[#E6EBE2] bg-white p-4 sm:p-5 botanical-shadow flex flex-col sm:flex-row gap-4"
+                className="agri-card bg-white p-5 flex flex-col sm:flex-row gap-5"
               >
-                <img
-                  src={commodityImage(s.commodity_slug || s.commodity)}
-                  alt={s.commodity}
-                  className="w-full sm:w-28 h-36 sm:h-28 rounded-2xl object-cover shrink-0"
-                />
+                <div className="relative w-full sm:w-32 h-40 sm:h-32 rounded-2xl overflow-hidden border border-[#D8E0D4] shrink-0 bg-[#F7F9F5]">
+                  {localImg ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- local compressed data URL from camera
+                    <img
+                      src={localImg}
+                      alt={s.commodity}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Image
+                      src={commodityImage(s.commodity_slug || s.commodity)}
+                      alt={s.commodity}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 128px"
+                      className="object-cover"
+                    />
+                  )}
+                </div>
 
                 <div className="flex-1 min-w-0 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg font-bold text-[#14281D]">
+                        <h2 className="text-xl font-extrabold text-[#112416]">
                           {s.commodity}
                         </h2>
                         <StatusBadge
@@ -190,57 +239,59 @@ export default function FarmerStocksPage() {
                               ? "ACTIVE_IN_POOL"
                               : "FULLY_ALLOCATED"
                           }
+                          mode="hulu"
                         />
                       </div>
-                      <p className="text-xs text-[#5C6E63] mt-0.5">
-                        Jadwal Panen:{" "}
-                        <strong className="text-[#192E22]">
-                          {formatDateIndo(s.harvest_date)}
-                        </strong>{" "}
-                        • Penyimpanan:{" "}
-                        <strong className="text-[#192E22]">
-                          {storageLabel(s.storage_method)}
-                        </strong>
+                      <p className="text-base text-[#334738]">
+                        Panen: <strong>{formatDateIndo(s.harvest_date)}</strong> •{" "}
+                        {storageLabel(s.storage_method, "hulu")}
                       </p>
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <div className="text-xs text-[#637469]">Sisa Tersedia</div>
-                      <div className="text-xl font-bold text-[#225C30] tabular-nums">
+                      <div className="text-sm font-semibold text-[#4F6153]">Sisa Tersedia</div>
+                      <div className="font-mono-code text-2xl font-extrabold text-[#164E1C]">
                         {s.available_volume_kg} kg
                       </div>
                       {estValue > 0 ? (
-                        <div className="text-[11px] text-[#5C6E63] tabular-nums">
+                        <div className="font-mono-code text-sm font-bold text-[#4F6153]">
                           Est. {formatRupiah(estValue)}
                         </div>
                       ) : null}
                     </div>
                   </div>
 
-                  {/* Bar Alokasi */}
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-[#5C6E63]">
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-base text-[#334738]">
                       <span>
-                        Sudah dipesan: <strong className="text-[#14281D]">{s.allocated_volume_kg} kg</strong> dari{" "}
-                        <strong className="text-[#14281D]">{s.estimated_volume_kg} kg</strong>
+                        Sudah dipesan:{" "}
+                        <strong className="font-mono-code text-[#112416]">
+                          {s.allocated_volume_kg} kg
+                        </strong>{" "}
+                        dari{" "}
+                        <strong className="font-mono-code text-[#112416]">
+                          {s.estimated_volume_kg} kg
+                        </strong>
                       </span>
-                      <span className="font-semibold text-[#14281D]">{allocatedPct}%</span>
+                      <span className="font-mono-code font-extrabold text-[#164E1C]">
+                        {allocatedPct}%
+                      </span>
                     </div>
-                    <div className="h-2 rounded-full bg-[#E6EBE2] overflow-hidden">
+                    <div className="h-3 rounded-full bg-[#E6ECE3] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#5E9E3D]"
+                        className="h-full rounded-full agri-bar-active"
                         style={{ width: `${allocatedPct}%` }}
                       />
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <div className="flex justify-end pt-1">
                     <Link
                       href="/farmer/allocations"
-                      className="min-h-9 px-4 inline-flex items-center gap-1.5 rounded-full border border-[#DCE3D7] bg-white text-xs font-semibold text-[#192E22] hover:bg-[#EDF5E8] transition"
+                      className="min-h-12 px-5 inline-flex items-center gap-2 rounded-xl border-2 border-[#C9D4C4] bg-white text-base font-bold text-[#112416] hover:bg-[#EDF6E8] transition"
                     >
-                      <span>Cek Tawaran Pembeli</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span>Cek Pesanan Masuk</span>
+                      <ArrowRight className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
                     </Link>
                   </div>
                 </div>
