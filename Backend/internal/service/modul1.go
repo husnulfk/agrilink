@@ -362,7 +362,17 @@ type FarmerPayoutsView struct {
 	Items        []FarmerPayoutItem `json:"items"`
 }
 
-// GetFarmerPayouts builds the farmer payout ledger (paid vs pending transfers + verified bank account).
+type farmerPayoutRow struct {
+	model.OrderAllocation
+	InvoiceNumber    string
+	Commodity        string
+	BuyerID          string
+	BuyerArea        string
+	AgreedPricePerKg int64
+	DeliveryDate     time.Time
+}
+
+// GetFarmerPayouts builds the farmer payout ledger grouped per nota (paid vs pending transfers + verified bank account).
 func (s *Modul1Service) GetFarmerPayouts(ctx context.Context, farmerID string) (*FarmerPayoutsView, error) {
 	if farmerID == "" {
 		return nil, ErrForbidden
@@ -376,15 +386,7 @@ func (s *Modul1Service) GetFarmerPayouts(ctx context.Context, farmerID string) (
 		return nil, err
 	}
 
-	var rows []struct {
-		model.OrderAllocation
-		InvoiceNumber    string
-		Commodity        string
-		BuyerID          string
-		BuyerArea        string
-		AgreedPricePerKg int64
-		DeliveryDate     time.Time
-	}
+	var rows []farmerPayoutRow
 	err := s.db.WithContext(ctx).
 		Table("order_allocations").
 		Select("order_allocations.*, orders.invoice_number, orders.commodity, orders.buyer_id, orders.buyer_area, orders.agreed_price_per_kg, orders.delivery_date").
@@ -410,10 +412,17 @@ func (s *Modul1Service) GetFarmerPayouts(ctx context.Context, farmerID string) (
 		}
 	}
 
+	return aggregateFarmerPayoutItems(rows, buyerNames, farmer.BankAccount), nil
+}
+
+// aggregateFarmerPayoutItems collapses multiple allocations from the same order and payout status into one nota row.
+func aggregateFarmerPayoutItems(rows []farmerPayoutRow, buyerNames map[string]string, bankAccount string) *FarmerPayoutsView {
 	out := &FarmerPayoutsView{
-		BankAccount: farmer.BankAccount,
+		BankAccount: bankAccount,
 		Items:       make([]FarmerPayoutItem, 0, len(rows)),
 	}
+	idxByKey := make(map[string]int, len(rows))
+
 	for _, r := range rows {
 		status := "PENDING"
 		kg := r.AllocatedKg
@@ -429,17 +438,23 @@ func (s *Modul1Service) GetFarmerPayouts(ctx context.Context, farmerID string) (
 				amount = r.PayoutAmount
 			}
 			dateStr = r.UpdatedAt.Format("2006-01-02")
-			out.TotalPaid += amount
-			out.PaidCount++
-		} else {
-			out.TotalPending += amount
-			out.PendingCount++
+		}
+
+		key := r.OrderID + "|" + status
+		if idx, exists := idxByKey[key]; exists {
+			out.Items[idx].ActualKg += kg
+			out.Items[idx].Amount += amount
+			if dateStr > out.Items[idx].Date {
+				out.Items[idx].Date = dateStr
+			}
+			continue
 		}
 
 		buyerName := buyerNames[r.BuyerID]
 		if buyerName == "" {
 			buyerName = r.BuyerArea
 		}
+		idxByKey[key] = len(out.Items)
 		out.Items = append(out.Items, FarmerPayoutItem{
 			AllocationID:  r.ID,
 			OrderID:       r.OrderID,
@@ -454,7 +469,17 @@ func (s *Modul1Service) GetFarmerPayouts(ctx context.Context, farmerID string) (
 			Date:          dateStr,
 		})
 	}
-	return out, nil
+
+	for _, item := range out.Items {
+		if item.Status == "PAID" {
+			out.TotalPaid += item.Amount
+			out.PaidCount++
+		} else {
+			out.TotalPending += item.Amount
+			out.PendingCount++
+		}
+	}
+	return out
 }
 
 // UpdateFarmerBankAccount updates the farmer's payout destination bank account.

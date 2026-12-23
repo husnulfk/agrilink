@@ -1,9 +1,12 @@
 package database
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCuratedMarketPrices_IntegrityAndBogorCoverage(t *testing.T) {
-	prices := curatedMarketPrices()
+	prices := curatedMarketPrices(time.Now())
 	if len(prices) == 0 {
 		t.Fatal("expected non-empty curated market prices")
 	}

@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,5 +80,27 @@ func TestSecurityHeadersAndRateLimit(t *testing.T) {
 		if rec.Code != want {
 			t.Fatalf("attempt %d: expected %d, got %d", i, want, rec.Code)
 		}
+	}
+}
+
+func TestCORS_AllowsIdempotencyKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.CORS([]string{"http://localhost:3000"}))
+	r.POST("/v1/buyer/orders", func(c *gin.Context) { c.Status(http.StatusCreated) })
+
+	req := httptest.NewRequest(http.MethodOptions, "/v1/buyer/orders", nil)
+	req.Header.Set("Origin", "http://localhost:3000")
+	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type, Idempotency-Key")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", rec.Code)
+	}
+	allowHeaders := rec.Header().Get("Access-Control-Allow-Headers")
+	if !strings.Contains(allowHeaders, "Idempotency-Key") {
+		t.Fatalf("expected Access-Control-Allow-Headers to contain Idempotency-Key, got %q", allowHeaders)
 	}
 }

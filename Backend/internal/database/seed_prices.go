@@ -2,18 +2,19 @@ package database
 
 import (
 	"fmt"
+	"time"
 
 	"agrilink/internal/model"
 )
 
-// curatedMarketPrices returns a 7-day curated snapshot (2026-12-16..2026-12-22) for Jawa Barat
+// curatedMarketPrices returns a 7-day rolling snapshot ending today (WIB) for Jawa Barat
 // plus SILINDA Jabar regency/city references (Kabupaten Bogor, Kota Bogor, Kabupaten Bandung Barat).
-func curatedMarketPrices() []model.MarketPrice {
+func curatedMarketPrices(now time.Time) []model.MarketPrice {
 	const src = "API Harga Pangan Bapanas & Kurasi SILINDA Jabar"
-	updatedAt := mustTimestamp("2026-12-22T08:00:00Z")
+	today := wibToday(now)
+	updatedAt := now.UTC()
 
 	type dailyPoint struct {
-		date     string
 		producer int64
 		consumer int64
 	}
@@ -38,13 +39,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    2.1,
 			points: []dailyPoint{
-				{"2026-12-16", 21500, 29500},
-				{"2026-12-17", 21800, 30000},
-				{"2026-12-18", 22000, 30200},
-				{"2026-12-19", 21900, 30000},
-				{"2026-12-20", 22200, 30500},
-				{"2026-12-21", 22400, 30800},
-				{"2026-12-22", 22500, 31000},
+				{21500, 29500},
+				{21800, 30000},
+				{22000, 30200},
+				{21900, 30000},
+				{22200, 30500},
+				{22400, 30800},
+				{22500, 31000},
 			},
 		},
 		{
@@ -56,13 +57,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    3.5,
 			points: []dailyPoint{
-				{"2026-12-16", 33200, 42500},
-				{"2026-12-17", 33500, 43000},
-				{"2026-12-18", 33800, 43500},
-				{"2026-12-19", 34000, 44000},
-				{"2026-12-20", 34400, 44200},
-				{"2026-12-21", 34700, 44600},
-				{"2026-12-22", 35000, 45000},
+				{33200, 42500},
+				{33500, 43000},
+				{33800, 43500},
+				{34000, 44000},
+				{34400, 44200},
+				{34700, 44600},
+				{35000, 45000},
 			},
 		},
 		{
@@ -74,13 +75,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    1.2,
 			points: []dailyPoint{
-				{"2026-12-16", 9200, 13500},
-				{"2026-12-17", 9300, 13600},
-				{"2026-12-18", 9300, 13700},
-				{"2026-12-19", 9400, 13800},
-				{"2026-12-20", 9400, 13800},
-				{"2026-12-21", 9500, 13900},
-				{"2026-12-22", 9500, 14000},
+				{9200, 13500},
+				{9300, 13600},
+				{9300, 13700},
+				{9400, 13800},
+				{9400, 13800},
+				{9500, 13900},
+				{9500, 14000},
 			},
 		},
 		{
@@ -92,13 +93,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    2.8,
 			points: []dailyPoint{
-				{"2026-12-16", 26800, 34500},
-				{"2026-12-17", 27000, 34800},
-				{"2026-12-18", 27200, 35000},
-				{"2026-12-19", 27500, 35200},
-				{"2026-12-20", 27600, 35500},
-				{"2026-12-21", 27800, 35800},
-				{"2026-12-22", 28000, 36000},
+				{26800, 34500},
+				{27000, 34800},
+				{27200, 35000},
+				{27500, 35200},
+				{27600, 35500},
+				{27800, 35800},
+				{28000, 36000},
 			},
 		},
 		{
@@ -110,13 +111,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    0.8,
 			points: []dailyPoint{
-				{"2026-12-16", 12800, 17500},
-				{"2026-12-17", 12800, 17600},
-				{"2026-12-18", 12900, 17700},
-				{"2026-12-19", 12900, 17800},
-				{"2026-12-20", 13000, 17900},
-				{"2026-12-21", 13000, 18000},
-				{"2026-12-22", 13000, 18000},
+				{12800, 17500},
+				{12800, 17600},
+				{12900, 17700},
+				{12900, 17800},
+				{13000, 17900},
+				{13000, 18000},
+				{13000, 18000},
 			},
 		},
 		{
@@ -128,13 +129,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    0.9,
 			points: []dailyPoint{
-				{"2026-12-16", 6200, 9500},
-				{"2026-12-17", 6300, 9600},
-				{"2026-12-18", 6400, 9800},
-				{"2026-12-19", 6500, 9900},
-				{"2026-12-20", 6400, 9800},
-				{"2026-12-21", 6600, 10000},
-				{"2026-12-22", 6500, 10000},
+				{6200, 9500},
+				{6300, 9600},
+				{6400, 9800},
+				{6500, 9900},
+				{6400, 9800},
+				{6600, 10000},
+				{6500, 10000},
 			},
 		},
 		// SILINDA Jabar regency-level curated snapshot (Kabupaten Bandung Barat)
@@ -147,13 +148,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    1.8,
 			points: []dailyPoint{
-				{"2026-12-16", 21000, 28500},
-				{"2026-12-17", 21200, 28800},
-				{"2026-12-18", 21500, 29000},
-				{"2026-12-19", 21500, 29200},
-				{"2026-12-20", 21800, 29500},
-				{"2026-12-21", 21900, 29800},
-				{"2026-12-22", 22000, 30000},
+				{21000, 28500},
+				{21200, 28800},
+				{21500, 29000},
+				{21500, 29200},
+				{21800, 29500},
+				{21900, 29800},
+				{22000, 30000},
 			},
 		},
 		// SILINDA Jabar pilot curated snapshots (Kabupaten Bogor & Kota Bogor)
@@ -166,13 +167,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "WATCH",
 			anomalyIdx:    5.4,
 			points: []dailyPoint{
-				{"2026-12-16", 22000, 31500},
-				{"2026-12-17", 22200, 32000},
-				{"2026-12-18", 22500, 32500},
-				{"2026-12-19", 22800, 33000},
-				{"2026-12-20", 23000, 33500},
-				{"2026-12-21", 23200, 33800},
-				{"2026-12-22", 23500, 34000},
+				{22000, 31500},
+				{22200, 32000},
+				{22500, 32500},
+				{22800, 33000},
+				{23000, 33500},
+				{23200, 33800},
+				{23500, 34000},
 			},
 		},
 		{
@@ -184,13 +185,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "WATCH",
 			anomalyIdx:    6.1,
 			points: []dailyPoint{
-				{"2026-12-16", 22200, 32000},
-				{"2026-12-17", 22500, 32500},
-				{"2026-12-18", 22800, 33000},
-				{"2026-12-19", 23000, 33500},
-				{"2026-12-20", 23200, 34000},
-				{"2026-12-21", 23500, 34500},
-				{"2026-12-22", 23800, 35000},
+				{22200, 32000},
+				{22500, 32500},
+				{22800, 33000},
+				{23000, 33500},
+				{23200, 34000},
+				{23500, 34500},
+				{23800, 35000},
 			},
 		},
 		{
@@ -202,13 +203,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "SPIKE",
 			anomalyIdx:    11.2,
 			points: []dailyPoint{
-				{"2026-12-16", 34500, 44000},
-				{"2026-12-17", 35000, 45000},
-				{"2026-12-18", 36000, 46500},
-				{"2026-12-19", 36500, 47500},
-				{"2026-12-20", 37500, 48500},
-				{"2026-12-21", 38500, 49500},
-				{"2026-12-22", 39000, 50000},
+				{34500, 44000},
+				{35000, 45000},
+				{36000, 46500},
+				{36500, 47500},
+				{37500, 48500},
+				{38500, 49500},
+				{39000, 50000},
 			},
 		},
 		{
@@ -220,13 +221,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    1.5,
 			points: []dailyPoint{
-				{"2026-12-16", 9400, 14000},
-				{"2026-12-17", 9500, 14000},
-				{"2026-12-18", 9500, 14200},
-				{"2026-12-19", 9600, 14300},
-				{"2026-12-20", 9600, 14400},
-				{"2026-12-21", 9700, 14500},
-				{"2026-12-22", 9800, 14500},
+				{9400, 14000},
+				{9500, 14000},
+				{9500, 14200},
+				{9600, 14300},
+				{9600, 14400},
+				{9700, 14500},
+				{9800, 14500},
 			},
 		},
 		{
@@ -238,13 +239,13 @@ func curatedMarketPrices() []model.MarketPrice {
 			anomaly:       "NORMAL",
 			anomalyIdx:    1.0,
 			points: []dailyPoint{
-				{"2026-12-16", 13000, 18000},
-				{"2026-12-17", 13000, 18000},
-				{"2026-12-18", 13100, 18200},
-				{"2026-12-19", 13200, 18300},
-				{"2026-12-20", 13200, 18400},
-				{"2026-12-21", 13300, 18500},
-				{"2026-12-22", 13500, 18500},
+				{13000, 18000},
+				{13000, 18000},
+				{13100, 18200},
+				{13200, 18300},
+				{13200, 18400},
+				{13300, 18500},
+				{13500, 18500},
 			},
 		},
 	}
@@ -252,8 +253,9 @@ func curatedMarketPrices() []model.MarketPrice {
 	var out []model.MarketPrice
 	for _, ds := range datasets {
 		for i, p := range ds.points {
-			id := fmt.Sprintf("mp_%s_%s_%s", ds.commoditySlug, ds.regionSlug, p.date)
-			if i == len(ds.points)-1 && ds.latestID != "" {
+			daysAgo := len(ds.points) - 1 - i
+			id := fmt.Sprintf("mp_%s_%s_d%d", ds.commoditySlug, ds.regionSlug, daysAgo)
+			if daysAgo == 0 && ds.latestID != "" {
 				id = ds.latestID
 			}
 			out = append(out, model.MarketPrice{
@@ -267,7 +269,7 @@ func curatedMarketPrices() []model.MarketPrice {
 				AnomalyStatus:      ds.anomaly,
 				AnomalyIndex:       ds.anomalyIdx,
 				Source:             src,
-				PriceDate:          mustDate(p.date),
+				PriceDate:          relDate(today, -daysAgo),
 				UpdatedAt:          updatedAt,
 			})
 		}
