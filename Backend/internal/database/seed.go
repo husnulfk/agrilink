@@ -33,28 +33,47 @@ func Seed(db *gorm.DB) error {
 		}
 		users := []model.User{
 			{
-				ID: "frm_kbb_014", Name: "Kang Asep", Email: "asep@petani.agrilink.id", Phone: "081234560014",
+				ID: "frm_kbb_014", Name: "Kang Asep (Poktan Lembang)", Email: "asep@petani.agrilink.id", Phone: "081234560014",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175,
+				ResponseTime: "Rata-rata balas 15 menit", HarvestWindow: "Petik pagi jam 04.00 - 06.00 WIB",
+				Facility: "Gudang teduh berventilasi dan sortir mutu harian",
+				Bio:      "Kelompok tani hortikultura dataran tinggi Lembang dengan 12 petani binaan. Fokus memasok cabai, tomat, dan kubis segar langsung untuk katering dan restoran di Bandung Raya.",
+				AvatarURL: "/images/farmer-portrait.jpg",
 			},
 			{
-				ID: "frm_kbb_019", Name: "Mang Ujang", Email: "ujang@petani.agrilink.id", Phone: "081234560019",
+				ID: "frm_kbb_019", Name: "Mang Ujang (Gapoktan Pangalengan)", Email: "ujang@petani.agrilink.id", Phone: "081234560019",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250,
+				ResponseTime: "Rata-rata balas 20 menit", HarvestWindow: "Petik pagi jam 05.00 - 07.00 WIB",
+				Facility: "Ruang pendingin pascapanen 10 derajat",
+				Bio:      "Gabungan kelompok tani sayuran buah dan umbi dengan standar kematangan 85 persen agar tahan simpan di dapur usaha.",
+				AvatarURL: "/images/hero-lembang.jpg",
 			},
 			{
-				ID: "frm_kbb_022", Name: "Teh Sari", Email: "sari@petani.agrilink.id", Phone: "081234560022",
+				ID: "frm_kbb_022", Name: "Teh Sari (Poktan Parongpong)", Email: "sari@petani.agrilink.id", Phone: "081234560022",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850,
+				ResponseTime: "Rata-rata balas 15 menit", HarvestWindow: "Panen dan jemur askip terjadwal",
+				Facility: "Lantai jemur beratap dan gudang kering",
+				Bio:      "Sentra bawang merah kering askip kadar air rendah untuk pasokan dapur kuliner dan katering.",
+				AvatarURL: "/images/aerial-plots.jpg",
 			},
 			{
 				ID: "frm_kbb_025", Name: "Pak Dedi", Email: "dedi@petani.agrilink.id", Phone: "081234560025",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8150, Lng: 107.6100,
+				ResponseTime: "Rata-rata balas 20 menit", HarvestWindow: "Petik pagi jam 05.00 - 07.00 WIB",
+				Facility: "Gudang teduh berventilasi",
 			},
 			{
 				ID: "frm_kbb_031", Name: "Pak Tatang (Poktan Cisarua)", Email: "tatang@petani.agrilink.id", Phone: "081234560031",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Cisarua", Regency: "Kabupaten Bandung Barat", Lat: -6.8000, Lng: 107.5600,
+				ResponseTime: "Rata-rata balas 25 menit", HarvestWindow: "Petik pagi jam 05.00 - 07.00 WIB",
 			},
 			{
 				ID: "frm_grt_008", Name: "Mang Endang (Gapoktan Cisurupan)", Email: "endang@petani.agrilink.id", Phone: "081234560008",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Cisurupan", Regency: "Kabupaten Garut", Lat: -7.2850, Lng: 107.8250,
+				ResponseTime: "Rata-rata balas 25 menit", HarvestWindow: "Panen terjadwal H-1 pengiriman",
+				Facility: "Sortir ukuran AB dan karung jaring berventilasi",
+				Bio:      "Pemasok kentang Granola dan cabai dataran tinggi Cisurupan Garut dengan kapasitas stok rutin mingguan.",
+				AvatarURL: "/images/farmer-portrait.jpg",
 			},
 			{
 				ID: "byr_bdg_091", Name: "Katering Sunda Rasa", Email: "sundarasa@buyer.agrilink.id", Phone: "081234560091",
@@ -96,13 +115,17 @@ func Seed(db *gorm.DB) error {
 
 		// 1. commodities (master catalog preventing free-text typos — Audit 3.2)
 		commodities := []model.Commodity{
-			{ID: "cmd_01", Slug: "cabai_merah_keriting", DisplayName: "Cabai Merah Keriting", ShelfLifeRoomTemp: 4, ShelfLifeVentilatedShade: 7, ShelfLifeColdStorage: 10},
-			{ID: "cmd_02", Slug: "cabai_rawit_merah", DisplayName: "Cabai Rawit Merah", ShelfLifeRoomTemp: 4, ShelfLifeVentilatedShade: 7, ShelfLifeColdStorage: 10},
-			{ID: "cmd_03", Slug: "tomat_merah", DisplayName: "Tomat Merah", ShelfLifeRoomTemp: 5, ShelfLifeVentilatedShade: 8, ShelfLifeColdStorage: 12},
-			{ID: "cmd_04", Slug: "bawang_merah", DisplayName: "Bawang Merah", ShelfLifeRoomTemp: 14, ShelfLifeVentilatedShade: 21, ShelfLifeColdStorage: 30},
-			{ID: "cmd_05", Slug: "kentang", DisplayName: "Kentang", ShelfLifeRoomTemp: 14, ShelfLifeVentilatedShade: 21, ShelfLifeColdStorage: 30},
+			{ID: "cmd_01", Slug: "cabai_merah_keriting", DisplayName: "Cabai Merah Keriting", ShortName: "Cabai Merah", Category: model.CategoryCabai, ImageURL: "/images/chili-harvest.jpg", ShelfLifeRoomTemp: 4, ShelfLifeVentilatedShade: 7, ShelfLifeColdStorage: 10},
+			{ID: "cmd_02", Slug: "cabai_rawit_merah", DisplayName: "Cabai Rawit Merah", ShortName: "Cabai Rawit", Category: model.CategoryCabai, ImageURL: "/images/chili-harvest.jpg", ShelfLifeRoomTemp: 4, ShelfLifeVentilatedShade: 7, ShelfLifeColdStorage: 10},
+			{ID: "cmd_03", Slug: "tomat_merah", DisplayName: "Tomat Merah", ShortName: "Tomat Merah", Category: model.CategorySayur, ImageURL: "/images/produce-crates.jpg", ShelfLifeRoomTemp: 5, ShelfLifeVentilatedShade: 8, ShelfLifeColdStorage: 12},
+			{ID: "cmd_04", Slug: "bawang_merah", DisplayName: "Bawang Merah", ShortName: "Bawang Merah", Category: model.CategoryUmbi, ImageURL: "/images/aerial-plots.jpg", ShelfLifeRoomTemp: 14, ShelfLifeVentilatedShade: 21, ShelfLifeColdStorage: 30},
+			{ID: "cmd_05", Slug: "kentang", DisplayName: "Kentang", ShortName: "Kentang", Category: model.CategoryUmbi, ImageURL: "/images/hero-lembang.jpg", ShelfLifeRoomTemp: 14, ShelfLifeVentilatedShade: 21, ShelfLifeColdStorage: 30},
+			{ID: "cmd_06", Slug: "kubis_hijau", DisplayName: "Kubis Hijau Segar", ShortName: "Kubis Hijau", Category: model.CategorySayur, ImageURL: "/images/produce-crates.jpg", ShelfLifeRoomTemp: 5, ShelfLifeVentilatedShade: 8, ShelfLifeColdStorage: 12},
 		}
-		if err := tx.Clauses(onConflict).Create(&commodities).Error; err != nil {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"short_name", "category", "image_url"}),
+		}).Create(&commodities).Error; err != nil {
 			return err
 		}
 
@@ -137,6 +160,9 @@ func Seed(db *gorm.DB) error {
 			{ID: "stk_bgr_05", FarmerID: "frm_bgr_002", Commodity: "Kentang", CommoditySlug: "kentang", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
 			{ID: "stk_bgr_06", FarmerID: "frm_bgr_003", Commodity: "Cabai Rawit Merah", CommoditySlug: "cabai_rawit_merah", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
 			{ID: "stk_bgr_07", FarmerID: "frm_bgr_004", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cariu", Regency: "Kabupaten Bogor", Lat: -6.5060, Lng: 107.1290, PoolStatus: model.PoolStatusActive},
+			// Marketplace listing highlights matching M3 catalog (Kubis Hijau, Bawang Merah)
+			{ID: "stk_8832", FarmerID: "frm_kbb_014", Commodity: "Kubis Hijau Segar", CommoditySlug: "kubis_hijau", Title: "Kubis Hijau Segar", PricePerKg: 6500, MinOrderKg: 20, Description: "Kubis hijau padat dan renyah dari dataran tinggi Lembang. Daun luar bersih dan bebas ulat, siap pakai untuk lalapan, soto, dan tumisan.", ImageURL: "/images/produce-crates.jpg", EstimatedVolumeKg: 540, AllocatedVolumeKg: 0, AvailableVolumeKg: 540, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 12, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8833", FarmerID: "frm_kbb_022", Commodity: "Bawang Merah", CommoditySlug: "bawang_merah", Title: "Bawang Merah Super", PricePerKg: 27000, MinOrderKg: 10, Description: "Bawang merah kering askip kadar air rendah, aroma tajam dan kulit mengilap. Sudah dibersihkan dari tanah dan siap kupas untuk kebutuhan katering harian.", ImageURL: "/images/aerial-plots.jpg", EstimatedVolumeKg: 310, AllocatedVolumeKg: 0, AvailableVolumeKg: 310, HarvestDate: mustDate("2026-12-25"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850, PoolStatus: model.PoolStatusActive},
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}},
@@ -272,6 +298,59 @@ func Seed(db *gorm.DB) error {
 			},
 		}
 		if err := tx.Clauses(onConflict).Create(&notifications).Error; err != nil {
+			return err
+		}
+
+		// 11. reviews (sample buyer reviews for seeded farmer stocks)
+		reviews := []model.Review{
+			{
+				ID: "rev_seed_01", StockID: "stk_8821", OrderID: "ord_20261211_004", FarmerID: "frm_kbb_014",
+				BuyerID: "byr_bdg_091", BuyerName: "Katering Sunda Rasa", Rating: 5,
+				Comment: "Cabai segar semua, timbangan pas 80 kg, tidak banyak yang busuk saat sampai pagi.",
+				CreatedAt: mustTimestamp("2026-12-19T08:00:00Z"),
+			},
+			{
+				ID: "rev_seed_02", StockID: "stk_8821", FarmerID: "frm_kbb_014",
+				BuyerID: "byr_bdg_095", BuyerName: "Resto Dapur Parahyangan", Rating: 5,
+				Comment: "Pedas dan warnanya bagus untuk bumbu dasar, pengiriman tepat jam 06.00 WIB.",
+				CreatedAt: mustTimestamp("2026-12-14T08:00:00Z"),
+			},
+			{
+				ID: "rev_seed_03", StockID: "stk_8830", FarmerID: "frm_kbb_014",
+				BuyerID: "byr_bdg_091", BuyerName: "Katering Sunda Rasa", Rating: 5,
+				Comment: "Tomat keras dan segar, tahan simpan di chiller sampai seminggu.",
+				CreatedAt: mustTimestamp("2026-12-18T08:00:00Z"),
+			},
+		}
+		if err := tx.Clauses(onConflict).Create(&reviews).Error; err != nil {
+			return err
+		}
+
+		// 12. chat_threads & chat_messages (sample live buyer-farmer conversations)
+		threads := []model.ChatThread{
+			{
+				ID: "chat_seed_01", OrderID: "ord_20261211_004", InvoiceNumber: "INV/AGR/20261211/004",
+				StockID: "stk_8821", CommoditySlug: "cabai_merah_keriting", CommodityName: "Cabai Merah Keriting",
+				QtyKg: 80, BuyerID: "byr_bdg_091", FarmerID: "frm_kbb_014",
+				LastMessageAt: mustTimestamp("2026-12-22T12:16:00Z"),
+			},
+			{
+				ID: "chat_seed_02", StockID: "stk_8831", CommoditySlug: "tomat_merah", CommodityName: "Tomat Merah",
+				QtyKg: 120, BuyerID: "byr_bdg_095", FarmerID: "frm_kbb_019",
+				LastMessageAt: mustTimestamp("2026-12-22T10:45:00Z"),
+			},
+		}
+		if err := tx.Clauses(onConflict).Create(&threads).Error; err != nil {
+			return err
+		}
+		messages := []model.ChatMessage{
+			{ID: "msg_seed_01", ThreadID: "chat_seed_01", SenderID: "byr_bdg_091", SenderRole: model.RoleBuyer, Body: "Halo Kang Asep, untuk pesanan 80 kg Cabai Merah besok apakah bisa dikirim jam 05.30 WIB?", CreatedAt: mustTimestamp("2026-12-22T12:10:00Z")},
+			{ID: "msg_seed_02", ThreadID: "chat_seed_01", SenderID: "frm_kbb_014", SenderRole: model.RoleFarmer, Body: "Halo Katering Sunda Rasa, siap. Besok subuh jam 04.00 kami panen dan sortir dulu supaya sampai jam 05.30 WIB.", CreatedAt: mustTimestamp("2026-12-22T12:14:00Z")},
+			{ID: "msg_seed_03", ThreadID: "chat_seed_01", SenderID: "byr_bdg_091", SenderRole: model.RoleBuyer, Body: "Baik Kang, terima kasih. Nanti langsung kita timbang aktual saat tiba di dapur.", CreatedAt: mustTimestamp("2026-12-22T12:16:00Z")},
+			{ID: "msg_seed_04", ThreadID: "chat_seed_02", SenderID: "byr_bdg_095", SenderRole: model.RoleBuyer, Body: "Halo Mang, tomat merah 120 kg mohon pilih yang matang 85 persen agar tahan di chiller.", CreatedAt: mustTimestamp("2026-12-22T10:40:00Z")},
+			{ID: "msg_seed_05", ThreadID: "chat_seed_02", SenderID: "frm_kbb_019", SenderRole: model.RoleFarmer, Body: "Siap Bu, sudah kami catat untuk panen besok pagi.", CreatedAt: mustTimestamp("2026-12-22T10:45:00Z")},
+		}
+		if err := tx.Clauses(onConflict).Create(&messages).Error; err != nil {
 			return err
 		}
 

@@ -25,6 +25,9 @@ type Dependencies struct {
 	Modul1Handler      *handler.Modul1Handler
 	MarketPriceHandler *handler.MarketPriceHandler
 	ActivityHandler    *handler.ActivityHandler
+	MarketplaceHandler *handler.MarketplaceHandler
+	CartHandler        *handler.CartHandler
+	ChatHandler        *handler.ChatHandler
 }
 
 // New constructs and configures the Gin HTTP engine with security headers, RBAC, and versioned routes.
@@ -58,6 +61,7 @@ func New(deps Dependencies) *gin.Engine {
 		auth.POST("/refresh", deps.AuthHandler.Refresh)
 		if deps.TokenManager != nil {
 			auth.GET("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.Me)
+			auth.PATCH("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.UpdateMe)
 		}
 	}
 
@@ -77,8 +81,10 @@ func New(deps Dependencies) *gin.Engine {
 			orders.Use(authMW, middleware.RequireRole(model.RoleBuyer))
 		}
 
+		farmer.GET("/dashboard", deps.Modul1Handler.GetFarmerDashboard)
 		farmer.POST("/stocks", deps.Modul1Handler.CreateFarmerStock)
 		farmer.GET("/stocks", deps.Modul1Handler.ListFarmerStocks)
+		farmer.PATCH("/stocks/:stock_id", deps.Modul1Handler.UpdateFarmerStock)
 		farmer.GET("/allocations", deps.Modul1Handler.ListFarmerAllocations)
 		farmer.PATCH("/allocations/:allocation_id/respond", deps.Modul1Handler.RespondAllocation)
 
@@ -86,8 +92,52 @@ func New(deps Dependencies) *gin.Engine {
 		buyer.POST("/orders", deps.Modul1Handler.CheckoutOrder)
 		buyer.GET("/orders", deps.Modul1Handler.ListBuyerOrders)
 		buyer.GET("/orders/:order_id", deps.Modul1Handler.GetBuyerOrder)
+		buyer.GET("/orders/:order_id/export.csv", deps.Modul1Handler.ExportOrderCSV)
 
 		orders.POST("/:order_id/handover", deps.Modul1Handler.CompleteHandover)
+	}
+
+	// Public Marketplace Catalog, Farmer Public Profile, Reviews, & FAQs (M3 Design System)
+	if deps.MarketplaceHandler != nil {
+		mkt := v1.Group("/marketplace")
+		mkt.GET("/products", deps.MarketplaceHandler.ListProducts)
+		mkt.GET("/products/:stock_id", deps.MarketplaceHandler.GetProductDetail)
+		mkt.GET("/products/:stock_id/reviews", deps.MarketplaceHandler.ListProductReviews)
+
+		v1.GET("/farmers/:farmer_id", deps.MarketplaceHandler.GetFarmerProfile)
+		v1.GET("/faqs", deps.MarketplaceHandler.ListFAQs)
+
+		reviews := v1.Group("/buyer")
+		if deps.TokenManager != nil {
+			reviews.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleBuyer))
+		}
+		reviews.POST("/reviews", deps.MarketplaceHandler.CreateReview)
+	}
+
+	// Buyer Shopping Cart & Direct Single-Product Checkout
+	if deps.CartHandler != nil {
+		cartBuyer := v1.Group("/buyer")
+		if deps.TokenManager != nil {
+			cartBuyer.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleBuyer))
+		}
+		cartBuyer.GET("/cart", deps.CartHandler.GetCart)
+		cartBuyer.POST("/cart/items", deps.CartHandler.AddItem)
+		cartBuyer.PATCH("/cart/items/:item_id", deps.CartHandler.UpdateItem)
+		cartBuyer.DELETE("/cart/items/:item_id", deps.CartHandler.RemoveItem)
+		cartBuyer.POST("/cart/checkout", deps.CartHandler.CheckoutCart)
+		cartBuyer.POST("/orders/direct", deps.CartHandler.DirectCheckout)
+	}
+
+	// Live Chat between authenticated BUYER & FARMER accounts (strict participant isolation)
+	if deps.ChatHandler != nil {
+		chats := v1.Group("/chats")
+		if deps.TokenManager != nil {
+			chats.Use(middleware.RequireAuth(deps.TokenManager))
+		}
+		chats.GET("", deps.ChatHandler.ListThreads)
+		chats.POST("", deps.ChatHandler.OpenOrCreateThread)
+		chats.GET("/:thread_id/messages", deps.ChatHandler.ListMessages)
+		chats.POST("/:thread_id/messages", deps.ChatHandler.SendMessage)
 	}
 
 	// Modul 2: Price Benchmark (Open Data Jabar / Bapanas / SILINDA) — public read-only reference

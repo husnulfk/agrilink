@@ -1,9 +1,12 @@
 package handler
 
 import (
+	"encoding/csv"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"agrilink/internal/middleware"
@@ -44,10 +47,17 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 	var req struct {
 		CommoditySlug     string  `json:"commodity_slug"`
 		Commodity         string  `json:"commodity"`
-		EstimatedVolumeKg float64 `json:"estimated_volume_kg" binding:"required,gt=0"`
+		Title             string  `json:"title"`
+		PricePerKg        int64   `json:"price_per_kg"`
+		MinOrderKg        float64 `json:"min_order_kg"`
+		Description       string  `json:"description"`
+		ImageURL          string  `json:"image_url"`
+		EstimatedVolumeKg float64 `json:"estimated_volume_kg"`
+		Quantity          float64 `json:"quantity"`
+		Unit              string  `json:"unit"` // KG | KARUNG (50kg) | KUINTAL (100kg)
 		HarvestDate       string  `json:"harvest_date" binding:"required"`
 		StorageMethod     string  `json:"storage_method" binding:"required,oneof=ROOM_TEMP VENTILATED_SHADE COLD_STORAGE"`
-		FarmLocation *struct {
+		FarmLocation      *struct {
 			District string  `json:"district"`
 			Regency  string  `json:"regency"`
 			Lat      float64 `json:"lat"`
@@ -56,6 +66,22 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	volumeKg := req.EstimatedVolumeKg
+	if volumeKg <= 0 && req.Quantity > 0 {
+		switch strings.ToUpper(strings.TrimSpace(req.Unit)) {
+		case "KARUNG":
+			volumeKg = req.Quantity * 50
+		case "KUINTAL":
+			volumeKg = req.Quantity * 100
+		default:
+			volumeKg = req.Quantity
+		}
+	}
+	if volumeKg <= 0 {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", "estimated_volume_kg atau quantity wajib lebih dari 0")
 		return
 	}
 
@@ -73,7 +99,12 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 	stockIn := service.CreateStockInput{
 		FarmerID:          farmerID,
 		Commodity:         commodityRef,
-		EstimatedVolumeKg: req.EstimatedVolumeKg,
+		Title:             req.Title,
+		PricePerKg:        req.PricePerKg,
+		MinOrderKg:        req.MinOrderKg,
+		Description:       req.Description,
+		ImageURL:          req.ImageURL,
+		EstimatedVolumeKg: volumeKg,
 		HarvestDate:       harvestDate,
 		StorageMethod:     req.StorageMethod,
 	}
@@ -100,12 +131,88 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 	})
 }
 
-// GET /v1/farmer/stocks?page=1&limit=20
+// GET /v1/farmer/dashboard
+func (h *Modul1Handler) GetFarmerDashboard(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	summary, err := h.svc.GetFarmerDashboard(c.Request.Context(), farmerID)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, summary)
+}
+
+// PATCH /v1/farmer/stocks/:stock_id
+func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		Title             *string  `json:"title"`
+		PricePerKg        *int64   `json:"price_per_kg"`
+		AvailableVolumeKg *float64 `json:"available_volume_kg"`
+		MinOrderKg        *float64 `json:"min_order_kg"`
+		District          *string  `json:"district"`
+		Regency           *string  `json:"regency"`
+		HarvestDate       *string  `json:"harvest_date"`
+		StorageMethod     *string  `json:"storage_method"`
+		Description       *string  `json:"description"`
+		ImageURL          *string  `json:"image_url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	var parsedDate *time.Time
+	if req.HarvestDate != nil && *req.HarvestDate != "" {
+		d, err := time.Parse("2006-01-02", *req.HarvestDate)
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, "INVALID_DATE", "format harvest_date harus YYYY-MM-DD")
+			return
+		}
+		parsedDate = &d
+	}
+
+	stock, err := h.svc.UpdateFarmerStock(c.Request.Context(), farmerID, c.Param("stock_id"), service.UpdateStockInput{
+		Title:             req.Title,
+		PricePerKg:        req.PricePerKg,
+		AvailableVolumeKg: req.AvailableVolumeKg,
+		MinOrderKg:        req.MinOrderKg,
+		District:          req.District,
+		Regency:           req.Regency,
+		HarvestDate:       parsedDate,
+		StorageMethod:     req.StorageMethod,
+		Description:       req.Description,
+		ImageURL:          req.ImageURL,
+	})
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"stock_id":            stock.ID,
+		"title":               stock.Title,
+		"commodity":           stock.Commodity,
+		"commodity_slug":      stock.CommoditySlug,
+		"price_per_kg":        stock.PricePerKg,
+		"min_order_kg":        stock.MinOrderKg,
+		"available_volume_kg": stock.AvailableVolumeKg,
+		"estimated_volume_kg": stock.EstimatedVolumeKg,
+		"harvest_date":        stock.HarvestDate.Format("2006-01-02"),
+		"storage_method":      stock.StorageMethod,
+		"district":            stock.District,
+		"regency":             stock.Regency,
+		"description":         stock.Description,
+		"image_url":           stock.ImageURL,
+		"pool_status":         stock.PoolStatus,
+	})
+}
+
+// GET /v1/farmer/stocks?page=1&limit=20&status=ALL|AVAIL|FULL
 func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 	farmerID := c.GetString(middleware.ContextUserIDKey)
 	p := parsePagination(c)
 
-	stocks, total, err := h.svc.ListFarmerStocks(c.Request.Context(), farmerID, p)
+	stocks, total, err := h.svc.ListFarmerStocks(c.Request.Context(), farmerID, p, c.Query("status"))
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -115,8 +222,15 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 	for _, st := range stocks {
 		out = append(out, gin.H{
 			"stock_id":            st.ID,
+			"title":               st.Title,
 			"commodity":           st.Commodity,
 			"commodity_slug":      st.CommoditySlug,
+			"price_per_kg":        st.PricePerKg,
+			"min_order_kg":        st.MinOrderKg,
+			"description":         st.Description,
+			"image_url":           st.ImageURL,
+			"district":            st.District,
+			"regency":             st.Regency,
 			"estimated_volume_kg": st.EstimatedVolumeKg,
 			"allocated_volume_kg": st.AllocatedVolumeKg,
 			"available_volume_kg": st.AvailableVolumeKg,
@@ -128,12 +242,12 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 	response.OKWithMeta(c, out, p.Page, p.Limit, total)
 }
 
-// GET /v1/farmer/allocations?page=1&limit=20
+// GET /v1/farmer/allocations?page=1&limit=20&status=ALL|WAITING|ACCEPTED|COMPLETED
 func (h *Modul1Handler) ListFarmerAllocations(c *gin.Context) {
 	farmerID := c.GetString(middleware.ContextUserIDKey)
 	p := parsePagination(c)
 
-	allocs, total, err := h.svc.ListFarmerAllocations(c.Request.Context(), farmerID, p)
+	allocs, total, err := h.svc.ListFarmerAllocations(c.Request.Context(), farmerID, p, c.Query("status"))
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -190,6 +304,7 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	var req struct {
 		PackageID    string `json:"package_id" binding:"required"`
 		DeliveryDate string `json:"delivery_date"`
+		DeliverySlot string `json:"delivery_slot"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -210,6 +325,7 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		BuyerID:        buyerID,
 		PackageID:      req.PackageID,
 		DeliveryDate:   deliveryDate,
+		DeliverySlot:   req.DeliverySlot,
 		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
@@ -304,6 +420,7 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		"price_adjustment":       order.PriceAdjustment,
 		"estimated_harvest_date": order.EstimatedHarvestDate.Format("2006-01-02"),
 		"delivery_date":          order.DeliveryDate.Format("2006-01-02"),
+		"delivery_slot":          order.DeliverySlot,
 		"arrival_freshness_days": order.ArrivalFreshnessDays,
 		"origin_area":            order.OriginArea,
 		"farmer_count":           order.FarmerCount,
@@ -356,6 +473,42 @@ func (h *Modul1Handler) CompleteHandover(c *gin.Context) {
 		return
 	}
 	response.OK(c, res)
+}
+
+// GET /v1/buyer/orders/:order_id/export.csv
+func (h *Modul1Handler) ExportOrderCSV(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	order, err := h.svc.GetBuyerOrder(c.Request.Context(), c.Param("order_id"), buyerID)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	safeName := strings.NewReplacer("/", "-", " ", "_").Replace(order.InvoiceNumber)
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.csv"`, safeName))
+	c.Status(http.StatusOK)
+
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{"invoice_number", "commodity", "farmer_alias", "allocated_kg", "actual_weight_kg", "share_percentage", "price_per_kg", "payout_amount", "status"})
+	for _, a := range order.Allocations {
+		alias := a.FarmerAlias
+		if alias == "" {
+			alias = "Petani (" + a.District + ")"
+		}
+		_ = w.Write([]string{
+			order.InvoiceNumber,
+			order.Commodity,
+			alias,
+			strconv.FormatFloat(a.AllocatedKg, 'f', 1, 64),
+			strconv.FormatFloat(a.ActualWeightKg, 'f', 1, 64),
+			strconv.FormatFloat(a.SharePercentage, 'f', 1, 64),
+			strconv.FormatInt(order.AgreedPricePerKg, 10),
+			strconv.FormatInt(a.PayoutAmount, 10),
+			a.AllocationStatus,
+		})
+	}
+	w.Flush()
 }
 
 func parsePagination(c *gin.Context) service.PaginationParams {

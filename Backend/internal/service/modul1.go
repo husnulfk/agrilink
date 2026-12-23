@@ -97,6 +97,11 @@ func (s *Modul1Service) resolveCommodity(ctx context.Context, rawSlugOrName stri
 type CreateStockInput struct {
 	FarmerID          string
 	Commodity         string // accepts commodity_slug or display_name
+	Title             string
+	PricePerKg        int64
+	MinOrderKg        float64
+	Description       string
+	ImageURL          string
 	EstimatedVolumeKg float64
 	HarvestDate       time.Time
 	StorageMethod     string
@@ -132,11 +137,29 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 		return nil, fmt.Errorf("%w: lokasi kebun wajib diisi atau dilengkapi pada profil petani", ErrInvalidInput)
 	}
 
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		title = cat.DisplayName
+	}
+	minOrder := in.MinOrderKg
+	if minOrder <= 0 {
+		minOrder = 10
+	}
+	imgURL := strings.TrimSpace(in.ImageURL)
+	if imgURL == "" {
+		imgURL = cat.ImageURL
+	}
+
 	stock := &model.FarmerStock{
 		ID:                "stk_" + shortID(),
 		FarmerID:          in.FarmerID,
 		Commodity:         cat.DisplayName,
 		CommoditySlug:     cat.Slug,
+		Title:             title,
+		PricePerKg:        in.PricePerKg,
+		MinOrderKg:        minOrder,
+		Description:       strings.TrimSpace(in.Description),
+		ImageURL:          imgURL,
 		EstimatedVolumeKg: in.EstimatedVolumeKg,
 		AllocatedVolumeKg: 0,
 		AvailableVolumeKg: in.EstimatedVolumeKg,
@@ -168,11 +191,160 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 	return stock, nil
 }
 
-func (s *Modul1Service) ListFarmerStocks(ctx context.Context, farmerID string, p PaginationParams) ([]model.FarmerStock, int64, error) {
+type UpdateStockInput struct {
+	Title             *string
+	PricePerKg        *int64
+	AvailableVolumeKg *float64
+	MinOrderKg        *float64
+	District          *string
+	Regency           *string
+	HarvestDate       *time.Time
+	StorageMethod     *string
+	Description       *string
+	ImageURL          *string
+}
+
+// UpdateFarmerStock allows the owning farmer to live-edit listing details synced directly to buyer catalog.
+func (s *Modul1Service) UpdateFarmerStock(ctx context.Context, farmerID, stockID string, in UpdateStockInput) (*model.FarmerStock, error) {
+	var stock model.FarmerStock
+	if err := s.db.WithContext(ctx).First(&stock, "id = ?", stockID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if stock.FarmerID != farmerID {
+		return nil, ErrForbidden
+	}
+
+	if in.Title != nil && strings.TrimSpace(*in.Title) != "" {
+		stock.Title = strings.TrimSpace(*in.Title)
+	}
+	if in.PricePerKg != nil {
+		if *in.PricePerKg < 1000 {
+			return nil, fmt.Errorf("%w: harga minimal Rp1.000/kg", ErrInvalidInput)
+		}
+		stock.PricePerKg = *in.PricePerKg
+	}
+	if in.AvailableVolumeKg != nil {
+		if *in.AvailableVolumeKg < 0 {
+			return nil, ErrInvalidInput
+		}
+		stock.AvailableVolumeKg = *in.AvailableVolumeKg
+		stock.EstimatedVolumeKg = stock.AllocatedVolumeKg + stock.AvailableVolumeKg
+		stock.PoolStatus = stockStatusFromVolumes(stock.AllocatedVolumeKg, stock.AvailableVolumeKg)
+	}
+	if in.MinOrderKg != nil {
+		if *in.MinOrderKg < 1 {
+			return nil, ErrInvalidInput
+		}
+		stock.MinOrderKg = *in.MinOrderKg
+	}
+	if in.District != nil && strings.TrimSpace(*in.District) != "" {
+		stock.District = strings.TrimSpace(*in.District)
+	}
+	if in.Regency != nil && strings.TrimSpace(*in.Regency) != "" {
+		stock.Regency = strings.TrimSpace(*in.Regency)
+	}
+	if in.HarvestDate != nil && !in.HarvestDate.IsZero() {
+		stock.HarvestDate = *in.HarvestDate
+	}
+	if in.StorageMethod != nil {
+		switch *in.StorageMethod {
+		case model.StorageRoomTemp, model.StorageVentilatedShade, model.StorageColdStorage:
+			stock.StorageMethod = *in.StorageMethod
+			stock.BaseShelfLifeDays = CalculateBaseShelfLife(stock.Commodity, stock.StorageMethod)
+		default:
+			return nil, ErrInvalidInput
+		}
+	}
+	if in.Description != nil {
+		stock.Description = strings.TrimSpace(*in.Description)
+	}
+	if in.ImageURL != nil {
+		stock.ImageURL = strings.TrimSpace(*in.ImageURL)
+	}
+
+	if err := s.db.WithContext(ctx).Save(&stock).Error; err != nil {
+		return nil, err
+	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    farmerID,
+		ActorRole:  model.RoleFarmer,
+		Action:     model.AuditActionStockUpdated,
+		EntityType: model.EntityFarmerStock,
+		EntityID:   stock.ID,
+		Metadata:   map[string]any{"price_per_kg": stock.PricePerKg, "available_volume_kg": stock.AvailableVolumeKg},
+	})
+	return &stock, nil
+}
+
+type FarmerDashboardSummary struct {
+	DisbursedRevenue   int64   `json:"disbursed_revenue"`
+	TotalAvailableKg   float64 `json:"total_available_kg"`
+	PendingOrdersCount int64   `json:"pending_orders_count"`
+	ActiveStocksCount  int64   `json:"active_stocks_count"`
+}
+
+// GetFarmerDashboard aggregates disbursed revenue, available stock kg, and pending order count for the farmer home screen.
+func (s *Modul1Service) GetFarmerDashboard(ctx context.Context, farmerID string) (*FarmerDashboardSummary, error) {
+	if farmerID == "" {
+		return nil, ErrForbidden
+	}
+	var out FarmerDashboardSummary
+
+	var stockAgg struct {
+		TotalAvail float64
+		ActiveCnt  int64
+	}
+	if err := s.db.WithContext(ctx).Model(&model.FarmerStock{}).
+		Select("COALESCE(SUM(available_volume_kg), 0) as total_avail, COUNT(*) FILTER (WHERE available_volume_kg > 0) as active_cnt").
+		Where("farmer_id = ?", farmerID).
+		Scan(&stockAgg).Error; err != nil {
+		// Fallback for SQLite/non-FILTER dialects in tests
+		var stocks []model.FarmerStock
+		if err2 := s.db.WithContext(ctx).Where("farmer_id = ?", farmerID).Find(&stocks).Error; err2 != nil {
+			return nil, err2
+		}
+		for _, st := range stocks {
+			out.TotalAvailableKg += st.AvailableVolumeKg
+			if st.AvailableVolumeKg > 0 {
+				out.ActiveStocksCount++
+			}
+		}
+	} else {
+		out.TotalAvailableKg = stockAgg.TotalAvail
+		out.ActiveStocksCount = stockAgg.ActiveCnt
+	}
+
+	var allocs []model.OrderAllocation
+	if err := s.db.WithContext(ctx).Where("farmer_id = ?", farmerID).Find(&allocs).Error; err != nil {
+		return nil, err
+	}
+	for _, a := range allocs {
+		switch a.AllocationStatus {
+		case model.AllocStatusWaiting:
+			out.PendingOrdersCount++
+		case model.AllocStatusCompleted:
+			out.DisbursedRevenue += a.PayoutAmount
+		}
+	}
+	return &out, nil
+}
+
+func (s *Modul1Service) ListFarmerStocks(ctx context.Context, farmerID string, p PaginationParams, statusFilter ...string) ([]model.FarmerStock, int64, error) {
 	if farmerID == "" {
 		return nil, 0, ErrForbidden
 	}
 	base := s.db.WithContext(ctx).Model(&model.FarmerStock{}).Where("farmer_id = ?", farmerID)
+	if len(statusFilter) > 0 {
+		switch strings.ToUpper(strings.TrimSpace(statusFilter[0])) {
+		case "AVAIL":
+			base = base.Where("available_volume_kg > 0")
+		case "FULL":
+			base = base.Where("available_volume_kg <= 0")
+		}
+	}
 
 	var total int64
 	if err := base.Count(&total).Error; err != nil {
@@ -205,13 +377,29 @@ type FarmerAllocationView struct {
 }
 
 // ListFarmerAllocations enforces strict inter-farmer privacy (WHERE farmer_id = jwt.user_id) with single JOIN query (zero N+1).
-func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID string, p PaginationParams) ([]FarmerAllocationView, int64, error) {
+func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID string, p PaginationParams, statusFilter ...string) ([]FarmerAllocationView, int64, error) {
 	if farmerID == "" {
 		return nil, 0, ErrForbidden
 	}
 
+	var statusClause []string
+	if len(statusFilter) > 0 {
+		switch strings.ToUpper(strings.TrimSpace(statusFilter[0])) {
+		case "WAITING":
+			statusClause = []string{model.AllocStatusWaiting}
+		case "ACCEPTED":
+			statusClause = []string{model.AllocStatusConfirmed, model.AllocStatusPartial}
+		case "COMPLETED":
+			statusClause = []string{model.AllocStatusCompleted}
+		}
+	}
+
+	countQ := s.db.WithContext(ctx).Model(&model.OrderAllocation{}).Where("farmer_id = ?", farmerID)
+	if len(statusClause) > 0 {
+		countQ = countQ.Where("allocation_status IN ?", statusClause)
+	}
 	var total int64
-	if err := s.db.WithContext(ctx).Model(&model.OrderAllocation{}).Where("farmer_id = ?", farmerID).Count(&total).Error; err != nil {
+	if err := countQ.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -225,11 +413,15 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 		PriceStatus         string
 	}
 
-	err := s.db.WithContext(ctx).
+	query := s.db.WithContext(ctx).
 		Table("order_allocations").
 		Select("order_allocations.*, orders.commodity, orders.buyer_area, orders.total_volume_kg, orders.agreed_price_per_kg, orders.reference_price_per_kg, orders.price_status").
 		Joins("JOIN orders ON orders.id = order_allocations.order_id").
-		Where("order_allocations.farmer_id = ?", farmerID).
+		Where("order_allocations.farmer_id = ?", farmerID)
+	if len(statusClause) > 0 {
+		query = query.Where("order_allocations.allocation_status IN ?", statusClause)
+	}
+	err := query.
 		Order("order_allocations.created_at DESC").
 		Limit(p.Limit).Offset(p.Offset()).
 		Scan(&rows).Error
@@ -476,6 +668,7 @@ type CheckoutOrderInput struct {
 	BuyerID        string
 	PackageID      string
 	DeliveryDate   time.Time
+	DeliverySlot   string
 	IdempotencyKey string
 }
 
@@ -595,6 +788,11 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			idemKeyPtr = &k
 		}
 
+		slot := strings.TrimSpace(in.DeliverySlot)
+		if slot == "" {
+			slot = "05.00 - 07.00 WIB"
+		}
+
 		order := &model.Order{
 			ID:                   orderID,
 			InvoiceNumber:        invoiceNo,
@@ -615,6 +813,7 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			TotalAmount:          int64(math.Round(pkg.RequestedVolumeKg * float64(price))),
 			EstimatedHarvestDate: pkg.EstimatedHarvestDate,
 			DeliveryDate:         delivery,
+			DeliverySlot:         slot,
 			ArrivalFreshnessDays: pkg.ArrivalFreshnessDays,
 			OrderStatus:          model.OrderStatusWaitingFarmer,
 			Allocations:          allocs,

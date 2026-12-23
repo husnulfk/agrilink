@@ -64,6 +64,9 @@ func main() {
 	modul1Handler := handler.NewModul1Handler(modul1Svc)
 	marketPriceHandler := handler.NewMarketPriceHandler(service.NewMarketPriceService(db))
 	activityHandler := handler.NewActivityHandler(service.NewActivityService(db))
+	marketplaceHandler := handler.NewMarketplaceHandler(service.NewMarketplaceService(db))
+	cartHandler := handler.NewCartHandler(service.NewCartService(db))
+	chatHandler := handler.NewChatHandler(service.NewChatService(db))
 
 	// Background SLA worker auto-repools ghosted farmer allocations past 24h deadline (Audit 2.3).
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -79,6 +82,9 @@ func main() {
 		Modul1Handler:      modul1Handler,
 		MarketPriceHandler: marketPriceHandler,
 		ActivityHandler:    activityHandler,
+		MarketplaceHandler: marketplaceHandler,
+		CartHandler:        cartHandler,
+		ChatHandler:        chatHandler,
 	})
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)
