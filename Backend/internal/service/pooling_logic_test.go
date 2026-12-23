@@ -32,18 +32,24 @@ func TestEvaluatePriceBenchmark(t *testing.T) {
 	ref := model.MarketPrice{
 		Region:             "Jawa Barat",
 		ProducerPricePerKg: 22500,
+		ConsumerPricePerKg: 31000,
 		Source:             "Panel Harga Pangan Bapanas - Jawa Barat",
 		PriceDate:          time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC),
 	}
 
-	if got := service.EvaluatePriceBenchmark(22000, ref).PriceStatus; got != model.PriceStatusGreen {
-		t.Fatalf("expected GREEN, got %s", got)
+	green := service.EvaluatePriceBenchmark(22000, ref)
+	if green.PriceStatus != model.PriceStatusGreen || green.ConsumerPricePerKg != 31000 || green.EstimatedSavingsPerKg != 9000 {
+		t.Fatalf("unexpected GREEN result: %+v", green)
 	}
-	if got := service.EvaluatePriceBenchmark(20000, ref).PriceStatus; got != model.PriceStatusYellow {
-		t.Fatalf("expected YELLOW, got %s", got)
+	yellow := service.EvaluatePriceBenchmark(20000, ref)
+	if yellow.PriceStatus != model.PriceStatusYellow || yellow.EstimatedSavingsPerKg != 11000 {
+		t.Fatalf("unexpected YELLOW result: %+v", yellow)
 	}
 	if got := service.EvaluatePriceBenchmark(15000, ref).PriceStatus; got != model.PriceStatusRed {
 		t.Fatalf("expected RED, got %s", got)
+	}
+	if got := service.EvaluatePriceBenchmark(35000, ref).EstimatedSavingsPerKg; got != 0 {
+		t.Fatalf("expected 0 savings when bid exceeds consumer price, got %d", got)
 	}
 }
 
@@ -57,6 +63,16 @@ func TestFreshnessAndRadius(t *testing.T) {
 	}
 	if dist := service.HaversineKm(-6.9175, 107.6191, -7.2850, 107.8250); dist <= service.MaxPoolingRadiusKm {
 		t.Fatalf("expected Garut outside 30km, got %.2f km", dist)
+	}
+	// Bogor pilot coordinates (Sukasari Kota Bogor -> Dramaga, Ciawi <= 30 km; Cariu > 30 km)
+	if dist := service.HaversineKm(-6.6156, 106.8116, -6.5569, 106.7314); dist > service.MaxPoolingRadiusKm {
+		t.Fatalf("expected Dramaga within 30km of Sukasari, got %.2f km", dist)
+	}
+	if dist := service.HaversineKm(-6.6156, 106.8116, -6.6562, 106.8505); dist > service.MaxPoolingRadiusKm {
+		t.Fatalf("expected Ciawi within 30km of Sukasari, got %.2f km", dist)
+	}
+	if dist := service.HaversineKm(-6.6156, 106.8116, -6.5060, 107.1290); dist <= service.MaxPoolingRadiusKm {
+		t.Fatalf("expected Cariu outside 30km of Sukasari, got %.2f km", dist)
 	}
 
 	harvest := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)

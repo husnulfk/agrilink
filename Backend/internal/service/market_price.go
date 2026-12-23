@@ -138,6 +138,19 @@ func (s *MarketPriceService) ListLatestBenchmarks(ctx context.Context, region st
 	if err != nil {
 		return nil, err
 	}
+	if len(rows) == 0 && rSlug != DefaultRegionSlug {
+		err = s.db.WithContext(ctx).
+			Raw(`
+				SELECT DISTINCT ON (commodity_slug) *
+				FROM market_prices
+				WHERE region_slug = ?
+				ORDER BY commodity_slug, price_date DESC
+			`, DefaultRegionSlug).
+			Scan(&rows).Error
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	out := make([]LatestBenchmarkSummary, 0, len(rows))
 	for _, r := range rows {
