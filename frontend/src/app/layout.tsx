@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Roboto } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
+import { MarketplaceProvider } from "@/context/MarketplaceContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
+const roboto = Roboto({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-jakarta",
+  weight: ["400", "500", "700"],
+  variable: "--font-roboto",
   display: "swap",
 });
 
@@ -31,18 +33,24 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      className={`${roboto.variable} ${jetbrainsMono.variable} m3-light`}
     >
-      <body
-        className={`${plusJakarta.className} agri-app antialiased bg-[#F3F5F1] text-[#112416] selection:bg-[#C8F2C1] selection:text-[#0D2914]`}
-      >
+      <body className={`${roboto.className} antialiased`}>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-xl focus:bg-[#0D2914] focus:px-4 focus:py-3 focus:text-base focus:font-bold focus:text-white focus:shadow-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-full focus:px-4 focus:py-3 focus:text-base focus:font-medium focus:shadow-lg"
+          style={{
+            backgroundColor: "var(--m3-primary)",
+            color: "var(--m3-on-primary)",
+          }}
         >
           Lewati ke konten utama
         </a>
-        <AuthProvider>{children}</AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <MarketplaceProvider>{children}</MarketplaceProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

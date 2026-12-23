@@ -6,18 +6,18 @@ export type ExperienceMode = "hulu" | "hilir";
 const PRICE_MAP: Record<PriceStatus, { icon: string; label: string; cls: string }> = {
   GREEN: {
     icon: "✓",
-    label: "Harga Sesuai Acuan Jabar",
-    cls: "agri-guardrail-green",
+    label: "Sesuai acuan",
+    cls: "m3-guard-green",
   },
   YELLOW: {
     icon: "⚠",
-    label: "Wajar Grosir (Di Bawah Acuan)",
-    cls: "agri-guardrail-yellow",
+    label: "Wajar grosir",
+    cls: "m3-guard-yellow",
   },
   RED: {
     icon: "✕",
-    label: "Terlalu Rendah (Risiko Ditolak)",
-    cls: "agri-guardrail-red",
+    label: "Terlalu rendah",
+    cls: "m3-guard-red",
   },
 };
 
@@ -31,7 +31,7 @@ export function PriceBadge({
   const cfg = PRICE_MAP[status] || PRICE_MAP.YELLOW;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ${cfg.cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium num ${cfg.cls}`}
     >
       <span aria-hidden="true">{cfg.icon}</span>
       <span>
@@ -49,72 +49,72 @@ const STATUS_DICT: Record<
   ACTIVE_IN_POOL: {
     hulu: "Tersedia untuk Pembeli",
     hilir: "Tersedia",
-    cls: "agri-guardrail-green",
+    cls: "m3-guard-green",
   },
   PARTIALLY_ALLOCATED: {
     hulu: "Sebagian Sudah Dipesan",
     hilir: "Sebagian Teralokasi",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   FULLY_ALLOCATED: {
     hulu: "Stok Terpesan Penuh",
     hilir: "Stok Penuh",
-    cls: "bg-[#0D2914] text-[#C8F2C1] border border-[#0D2914]",
+    cls: "m3-btn-primary-tonal",
   },
   WAITING_CONFIRMATION: {
-    hulu: "Menunggu Konfirmasi Anda",
+    hulu: "Menunggu Konfirmasi",
     hilir: "Menunggu Konfirmasi",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   WAITING_FARMER_CONFIRMATION: {
-    hulu: "Menunggu Konfirmasi Anda",
+    hulu: "Menunggu Konfirmasi",
     hilir: "Menunggu Konfirmasi",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   CONFIRMED: {
     hulu: "Siap Panen",
     hilir: "Siap Panen & Kirim",
-    cls: "agri-guardrail-green",
+    cls: "m3-guard-green",
   },
   CONFIRMED_FOR_HARVEST: {
     hulu: "Siap Panen",
     hilir: "Siap Panen & Kirim",
-    cls: "agri-guardrail-green",
+    cls: "m3-guard-green",
   },
   PARTIAL_CONFIRMED: {
-    hulu: "Jumlah Disesuaikan",
+    hulu: "Kuota Disesuaikan",
     hilir: "Penggantian Stok Otomatis",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   PARTIAL_FULFILLMENT_OFFERED: {
-    hulu: "Jumlah Disesuaikan",
+    hulu: "Kuota Disesuaikan",
     hilir: "Tersedia Sebagian",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   ORDER_REPOOLED: {
-    hulu: "Jumlah Disesuaikan",
+    hulu: "Kuota Disesuaikan",
     hilir: "Penggantian Stok Otomatis",
-    cls: "agri-guardrail-yellow",
+    cls: "m3-guard-yellow",
   },
   REPOOLING_FAILED: {
     hulu: "Perlu Penyesuaian Stok",
     hilir: "Perlu Pesan Ulang",
-    cls: "agri-guardrail-red",
+    cls: "m3-guard-red",
   },
   EXPIRED_NO_RESPONSE: {
     hulu: "Waktu Konfirmasi Habis",
     hilir: "Dialihkan ke Petani Lain",
-    cls: "agri-guardrail-red",
+    cls: "m3-guard-red",
   },
   REJECTED: {
     hulu: "Pesanan Dibatalkan",
     hilir: "Dialihkan ke Petani Lain",
-    cls: "agri-guardrail-red",
+    cls: "m3-guard-red",
   },
   COMPLETED: {
-    hulu: "Selesai & Dana Cair",
-    hilir: "Selesai & Nota Terbit",
-    cls: "bg-[#0D2914] text-[#86E076] border border-[#0D2914]",
+    hulu: "Selesai dan Dana Cair",
+    hilir: "Selesai dan Nota Terbit",
+    cls: "m3-btn-primary-tonal",
   },
 };
 
@@ -127,11 +127,19 @@ export function StatusBadge({
 }) {
   const cfg = STATUS_DICT[status];
   const label = cfg ? cfg[mode] : status.replaceAll("_", " ");
-  const cls = cfg ? cfg.cls : "bg-[#F7F9F5] text-[#334738] border border-[#D8E0D4]";
+  const cls = cfg ? cfg.cls : "";
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-bold ${cls}`}
+      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${cls}`}
+      style={
+        !cfg
+          ? {
+              backgroundColor: "var(--m3-surface-low)",
+              color: "var(--m3-ink-sub)",
+            }
+          : undefined
+      }
     >
       {label}
     </span>
@@ -144,23 +152,29 @@ export function storageLabel(
 ): string {
   if (method === "COLD_STORAGE") {
     return mode === "hulu"
-      ? "Ruang Pendingin (Segar sekitar 10-12 hari)"
+      ? "Ruang Pendingin (segar 10-12 hari)"
       : "Ruang Pendingin";
   }
   if (method === "VENTILATED_SHADE") {
     return mode === "hulu"
-      ? "Teduh Berventilasi (Segar sekitar 7 hari)"
-      : "Simpan Teduh Berventilasi";
+      ? "Teduh Berventilasi (segar 7 hari)"
+      : "Teduh Berventilasi";
   }
   return mode === "hulu"
-    ? "Suhu Ruang (Segar sekitar 4 hari)"
-    : "Simpan Suhu Ruang";
+    ? "Suhu Ruang (segar 4 hari)"
+    : "Suhu Ruang";
 }
 
 export function commodityImage(slugOrName: string): string {
   const lower = (slugOrName || "").toLowerCase();
   if (lower.includes("cabai") || lower.includes("chili")) {
     return "/images/chili-harvest.jpg";
+  }
+  if (lower.includes("bawang")) {
+    return "/images/aerial-plots.jpg";
+  }
+  if (lower.includes("kentang")) {
+    return "/images/hero-lembang.jpg";
   }
   return "/images/produce-crates.jpg";
 }

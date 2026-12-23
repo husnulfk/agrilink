@@ -1,26 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
-  MessageCircle,
-  Store,
-  Tractor,
-  X,
-} from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
-import { buildAdminWhatsAppUrl } from "@/lib/api";
+import { ArrowLeft, MessageCircle, Moon, Sun } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
+import { buildAdminWhatsAppUrl } from "@/lib/api";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { user, login, logout } = useAuth();
+  const { dark, toggleDark, showSnack } = useTheme();
   const [email, setEmail] = useState("asep@petani.agrilink.id");
   const [password, setPassword] = useState("password123");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,7 +19,6 @@ export default function LoginPage() {
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
-  const [resetSent, setResetSent] = useState(false);
 
   useEffect(() => {
     if (!forgotOpen) return;
@@ -45,40 +34,36 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
+      showSnack("Berhasil masuk ke AgriLink Jabar");
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal masuk. Periksa email, kata sandi, atau koneksi internet Anda."
+          : "Gagal masuk. Periksa email, kata sandi, atau koneksi server."
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const quickLogin = async (demoEmail: string) => {
+  const quickLogin = async (demoEmail: string, label: string) => {
     setEmail(demoEmail);
     setPassword("password123");
     setError(null);
     setSubmitting(true);
     try {
       await login(demoEmail, "password123");
+      showSnack(`Berhasil masuk sebagai ${label}`);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal masuk ke akun demo. Periksa koneksi internet Anda lalu coba lagi."
+          : "Gagal masuk ke akun demo. Pastikan Backend berjalan di port 8080."
       );
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleRequestReset = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetEmail.trim()) return;
-    setResetSent(true);
   };
 
   const waResetUrl = buildAdminWhatsAppUrl(
@@ -86,171 +71,211 @@ export default function LoginPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F3F5F1] text-[#112416]">
-      <header className="sticky top-0 z-30 border-b border-[#D8E0D4] bg-white">
-        <div className="mx-auto max-w-[1060px] px-4 sm:px-6 py-3 lg:py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-3 min-h-12 lg:min-h-10 hover:opacity-90 transition">
-            <BrandLogo variant="mark" sizeClass="h-10 w-10 lg:h-9 lg:w-9 shrink-0" />
-            <div>
-              <div className="text-lg lg:text-base font-extrabold tracking-tight text-[#112416] leading-tight">
-                AgriLink Jabar
-              </div>
-              <div className="text-sm lg:text-xs text-[#4F6153] hidden sm:block">
-                Pasar Panen &amp; Pasokan Jawa Barat
-              </div>
-            </div>
+    <div className="min-h-screen flex flex-col">
+      {/* Standalone Clean Auth Top Bar (Zero Buyer/Farmer nav mixing) */}
+      <header
+        className="sticky top-0 z-30 px-4 sm:px-6 py-3"
+        style={{
+          backgroundColor: "var(--m3-surface-low)",
+          borderBottom: "1px solid var(--m3-divider)",
+        }}
+      >
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+          <Link href="/" className="inline-flex items-center no-underline">
+            <BrandLogo variant="full" sizeClass="w-8 h-8" />
           </Link>
-
           <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="min-h-12 lg:min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#C9D4C4] px-4 lg:px-3.5 text-base lg:text-sm font-bold text-[#112416] hover:bg-[#F7F9F5] transition"
+            <button
+              type="button"
+              onClick={toggleDark}
+              aria-label={dark ? "Mode terang" : "Mode gelap"}
+              className="w-11 h-11 rounded-full border-none cursor-pointer flex items-center justify-center"
+              style={{
+                backgroundColor: "var(--m3-surface)",
+                color: "var(--m3-ink)",
+              }}
             >
+              {dark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <Link href="/" className="m3-btn m3-btn-outlined" style={{ padding: "0 16px" }}>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Beranda</span>
             </Link>
-            <Link
-              href="/register"
-              className="min-h-12 lg:min-h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0D2914] px-4 lg:px-3.5 text-base lg:text-sm font-bold text-white hover:bg-[#13351A] transition"
-            >
-              <span>Daftar Akun</span>
+            <Link href="/register" className="m3-btn m3-btn-primary-tonal">
+              Daftar
             </Link>
           </div>
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-[1060px] p-4 sm:p-6">
-        <div className="agri-shell p-5 sm:p-6 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-center max-w-md mx-auto w-full py-2">
-            <h1 className="text-3xl lg:text-2xl font-extrabold text-[#112416] tracking-tight">
+      <main
+        id="main-content"
+        className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12"
+      >
+        <div
+          className="w-full max-w-md p-6 sm:p-8 rounded-[28px] space-y-6"
+          style={{
+            backgroundColor: "var(--m3-surface)",
+            boxShadow: "var(--m3-elev-1)",
+          }}
+        >
+          <div className="space-y-1.5">
+            <h1 className="text-2xl sm:text-3xl font-medium m-0">
               Masuk ke AgriLink Jabar
             </h1>
-            <p className="text-base lg:text-sm text-[#334738] mt-1">
-              Akses akun Petani atau Buyer Bisnis Anda.
+            <p className="text-base m-0" style={{ color: "var(--m3-ink-sub)" }}>
+              Gunakan akun Petani atau Buyer Bisnis Anda.
             </p>
+          </div>
 
-            {error ? (
-              <div
-                role="alert"
-                className="mt-5 rounded-2xl agri-guardrail-red px-4 py-3.5 text-base font-bold"
-              >
-                {error}
-              </div>
-            ) : null}
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          {user ? (
+            <div
+              className="p-4 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 text-sm"
+              style={{
+                backgroundColor: "var(--m3-primary-container)",
+                color: "var(--m3-on-primary-container)",
+              }}
+            >
               <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-base font-bold text-[#112416] mb-1.5"
+                Aktif sebagai <strong>{user.name}</strong> (
+                {user.role === "FARMER" ? "Petani" : "Pembeli"})
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={user.role === "FARMER" ? "/farmer" : "/buyer"}
+                  className="font-medium underline"
+                  style={{ color: "inherit" }}
                 >
-                  Email Terdaftar
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 font-medium text-[#112416] focus:border-[#0D2914]"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-base font-bold text-[#112416]"
-                  >
-                    Kata Sandi
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetEmail(email);
-                      setResetSent(false);
-                      setForgotOpen(true);
-                    }}
-                    className="min-h-12 px-2 text-sm font-bold text-[#164E1C] underline cursor-pointer"
-                  >
-                    Lupa kata sandi?
-                  </button>
-                </div>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="agri-control w-full border-2 border-[#C9D4C4] bg-white pl-4 pr-14 text-[#112416] focus:border-[#0D2914]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-12 min-w-12 flex items-center justify-center rounded-xl text-[#334738] hover:bg-[#F7F9F5] cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="agri-control w-full bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold cursor-pointer inline-flex items-center justify-center gap-2 transition disabled:opacity-60"
-              >
-                <span>{submitting ? "Memverifikasi..." : "Masuk Sekarang"}</span>
-                <ArrowRight className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
-              </button>
-            </form>
-
-            <div className="mt-6 pt-5 border-t border-[#E6ECE3] space-y-3">
-              <div className="text-sm font-bold text-[#4F6153]">
-                Masuk Cepat Akun Uji Coba
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  Buka Ruang Kerja
+                </Link>
                 <button
                   type="button"
-                  disabled={submitting}
-                  onClick={() => quickLogin("asep@petani.agrilink.id")}
-                  className="agri-control agri-guardrail-green px-4 text-sm font-extrabold hover:opacity-90 transition cursor-pointer inline-flex items-center justify-center gap-2"
+                  onClick={logout}
+                  className="bg-transparent border-none font-medium underline cursor-pointer p-0 text-sm"
+                  style={{ color: "inherit" }}
                 >
-                  <Tractor className="w-5 h-5" aria-hidden="true" />
-                  <span>Petani (Pak Asep)</span>
+                  Keluar
                 </button>
+              </div>
+            </div>
+          ) : null}
+
+          {error ? (
+            <div role="alert" className="p-4 rounded-2xl m3-guard-red text-sm font-medium">
+              {error}
+            </div>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="loginEmail"
+                className="text-sm font-medium block"
+                style={{ color: "var(--m3-ink-sub)" }}
+              >
+                Email Terdaftar
+              </label>
+              <input
+                id="loginEmail"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@email.com"
+                className="m3-input w-full"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="loginPw"
+                  className="text-sm font-medium"
+                  style={{ color: "var(--m3-ink-sub)" }}
+                >
+                  Kata Sandi
+                </label>
                 <button
                   type="button"
-                  disabled={submitting}
-                  onClick={() => quickLogin("sundarasa@buyer.agrilink.id")}
-                  className="agri-control bg-[#F7F9F5] border-2 border-[#C9D4C4] px-4 text-sm font-extrabold text-[#112416] hover:bg-[#EDF6E8] transition cursor-pointer inline-flex items-center justify-center gap-2"
+                  onClick={() => {
+                    setResetEmail(email);
+                    setForgotOpen(true);
+                  }}
+                  className="bg-transparent border-none text-sm font-medium cursor-pointer p-0"
+                  style={{ color: "var(--m3-primary)" }}
                 >
-                  <Store className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
-                  <span>Buyer (Sunda Rasa)</span>
+                  Lupa kata sandi?
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="loginPw"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="m3-input flex-1 min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="m3-btn m3-btn-outlined shrink-0"
+                  style={{ padding: "0 16px" }}
+                >
+                  {showPassword ? "Sembunyi" : "Lihat"}
                 </button>
               </div>
             </div>
 
-            <p className="mt-6 text-center text-base text-[#334738]">
-              Belum punya akun?{" "}
-              <Link href="/register" className="font-extrabold text-[#164E1C] underline">
-                Daftar Akun Baru
-              </Link>
-            </p>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="m3-btn m3-btn-filled w-full"
+            >
+              {submitting ? "Memverifikasi..." : "Masuk Sekarang"}
+            </button>
+          </form>
+
+          {/* Akun Uji Coba Cepat */}
+          <div className="m3-section-rule space-y-3">
+            <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
+              Masuk Cepat Akun Demo
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() =>
+                  quickLogin("asep@petani.agrilink.id", "Petani Kang Asep")
+                }
+                className="m3-btn m3-btn-primary-tonal w-full"
+              >
+                Petani (Kang Asep)
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() =>
+                  quickLogin("sundarasa@buyer.agrilink.id", "Pembeli Sunda Rasa")
+                }
+                className="m3-btn m3-btn-tonal w-full"
+              >
+                Buyer (Sunda Rasa)
+              </button>
+            </div>
           </div>
 
-          <div className="hidden lg:block lg:col-span-6 relative lg:min-h-[480px] rounded-2xl overflow-hidden border border-[#D8E0D4]">
-            <Image
-              src="/images/hero-lembang.jpg"
-              alt="Lahan pertanian hortikultura di Lembang Jawa Barat"
-              fill
-              priority
-              sizes="50vw"
-              className="object-cover"
-            />
+          <div className="text-center text-base" style={{ color: "var(--m3-ink-sub)" }}>
+            Belum punya akun?{" "}
+            <Link
+              href="/register"
+              className="font-medium underline"
+              style={{ color: "var(--m3-primary)" }}
+            >
+              Daftar Akun Baru
+            </Link>
           </div>
         </div>
       </main>
@@ -260,101 +285,55 @@ export default function LoginPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="forgot-title"
-          className="fixed inset-0 z-50 bg-[#08190C]/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setForgotOpen(false);
+          }}
         >
-          <div className="bg-white border-2 border-[#C9D4C4] rounded-[22px] w-full max-w-md p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#EDF6E8] text-[#164E1C] flex items-center justify-center shrink-0">
-                  <KeyRound className="w-6 h-6" aria-hidden="true" />
-                </div>
-                <div>
-                  <h2 id="forgot-title" className="text-lg font-extrabold text-[#112416]">
-                    Bantuan Reset Kata Sandi
-                  </h2>
-                  <p className="text-sm text-[#4F6153]">
-                    Hubungi Admin WhatsApp untuk pemulihan akses akun.
-                  </p>
-                </div>
-              </div>
+          <div
+            className="w-full max-w-[390px] p-6 rounded-[28px] space-y-4"
+            style={{
+              backgroundColor: "var(--m3-surface-low)",
+              color: "var(--m3-ink)",
+              boxShadow: "var(--m3-elev-3)",
+            }}
+          >
+            <h2 id="forgot-title" className="text-xl font-medium m-0">
+              Bantuan Reset Kata Sandi
+            </h2>
+            <p
+              className="text-base leading-relaxed m-0"
+              style={{ color: "var(--m3-ink-sub)" }}
+            >
+              Hubungi WhatsApp Admin AgriLink Jabar untuk verifikasi dan pemulihan kata sandi akun Anda.
+            </p>
+            <input
+              type="email"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="nama@email.com"
+              aria-label="Email akun terdaftar"
+              className="m3-input w-full"
+            />
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setForgotOpen(false)}
-                aria-label="Tutup dialog"
-                className="min-h-12 min-w-12 rounded-xl border border-[#D8E0D4] text-[#112416] hover:bg-[#F7F9F5] flex items-center justify-center cursor-pointer"
+                className="m3-btn m3-btn-text"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                Batal
               </button>
+              <a
+                href={waResetUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="m3-btn m3-btn-filled"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                <span>Hubungi WA Admin</span>
+              </a>
             </div>
-
-            {resetSent ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl agri-guardrail-green p-4 space-y-1.5 text-sm">
-                  <div className="font-extrabold text-base flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                    <span>Siap Diverifikasi Admin</span>
-                  </div>
-                  <p>
-                    Lanjutkan pesan WhatsApp ke Admin AgriLink Jabar untuk verifikasi akun{" "}
-                    <strong>{resetEmail}</strong>.
-                  </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <a
-                    href={waResetUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="agri-control flex-1 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold inline-flex items-center justify-center gap-2 px-4"
-                  >
-                    <MessageCircle className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
-                    <span>Hubungi WhatsApp Admin</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setForgotOpen(false)}
-                    className="agri-control px-4 border-2 border-[#C9D4C4] text-base font-bold text-[#112416] cursor-pointer"
-                  >
-                    Tutup
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleRequestReset} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="reset-email"
-                    className="block text-base font-bold text-[#112416] mb-1.5"
-                  >
-                    Email Akun Terdaftar
-                  </label>
-                  <input
-                    id="reset-email"
-                    type="email"
-                    required
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                    placeholder="nama@email.com"
-                    className="agri-control w-full border-2 border-[#C9D4C4] bg-white px-4 text-base text-[#112416] focus:border-[#0D2914]"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setForgotOpen(false)}
-                    className="agri-control px-4 border-2 border-[#C9D4C4] text-base font-bold text-[#112416] cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="agri-control px-5 bg-[#0D2914] hover:bg-[#13351A] text-white text-base font-extrabold cursor-pointer"
-                  >
-                    Lanjutkan
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         </div>
       ) : null}

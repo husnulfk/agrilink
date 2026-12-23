@@ -2,17 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  MessageCircle,
-  Plus,
-  RefreshCw,
-  Repeat,
-} from "lucide-react";
+import { Check, Plus, RefreshCw, Repeat, Star } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ReviewDialog } from "@/components/ReviewDialog";
 import { StatusBadge, formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
-import { buildAdminWhatsAppUrl, buyerApi, formatRupiah } from "@/lib/api";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { useTheme } from "@/context/ThemeContext";
+import { buyerApi, formatRupiah } from "@/lib/api";
+import { normalizeSlug } from "@/lib/marketplace";
 import type { BuyerOrderSummary } from "@/types/api";
 
 const STEPS = ["Pesanan Dibuat", "Konfirmasi Petani", "Siap Panen", "Nota Terbit"];
@@ -20,26 +18,19 @@ const STEPS = ["Pesanan Dibuat", "Konfirmasi Petani", "Siap Panen", "Nota Terbit
 function stepIndex(status: string): number {
   if (status === "COMPLETED") return 3;
   if (status === "CONFIRMED_FOR_HARVEST") return 2;
-  if (status === "WAITING_FARMER_CONFIRMATION") return 1;
-  return 0;
-}
-
-function commodityToSlug(name: string): string {
-  const low = (name || "").toLowerCase();
-  if (low.includes("rawit")) return "cabai_rawit_merah";
-  if (low.includes("cabai")) return "cabai_merah_keriting";
-  if (low.includes("tomat")) return "tomat_merah";
-  if (low.includes("bawang")) return "bawang_merah";
-  if (low.includes("kentang")) return "kentang";
-  return "cabai_merah_keriting";
+  return 1;
 }
 
 export default function BuyerOrdersPage() {
   const { user } = useAuth();
+  const { products, orderMeta, submitProductReview } = useMarketplace();
+  const { dark, showSnack } = useTheme();
+
   const [orders, setOrders] = useState<BuyerOrderSummary[]>([]);
   const [filter, setFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reviewOrder, setReviewOrder] = useState<BuyerOrderSummary | null>(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -60,50 +51,35 @@ export default function BuyerOrdersPage() {
 
   useEffect(() => {
     if (user?.role === "BUYER") {
-      loadOrders();
+      Promise.resolve().then(() => loadOrders());
     }
   }, [user, loadOrders]);
 
   const filtered =
     filter === "ALL" ? orders : orders.filter((o) => o.order_status === filter);
 
+  const reviewProduct = reviewOrder
+    ? products.find((p) => p.slug === normalizeSlug(reviewOrder.commodity)) || products[0]
+    : null;
+
   return (
-    <AppShell requiredRole="BUYER" badgeCount={orders.length}>
+    <AppShell requiredRole="BUYER" badgeCount={orders.length} showTopBar={false}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#112416]">
-            Riwayat Pesanan &amp; Nota
-          </h1>
-          <p className="text-base lg:text-sm text-[#4F6153] mt-0.5">
-            Pantau pengiriman, pesan ulang bahan baku rutin, dan unduh nota.
-          </p>
+          <h1 className="text-2xl font-medium m-0">Riwayat Pesanan dan Nota</h1>
+          <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
+            Pantau status pengiriman, timbang aktual, dan beri ulasan petani
+          </div>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={buildAdminWhatsAppUrl(
-              `Halo Admin AgriLink Jabar, saya ${user?.name || "Buyer"} butuh bantuan terkait riwayat pesanan.`
-            )}
-            target="_blank"
-            rel="noreferrer"
-            className="agri-control px-4 bg-[#EDF6E8] border-2 border-[#A8D69E] text-[#164E1C] text-base lg:text-sm font-bold inline-flex items-center gap-2"
-          >
-            <MessageCircle className="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true" />
-            <span>Hubungi WhatsApp Admin</span>
-          </a>
-          <Link
-            href="/buyer"
-            className="agri-control px-5 lg:px-4 bg-[#0D2914] hover:bg-[#13351A] text-white text-base lg:text-sm font-extrabold inline-flex items-center gap-2"
-          >
-            <Plus className="w-5 h-5 lg:w-4 lg:h-4 text-[#86E076]" aria-hidden="true" />
-            <span>Pesan Barang Baru</span>
-          </Link>
-        </div>
+        <Link href="/buyer" className="m3-btn m3-btn-filled">
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>Pesan Bahan Baku</span>
+        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2">
         {[
-          ["ALL", "Semua"],
+          ["ALL", `Semua (${orders.length})`],
           ["WAITING_FARMER_CONFIRMATION", "Menunggu Konfirmasi"],
           ["CONFIRMED_FOR_HARVEST", "Siap Panen"],
           ["COMPLETED", "Selesai"],
@@ -113,101 +89,143 @@ export default function BuyerOrdersPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`min-h-12 lg:min-h-10 px-4 lg:px-3.5 rounded-xl text-base lg:text-sm font-bold cursor-pointer transition border-2 ${
-              filter === key
-                ? "bg-[#0D2914] text-white border-[#0D2914]"
-                : "bg-white text-[#112416] border-[#C9D4C4] hover:bg-[#EDF6E8]"
-            }`}
+            className={`m3-chip ${filter === key ? "active" : ""}`}
           >
-            {label}
+            {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+            <span>{label}</span>
           </button>
         ))}
       </div>
 
       {loadError ? (
-        <div role="alert" className="rounded-2xl agri-guardrail-red p-5 space-y-3">
-          <div className="text-base font-extrabold">{loadError}</div>
+        <div role="alert" className="p-5 rounded-[24px] m3-guard-red space-y-3">
+          <div className="text-base font-medium">{loadError}</div>
           <button
             type="button"
             onClick={loadOrders}
-            className="agri-control px-5 bg-[#8F1717] text-white text-base font-bold inline-flex items-center gap-2 cursor-pointer"
+            className="m3-btn"
+            style={{ backgroundColor: "var(--m3-red-ink)", color: "#FFFFFF" }}
           >
-            <RefreshCw className="w-5 h-5" aria-hidden="true" />
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
             <span>Coba Muat Ulang</span>
           </button>
         </div>
       ) : null}
 
       {loading ? (
-        <div className="space-y-4" aria-busy="true">
+        <div className="m3-group" aria-busy="true">
           {[1, 2].map((i) => (
-            <div key={i} className="agri-card p-5 space-y-3">
-              <div className="h-6 w-52 rounded bg-[#E6ECE3] animate-pulse" />
-              <div className="h-5 w-72 rounded bg-[#E6ECE3] animate-pulse" />
+            <div key={i} className="m3-group-item space-y-3">
+              <div
+                className="h-5 w-48 rounded-lg animate-pulse"
+                style={{ backgroundColor: "var(--m3-surface-mid)" }}
+              />
+              <div
+                className="h-4 w-72 rounded-lg animate-pulse"
+                style={{ backgroundColor: "var(--m3-surface-mid)" }}
+              />
             </div>
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="agri-card p-8 text-center space-y-4">
-          <div className="text-base text-[#334738]">
-            Belum ada pesanan pada kategori ini.
+        <div className="py-12 text-center space-y-3">
+          <div className="text-lg font-medium">
+            Belum ada pesanan di kategori ini
           </div>
-          <Link
-            href="/buyer"
-            className="inline-flex agri-control items-center gap-2 px-6 bg-[#0D2914] text-white text-base font-extrabold"
-          >
-            <Plus className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
-            <span>Buat Pesanan Pertama</span>
-          </Link>
+          {filter !== "ALL" ? (
+            <button
+              type="button"
+              onClick={() => setFilter("ALL")}
+              className="m3-btn m3-btn-tonal"
+            >
+              Tampilkan Semua
+            </button>
+          ) : (
+            <Link href="/buyer" className="m3-btn m3-btn-filled">
+              Pesan Bahan Baku
+            </Link>
+          )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="m3-group">
           {filtered.map((o) => {
+            const slug = normalizeSlug(o.commodity);
+            const p = products.find((item) => item.slug === slug) || products[0];
             const idx = stepIndex(o.order_status);
+            const reviewed = Boolean(orderMeta[o.order_id]?.reviewed);
             const reorderHref = `/buyer?commodity=${encodeURIComponent(
-              commodityToSlug(o.commodity)
+              slug
             )}&kg=${encodeURIComponent(o.total_volume_kg)}&price=${encodeURIComponent(
               o.agreed_price_per_kg
-            )}`;
+            )}&view=checkout`;
+
             return (
-              <div key={o.order_id} className="agri-card bg-white p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-code text-sm font-bold text-[#4F6153]">
-                        {o.invoice_number}
-                      </span>
-                      <StatusBadge status={o.order_status} mode="hilir" />
+              <div key={o.order_id} className="m3-group-item space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {p ? (
+                      <div
+                        className="photo-tile w-16 h-16 rounded-2xl shrink-0"
+                        style={{ backgroundColor: dark ? p.bgDark : p.bg }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnail */}
+                        <img src={p.img} alt={o.commodity} />
+                      </div>
+                    ) : null}
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={o.order_status} mode="hilir" />
+                        <span
+                          className="num text-xs"
+                          style={{ color: "var(--m3-ink-muted)" }}
+                        >
+                          {o.invoice_number}
+                        </span>
+                      </div>
+                      <div className="text-lg font-medium truncate">
+                        {o.total_volume_kg} kg {o.commodity}
+                      </div>
+                      <div
+                        className="text-sm"
+                        style={{ color: "var(--m3-ink-sub)" }}
+                      >
+                        {o.origin_area} ({formatDateIndo(o.delivery_date)})
+                      </div>
                     </div>
-                    <h2 className="text-xl font-extrabold text-[#112416]">
-                      {o.commodity} •{" "}
-                      <span className="font-mono-code">{o.total_volume_kg} kg</span>
-                    </h2>
-                    <p className="text-base text-[#334738]">
-                      Asal: <strong>{o.origin_area}</strong> ({o.farmer_count} petani) • Kirim{" "}
-                      <strong>{formatDateIndo(o.delivery_date)}</strong>
-                    </p>
                   </div>
-                  <div className="text-left sm:text-right">
-                    <div className="text-sm font-semibold text-[#4F6153]">Total Transaksi</div>
-                    <div className="font-mono-code text-2xl font-extrabold text-[#164E1C]">
+
+                  <div className="sm:text-right">
+                    <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
+                      Total Transaksi
+                    </div>
+                    <div
+                      className="num text-xl font-semibold"
+                      style={{ color: "var(--m3-primary)" }}
+                    >
                       {formatRupiah(o.total_amount)}
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                {/* 4-Step Progress Tracker */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {STEPS.map((st, sIdx) => (
-                    <div key={st} className="space-y-1.5">
+                    <div key={st} className="space-y-1">
                       <div
-                        className={`h-2.5 rounded-full ${
-                          sIdx <= idx ? "agri-bar-active" : "bg-[#E6ECE3]"
-                        }`}
+                        className="h-1.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            sIdx <= idx
+                              ? "var(--m3-primary)"
+                              : "var(--m3-surface-high)",
+                        }}
                       />
                       <div
-                        className={`text-sm font-bold ${
-                          sIdx <= idx ? "text-[#112416]" : "text-[#56685A]"
-                        }`}
+                        className={`text-xs ${sIdx <= idx ? "font-medium" : ""}`}
+                        style={{
+                          color:
+                            sIdx <= idx ? "var(--m3-ink)" : "var(--m3-ink-muted)",
+                        }}
                       >
                         {st}
                       </div>
@@ -215,27 +233,45 @@ export default function BuyerOrdersPage() {
                   ))}
                 </div>
 
-                <div className="pt-3 border-t border-[#E6ECE3] flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-base text-[#334738]">
-                    Harga disepakati:{" "}
-                    <strong className="font-mono-code text-lg font-extrabold text-[#112416]">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 pt-2"
+                  style={{ borderTop: "1px solid var(--m3-divider)" }}
+                >
+                  <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    Harga disepakati{" "}
+                    <strong className="num" style={{ color: "var(--m3-ink)" }}>
                       {formatRupiah(o.agreed_price_per_kg)}/kg
                     </strong>
                   </span>
-                  <div className="flex flex-wrap gap-2.5">
-                    <Link
-                      href={reorderHref}
-                      className="agri-control px-4 inline-flex items-center gap-2 border-2 border-[#C9D4C4] bg-white text-base font-bold text-[#112416] hover:bg-[#EDF6E8]"
-                    >
-                      <Repeat className="w-5 h-5 text-[#164E1C]" aria-hidden="true" />
+                  <div className="flex flex-wrap gap-2">
+                    {o.order_status === "COMPLETED" && !reviewed ? (
+                      <button
+                        type="button"
+                        onClick={() => setReviewOrder(o)}
+                        className="m3-btn m3-btn-primary-tonal"
+                      >
+                        <Star
+                          className="w-4 h-4 fill-current"
+                          style={{ color: "#E3A008" }}
+                          aria-hidden="true"
+                        />
+                        <span>Beri Ulasan</span>
+                      </button>
+                    ) : reviewed ? (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 min-h-[48px] rounded-full text-sm font-medium m3-guard-green">
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        <span>Sudah Diulas</span>
+                      </span>
+                    ) : null}
+                    <Link href={reorderHref} className="m3-btn m3-btn-outlined">
+                      <Repeat className="w-4 h-4" aria-hidden="true" />
                       <span>Pesan Lagi</span>
                     </Link>
                     <Link
                       href={`/buyer/orders/${o.order_id}`}
-                      className="agri-control px-5 inline-flex items-center gap-2 bg-[#0D2914] text-white text-base font-extrabold hover:bg-[#13351A]"
+                      className="m3-btn m3-btn-filled"
                     >
-                      <span>Buka Nota</span>
-                      <ArrowRight className="w-5 h-5 text-[#86E076]" aria-hidden="true" />
+                      Buka Nota
                     </Link>
                   </div>
                 </div>
@@ -244,6 +280,25 @@ export default function BuyerOrdersPage() {
           })}
         </div>
       )}
+
+      <ReviewDialog
+        open={Boolean(reviewOrder && reviewProduct)}
+        productName={reviewProduct?.name || reviewOrder?.commodity || ""}
+        farmerName={reviewProduct?.farmerName || "Petani Mitra Jabar"}
+        onSubmit={(rating, text) => {
+          if (!reviewOrder) return;
+          submitProductReview({
+            orderId: reviewOrder.order_id,
+            slug: normalizeSlug(reviewOrder.commodity),
+            buyerName: user?.name || "Buyer Bisnis",
+            rating,
+            text,
+          });
+          showSnack(`Ulasan untuk ${reviewOrder.commodity} berhasil dikirim`);
+          setReviewOrder(null);
+        }}
+        onCancel={() => setReviewOrder(null)}
+      />
     </AppShell>
   );
 }

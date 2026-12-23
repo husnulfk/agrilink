@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { AlertTriangle, Check, X } from "lucide-react";
 
 export interface ConfirmSummaryItem {
   label: string;
@@ -49,64 +48,48 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#08190C]/65 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
     >
-      <div className="bg-white border-2 border-[#C9D4C4] rounded-[22px] w-full max-w-md p-6 shadow-2xl space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                tone === "warning"
-                  ? "bg-[#FFF3C4] text-[#6E4B00]"
-                  : "bg-[#E4F6E0] text-[#164E1C]"
-              }`}
-            >
-              {tone === "warning" ? (
-                <AlertTriangle className="w-6 h-6" aria-hidden="true" />
-              ) : (
-                <Check className="w-6 h-6" aria-hidden="true" />
-              )}
-            </div>
-            <div>
-              <h2
-                id="confirm-dialog-title"
-                className="text-xl font-extrabold text-[#112416] leading-snug"
-              >
-                {title}
-              </h2>
-              <p className="text-base text-[#334738] mt-1 leading-relaxed">
-                {description}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            aria-label="Tutup dialog konfirmasi"
-            className="min-h-12 min-w-12 rounded-xl border border-[#D8E0D4] bg-white text-[#112416] hover:bg-[#F7F9F5] flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </div>
+      <div
+        className="w-full max-w-[400px] p-6 space-y-4 rounded-[28px]"
+        style={{
+          backgroundColor: "var(--m3-surface-low)",
+          color: "var(--m3-ink)",
+          boxShadow: "var(--m3-elev-3)",
+        }}
+      >
+        <h2 id="confirm-dialog-title" className="text-xl font-medium m-0">
+          {title}
+        </h2>
+        <p
+          className="text-base leading-relaxed m-0"
+          style={{ color: "var(--m3-ink-sub)" }}
+        >
+          {description}
+        </p>
 
         {items.length > 0 ? (
-          <dl className="rounded-2xl bg-[#F7F9F5] border border-[#D8E0D4] p-4 space-y-2.5">
+          <dl className="m3-group pt-1">
             {items.map((item) => (
               <div
                 key={item.label}
-                className="flex items-baseline justify-between gap-3 text-base"
+                className="m3-group-item flex items-baseline justify-between gap-3 text-sm"
               >
-                <dt className="text-[#4F6153] font-medium">{item.label}</dt>
+                <dt style={{ color: "var(--m3-ink-sub)" }}>{item.label}</dt>
                 <dd
-                  className={`text-right font-bold tabular-nums ${
-                    item.highlight
-                      ? "text-lg font-extrabold text-[#164E1C]"
-                      : "text-[#112416]"
+                  className={`text-right num ${
+                    item.highlight ? "text-base font-semibold" : "font-medium"
                   }`}
+                  style={{
+                    color: item.highlight ? "var(--m3-primary)" : "var(--m3-ink)",
+                  }}
                 >
                   {item.value}
                 </dd>
@@ -115,12 +98,12 @@ export function ConfirmDialog({
           </dl>
         ) : null}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="agri-control px-5 border-2 border-[#C9D4C4] bg-white text-[#112416] text-base font-bold hover:bg-[#F7F9F5] cursor-pointer disabled:opacity-50"
+            className="m3-btn m3-btn-text"
           >
             {cancelLabel}
           </button>
@@ -129,11 +112,15 @@ export function ConfirmDialog({
             disabled={busy}
             aria-busy={busy}
             onClick={onConfirm}
-            className={`agri-control px-5 text-base font-extrabold cursor-pointer disabled:opacity-60 ${
+            className="m3-btn m3-btn-filled"
+            style={
               tone === "warning"
-                ? "bg-[#6E4B00] hover:bg-[#5A3D00] text-white"
-                : "bg-[#0D2914] hover:bg-[#13351A] text-white"
-            }`}
+                ? {
+                    backgroundColor: "var(--m3-yellow-ink)",
+                    color: "#FFFFFF",
+                  }
+                : undefined
+            }
           >
             {busy ? "Memproses..." : confirmLabel}
           </button>

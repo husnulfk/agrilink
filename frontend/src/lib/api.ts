@@ -96,14 +96,21 @@ export async function apiFetch<T>(
   const { auth = true, retry = true, headers, ...rest } = options;
   const token = auth ? getAccessToken() : null;
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...rest,
+      headers: {
+        "Content-Type": "application/json",
+        ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    });
+  } catch {
+    throw new Error(
+      "Tidak dapat terhubung ke server AgriLink (pastikan Backend berjalan di port 8080)."
+    );
+  }
 
   if (res.status === 401 && auth && retry) {
     const refreshed = await tryRefreshToken();
@@ -113,10 +120,21 @@ export async function apiFetch<T>(
     clearTokens();
   }
 
-  const json: ApiResponse<T> = await res.json();
+  let json: ApiResponse<T> | null = null;
+  try {
+    json = (await res.json()) as ApiResponse<T>;
+  } catch {
+    json = null;
+  }
+
   if (!res.ok) {
-    const prefix = json.error_code ? `[${json.error_code}] ` : "";
-    throw new Error(`${prefix}${json.message || `Request gagal (${res.status})`}`);
+    const prefix = json?.error_code ? `[${json.error_code}] ` : "";
+    throw new Error(
+      `${prefix}${json?.message || `Permintaan gagal (${res.status}).`}`
+    );
+  }
+  if (!json) {
+    throw new Error("Respons server tidak valid.");
   }
   return json;
 }

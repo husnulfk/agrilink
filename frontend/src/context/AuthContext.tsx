@@ -8,7 +8,7 @@ import type { User, UserRole } from "@/types/api";
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, redirectTo?: string | null) => Promise<void>;
   register: (payload: {
     name: string;
     email: string;
@@ -31,39 +31,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    const token = getAccessToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    authApi
-      .me()
-      .then((res) => setUser(res.data))
-      .catch(() => {
+    let active = true;
+    const init = async () => {
+      const token = getAccessToken();
+      if (!token) {
+        if (active) setLoading(false);
+        return;
+      }
+      try {
+        const res = await authApi.me();
+        if (active) setUser(res.data);
+      } catch {
         clearTokens();
-        setUser(null);
-      })
-      .finally(() => setLoading(false));
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const res = await authApi.signIn(email, password);
+  const login = async (
+    email: string,
+    password: string,
+    redirectTo?: string | null
+  ) => {
+    const res = await authApi.signIn(email.trim(), password);
     saveTokens(res.data.tokens.access_token, res.data.tokens.refresh_token);
     setUser(res.data.user);
-    router.push(res.data.user.role === "FARMER" ? "/farmer" : "/buyer");
+    if (redirectTo === null) return;
+    if (redirectTo) {
+      router.replace(redirectTo);
+      return;
+    }
+    router.replace(res.data.user.role === "FARMER" ? "/farmer" : "/");
   };
 
   const register = async (payload: Parameters<AuthContextValue["register"]>[0]) => {
-    const res = await authApi.signUp(payload);
+    const res = await authApi.signUp({
+      ...payload,
+      name: payload.name.trim(),
+      email: payload.email.trim(),
+      phone: payload.phone.trim(),
+    });
     saveTokens(res.data.tokens.access_token, res.data.tokens.refresh_token);
     setUser(res.data.user);
-    router.push(res.data.user.role === "FARMER" ? "/farmer" : "/buyer");
+    router.replace(res.data.user.role === "FARMER" ? "/farmer" : "/buyer");
   };
 
   const logout = () => {
     clearTokens();
     setUser(null);
-    router.push("/login");
+    router.replace("/login");
   };
 
   return (

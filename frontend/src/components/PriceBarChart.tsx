@@ -8,25 +8,47 @@ import { formatDateIndo } from "@/components/StatusBadges";
 interface PriceBarChartProps {
   benchmark: MarketBenchmark | null;
   bidPrice?: number | null;
+  flat?: boolean;
 }
 
-export function PriceBarChart({ benchmark, bidPrice }: PriceBarChartProps) {
+export function PriceBarChart({
+  benchmark,
+  bidPrice,
+  flat = false,
+}: PriceBarChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
   if (!benchmark || !benchmark.price_trend_7d?.length) {
     return (
-      <div className="agri-card p-5 space-y-3" aria-busy="true">
-        <div className="h-6 w-48 rounded-lg bg-[#E6ECE3] animate-pulse" />
-        <div className="grid grid-cols-7 gap-2 items-end h-[140px]">
+      <div
+        className={flat ? "space-y-3" : "p-5 rounded-[24px] space-y-3"}
+        style={
+          flat
+            ? undefined
+            : {
+                backgroundColor: "var(--m3-surface)",
+                boxShadow: "var(--m3-elev-1)",
+              }
+        }
+        aria-busy="true"
+      >
+        <div
+          className="h-7 w-44 rounded-lg animate-pulse"
+          style={{ backgroundColor: "var(--m3-surface-mid)" }}
+        />
+        <div className="grid grid-cols-7 gap-2 items-end h-32">
           {[45, 62, 54, 70, 66, 80, 74].map((h, i) => (
             <div
               key={i}
-              className="rounded-t-xl bg-[#E6ECE3] animate-pulse"
-              style={{ height: `${h}%` }}
+              className="rounded-t-xl animate-pulse"
+              style={{
+                height: `${h}%`,
+                backgroundColor: "var(--m3-surface-mid)",
+              }}
             />
           ))}
         </div>
-        <p className="text-sm text-[#4F6153]">
+        <p className="text-sm m-0" style={{ color: "var(--m3-ink-muted)" }}>
           Memuat grafik harga pasar Jawa Barat...
         </p>
       </div>
@@ -50,37 +72,57 @@ export function PriceBarChart({ benchmark, bidPrice }: PriceBarChartProps) {
   const ratioPct =
     bidPrice && benchmark.producer_price_per_kg > 0
       ? Math.round((bidPrice / benchmark.producer_price_per_kg) * 100)
-      : 100;
+      : null;
 
   return (
-    <div className="agri-card p-5 space-y-4">
+    <div
+      className={flat ? "space-y-4" : "p-5 rounded-[24px] space-y-4"}
+      style={
+        flat
+          ? undefined
+          : {
+              backgroundColor: "var(--m3-surface)",
+              boxShadow: "var(--m3-elev-1)",
+            }
+      }
+    >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <div className="flex items-baseline gap-2">
-            <span className="font-mono-code text-2xl font-extrabold text-[#112416]">
+            <span
+              className="num text-2xl sm:text-3xl font-semibold"
+              style={{ color: "var(--m3-primary)" }}
+            >
               {formatRupiah(activePoint.producer_price)}
             </span>
-            <span className="text-sm text-[#4F6153] font-semibold">
-              / kg petani
+            <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+              per kg petani
             </span>
           </div>
-          <div className="text-sm text-[#334738] mt-1">
+          <div className="text-sm mt-1" style={{ color: "var(--m3-ink-sub)" }}>
             Harga Pasar Konsumen:{" "}
-            <strong className="font-mono-code text-base font-extrabold text-[#164E1C]">
+            <strong className="num font-semibold" style={{ color: "var(--m3-ink)" }}>
               {formatRupiah(activePoint.consumer_price)}/kg
             </strong>
           </div>
         </div>
-        <span className="font-mono-code text-sm font-bold text-[#164E1C] bg-[#EDF6E8] border border-[#A8D69E] px-3.5 py-1.5 rounded-full">
+
+        <span
+          className="num text-sm font-medium px-3.5 py-1.5 rounded-full"
+          style={{
+            backgroundColor: "var(--m3-surface-low)",
+            color: "var(--m3-ink-sub)",
+          }}
+        >
           {formatDateIndo(activePoint.date)}
         </span>
       </div>
 
-      <div className="grid grid-cols-7 gap-2 items-end h-[168px] pt-6">
+      <div className="grid grid-cols-7 gap-2 items-end h-36 pt-4">
         {points.map((pt, idx) => {
           const active = idx === activeIdx;
           const pct = Math.max(
-            30,
+            28,
             Math.min(
               100,
               Math.round(((pt.producer_price - minVal) / (maxVal - minVal)) * 100)
@@ -95,27 +137,32 @@ export function PriceBarChart({ benchmark, bidPrice }: PriceBarChartProps) {
               onClick={() => setSelectedIdx(idx)}
               aria-label={`Tanggal ${formatDateIndo(pt.date)}, harga petani ${formatRupiah(pt.producer_price)}`}
               aria-pressed={active}
-              className="flex flex-col items-center justify-end h-full gap-1.5 group cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-[#0D2914]"
+              className="flex flex-col items-center justify-end h-full gap-1.5 bg-transparent border-none p-0 cursor-pointer"
             >
               <div
-                className={`w-full rounded-t-xl flex items-start justify-center pt-1.5 transition-opacity duration-150 ${
-                  active
-                    ? "agri-bar-active ring-2 ring-[#164E1C]/35"
-                    : "agri-bar-muted group-hover:opacity-85"
-                }`}
-                style={{ height: `${pct}%` }}
+                className="w-full rounded-t-xl flex items-start justify-center pt-1.5 transition-opacity"
+                style={{
+                  height: `${pct}%`,
+                  backgroundColor: active
+                    ? "var(--m3-primary)"
+                    : "var(--m3-surface-mid)",
+                }}
               >
-                {active && idx === points.length - 1 ? (
-                  <span className="font-mono-code text-xs font-extrabold text-[#0D2914]">
+                {active && ratioPct !== null && idx === points.length - 1 ? (
+                  <span
+                    className="num text-xs font-semibold"
+                    style={{ color: "var(--m3-on-primary)" }}
+                  >
                     {ratioPct}%
                   </span>
                 ) : null}
               </div>
-
               <span
-                className={`font-mono-code text-sm ${
-                  active ? "font-extrabold text-[#0D2914]" : "font-semibold text-[#4F6153]"
-                }`}
+                className="num text-xs"
+                style={{
+                  color: active ? "var(--m3-ink)" : "var(--m3-ink-muted)",
+                  fontWeight: active ? 600 : 400,
+                }}
               >
                 {dayLabel}
               </span>
@@ -124,11 +171,15 @@ export function PriceBarChart({ benchmark, bidPrice }: PriceBarChartProps) {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#4F6153] pt-3 border-t border-[#E6ECE3]">
-        <span>Pilih tanggal untuk cek harga (Open Data Jabar)</span>
-        <span className="font-mono-code font-semibold">
-          Pembaruan {formatDateIndo(benchmark.last_updated)}
-        </span>
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 text-xs pt-3"
+        style={{
+          color: "var(--m3-ink-muted)",
+          borderTop: "1px solid var(--m3-divider)",
+        }}
+      >
+        <span>Pilih tanggal untuk cek acuan resmi Bapanas &amp; SILINDA Jabar</span>
+        <span className="num">Pembaruan {formatDateIndo(benchmark.last_updated)}</span>
       </div>
     </div>
   );
