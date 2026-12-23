@@ -104,6 +104,54 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	response.OK(c, user)
 }
 
+// PATCH /v1/auth/me
+func (h *AuthHandler) UpdateMe(c *gin.Context) {
+	userID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		Name                  *string  `json:"name"`
+		Phone                 *string  `json:"phone"`
+		District              *string  `json:"district"`
+		Regency               *string  `json:"regency"`
+		Lat                   *float64 `json:"lat"`
+		Lng                   *float64 `json:"lng"`
+		PreferredDeliverySlot  *string  `json:"preferred_delivery_slot"`
+		DefaultDeliveryAddress *string  `json:"default_delivery_address"`
+		DefaultDeliveryNote    *string  `json:"default_delivery_note"`
+		BankAccount            *string  `json:"bank_account"`
+		Bio                    *string  `json:"bio"`
+		ResponseTime          *string  `json:"response_time"`
+		HarvestWindow         *string  `json:"harvest_window"`
+		Facility              *string  `json:"facility"`
+		AvatarURL             *string  `json:"avatar_url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+	user, err := h.svc.UpdateProfile(c.Request.Context(), userID, service.UpdateProfileInput{
+		Name:                  req.Name,
+		Phone:                 req.Phone,
+		District:              req.District,
+		Regency:               req.Regency,
+		Lat:                   req.Lat,
+		Lng:                   req.Lng,
+		PreferredDeliverySlot:  req.PreferredDeliverySlot,
+		DefaultDeliveryAddress: req.DefaultDeliveryAddress,
+		DefaultDeliveryNote:    req.DefaultDeliveryNote,
+		BankAccount:            req.BankAccount,
+		Bio:                    req.Bio,
+		ResponseTime:          req.ResponseTime,
+		HarvestWindow:         req.HarvestWindow,
+		Facility:              req.Facility,
+		AvatarURL:             req.AvatarURL,
+	})
+	if err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.OK(c, user)
+}
+
 func handleAuthError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrEmailExists):

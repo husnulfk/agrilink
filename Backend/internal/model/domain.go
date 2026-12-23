@@ -42,11 +42,21 @@ const (
 	AllocStatusCompleted = "COMPLETED"
 )
 
+// Commodity categories for marketplace filtering.
+const (
+	CategoryCabai = "CABAI"
+	CategorySayur = "SAYUR"
+	CategoryUmbi  = "UMBI"
+)
+
 // Commodity is the master catalog preventing free-text typos across Smart Pooling & Benchmarks (Audit 3.2).
 type Commodity struct {
 	ID                       string    `gorm:"primaryKey;size:64" json:"commodity_id"`
 	Slug                     string    `gorm:"size:120;uniqueIndex;not null" json:"commodity_slug"`
 	DisplayName              string    `gorm:"size:120;not null" json:"display_name"`
+	ShortName                string    `gorm:"size:64;not null;default:''" json:"short_name"`
+	Category                 string    `gorm:"size:24;index;not null;default:'SAYUR'" json:"category"`
+	ImageURL                 string    `gorm:"size:255;not null;default:''" json:"image_url,omitempty"`
 	ShelfLifeRoomTemp        int       `gorm:"not null;default:4" json:"shelf_life_room_temp_days"`
 	ShelfLifeVentilatedShade int       `gorm:"not null;default:7" json:"shelf_life_ventilated_shade_days"`
 	ShelfLifeColdStorage     int       `gorm:"not null;default:10" json:"shelf_life_cold_storage_days"`
@@ -79,6 +89,11 @@ type FarmerStock struct {
 	FarmerID          string    `gorm:"size:64;index;not null"`
 	Commodity         string    `gorm:"size:120;not null"`
 	CommoditySlug     string    `gorm:"size:120;index:idx_fs_pool_lookup,priority:1;not null;default:''"`
+	Title             string    `gorm:"size:160;not null;default:''"`
+	PricePerKg        int64     `gorm:"not null;default:0"`
+	MinOrderKg        float64   `gorm:"not null;default:10"`
+	Description       string    `gorm:"type:text;not null;default:''"`
+	ImageURL          string    `gorm:"size:255;not null;default:''"`
 	EstimatedVolumeKg float64   `gorm:"not null"`
 	AllocatedVolumeKg float64   `gorm:"not null;default:0"`
 	AvailableVolumeKg float64   `gorm:"not null"`
@@ -154,6 +169,9 @@ type Order struct {
 	TotalActualWeightKg  float64           `gorm:"not null;default:0"`
 	EstimatedHarvestDate time.Time         `gorm:"type:date;not null"`
 	DeliveryDate         time.Time         `gorm:"type:date;not null"`
+	DeliverySlot         string            `gorm:"size:40;not null;default:'05.00 - 07.00 WIB'"`
+	DeliveryAddress      string            `gorm:"size:300;not null;default:''"`
+	DeliveryNote         string            `gorm:"size:300;not null;default:''"`
 	ArrivalFreshnessDays int               `gorm:"not null"`
 	OrderStatus          string            `gorm:"size:40;index;not null"`
 	Allocations          []OrderAllocation `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE"`

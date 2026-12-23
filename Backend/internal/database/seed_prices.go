@@ -119,6 +119,24 @@ func curatedMarketPrices() []model.MarketPrice {
 				{"2026-12-22", 13000, 18000},
 			},
 		},
+		{
+			latestID:      "mp_kubis_hijau_jabar",
+			commodity:     "Kubis Hijau Segar",
+			commoditySlug: "kubis_hijau",
+			region:        "Jawa Barat",
+			regionSlug:    "jawa_barat",
+			anomaly:       "NORMAL",
+			anomalyIdx:    0.9,
+			points: []dailyPoint{
+				{"2026-12-16", 6200, 9500},
+				{"2026-12-17", 6300, 9600},
+				{"2026-12-18", 6400, 9800},
+				{"2026-12-19", 6500, 9900},
+				{"2026-12-20", 6400, 9800},
+				{"2026-12-21", 6600, 10000},
+				{"2026-12-22", 6500, 10000},
+			},
+		},
 		// SILINDA Jabar regency-level curated snapshot (Kabupaten Bandung Barat)
 		{
 			latestID:      "mp_cabai_merah_keriting_kbb",

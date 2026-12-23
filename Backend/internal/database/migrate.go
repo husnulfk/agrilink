@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Migrate runs GORM AutoMigrate for all AgriLink Modul 1 schemas.
+// Migrate runs GORM AutoMigrate for all AgriLink schemas.
 func Migrate(db *gorm.DB) error {
 	return db.AutoMigrate(
 		&model.User{},
@@ -20,5 +20,9 @@ func Migrate(db *gorm.DB) error {
 		&model.RepoolingEvent{},
 		&model.AuditLog{},
 		&model.Notification{},
+		&model.CartItem{},
+		&model.Review{},
+		&model.ChatThread{},
+		&model.ChatMessage{},
 	)
 }

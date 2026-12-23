@@ -12,13 +12,17 @@ const (
 	AuditActionSignUp               = "AUTH_SIGNUP"
 	AuditActionSignIn               = "AUTH_SIGNIN"
 	AuditActionRefresh              = "AUTH_REFRESH"
+	AuditActionProfileUpdated       = "PROFILE_UPDATED"
 	AuditActionStockCreated         = "STOCK_CREATED"
+	AuditActionStockUpdated         = "STOCK_UPDATED"
 	AuditActionSmartPoolSearched    = "SMART_POOL_SEARCHED"
 	AuditActionOrderCreated         = "ORDER_CREATED"
 	AuditActionAllocAccepted        = "ALLOCATION_ACCEPTED"
 	AuditActionAllocPartialOrReject = "ALLOCATION_PARTIAL_OR_REJECTED"
 	AuditActionAllocExpired         = "ALLOCATION_EXPIRED_REPOOLED"
 	AuditActionHandoverCompleted    = "ORDER_HANDOVER_COMPLETED"
+	AuditActionReviewCreated        = "REVIEW_CREATED"
+	AuditActionChatMessageSent      = "CHAT_MESSAGE_SENT"
 )
 
 // Audit and notification entity types.
@@ -28,6 +32,8 @@ const (
 	EntityPoolingPackage  = "POOLING_PACKAGE"
 	EntityOrder           = "ORDER"
 	EntityOrderAllocation = "ORDER_ALLOCATION"
+	EntityReview          = "REVIEW"
+	EntityChatThread      = "CHAT_THREAD"
 )
 
 // Notification type constants.
@@ -38,6 +44,7 @@ const (
 	NotifOrderConfirmed   = "ORDER_CONFIRMED"
 	NotifOrderRepooled    = "ORDER_REPOOLED"
 	NotifOrderCompleted   = "ORDER_COMPLETED"
+	NotifChatMessage      = "CHAT_MESSAGE"
 )
 
 // AuditLog records an immutable activity trail for FARMER, BUYER, and SYSTEM actions.

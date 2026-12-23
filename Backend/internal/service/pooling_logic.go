@@ -74,6 +74,9 @@ var commodityAliases = []struct {
 	{"tomat", "Tomat Merah", "tomat_merah"},
 	{"bawang merah", "Bawang Merah", "bawang_merah"},
 	{"kentang", "Kentang", "kentang"},
+	{"kubis hijau", "Kubis Hijau Segar", "kubis_hijau"},
+	{"kubis", "Kubis Hijau Segar", "kubis_hijau"},
+	{"kol", "Kubis Hijau Segar", "kubis_hijau"},
 }
 
 var (

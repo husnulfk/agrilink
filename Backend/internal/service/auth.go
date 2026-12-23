@@ -309,3 +309,92 @@ func (s *AuthService) GetUserByID(ctx context.Context, userID string) (*model.Us
 	}
 	return &user, nil
 }
+
+type UpdateProfileInput struct {
+	Name                  *string
+	Phone                 *string
+	District              *string
+	Regency               *string
+	Lat                   *float64
+	Lng                   *float64
+	PreferredDeliverySlot  *string
+	DefaultDeliveryAddress *string
+	DefaultDeliveryNote    *string
+	BankAccount            *string
+	Bio                    *string
+	ResponseTime          *string
+	HarvestWindow         *string
+	Facility              *string
+	AvatarURL             *string
+}
+
+func (s *AuthService) UpdateProfile(ctx context.Context, userID string, in UpdateProfileInput) (*model.User, error) {
+	var user model.User
+	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if len(name) < 2 {
+			return nil, ErrInvalidInput
+		}
+		user.Name = name
+	}
+	if in.Phone != nil {
+		user.Phone = strings.TrimSpace(*in.Phone)
+	}
+	if in.District != nil {
+		user.District = strings.TrimSpace(*in.District)
+	}
+	if in.Regency != nil {
+		user.Regency = strings.TrimSpace(*in.Regency)
+	}
+	if in.Lat != nil {
+		user.Lat = *in.Lat
+	}
+	if in.Lng != nil {
+		user.Lng = *in.Lng
+	}
+	if in.PreferredDeliverySlot != nil {
+		user.PreferredDeliverySlot = strings.TrimSpace(*in.PreferredDeliverySlot)
+	}
+	if in.DefaultDeliveryAddress != nil {
+		user.DefaultDeliveryAddress = strings.TrimSpace(*in.DefaultDeliveryAddress)
+	}
+	if in.DefaultDeliveryNote != nil {
+		user.DefaultDeliveryNote = strings.TrimSpace(*in.DefaultDeliveryNote)
+	}
+	if in.BankAccount != nil {
+		user.BankAccount = strings.TrimSpace(*in.BankAccount)
+	}
+	if in.Bio != nil {
+		user.Bio = strings.TrimSpace(*in.Bio)
+	}
+	if in.ResponseTime != nil {
+		user.ResponseTime = strings.TrimSpace(*in.ResponseTime)
+	}
+	if in.HarvestWindow != nil {
+		user.HarvestWindow = strings.TrimSpace(*in.HarvestWindow)
+	}
+	if in.Facility != nil {
+		user.Facility = strings.TrimSpace(*in.Facility)
+	}
+	if in.AvatarURL != nil {
+		user.AvatarURL = strings.TrimSpace(*in.AvatarURL)
+	}
+
+	if err := s.db.WithContext(ctx).Save(&user).Error; err != nil {
+		return nil, err
+	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    user.ID,
+		ActorRole:  user.Role,
+		Action:     model.AuditActionProfileUpdated,
+		EntityType: model.EntityUser,
+		EntityID:   user.ID,
+	})
+	return &user, nil
+}
