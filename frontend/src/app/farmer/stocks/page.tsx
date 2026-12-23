@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Camera, Check, Edit3, Plus, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { RegionSelector } from "@/components/RegionSelector";
 import {
   StatusBadge,
   commodityImage,
@@ -16,7 +17,8 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
 import { getStockPhotoLocal, saveStockPhotoLocal } from "@/lib/activity";
-import type { FarmerStock, LatestBenchmarkSummary } from "@/types/api";
+import { normalizeRegency } from "@/lib/regions";
+import type { FarmerStock, LatestBenchmarkSummary, StorageMethod } from "@/types/api";
 
 async function compressPhoto(file: File): Promise<{ dataUrl: string; sizeKb: number }> {
   return new Promise((resolve, reject) => {
@@ -49,7 +51,7 @@ async function compressPhoto(file: File): Promise<{ dataUrl: string; sizeKb: num
 
 export default function FarmerStocksPage() {
   const { user } = useAuth();
-  const { products, saveProductOverride } = useMarketplace();
+  const { products, saveProductOverride, refreshCatalog } = useMarketplace();
   const { showSnack } = useTheme();
 
   const [stocks, setStocks] = useState<FarmerStock[]>([]);
@@ -64,12 +66,14 @@ export default function FarmerStocksPage() {
   const [edPrice, setEdPrice] = useState(22500);
   const [edStockKg, setEdStockKg] = useState(100);
   const [edMinOrder, setEdMinOrder] = useState(10);
-  const [edOrigin, setEdOrigin] = useState("");
-  const [edHarvestText, setEdHarvestText] = useState("");
-  const [edStorage, setEdStorage] = useState("Teduh Berventilasi (segar 7 hari)");
+  const [edRegency, setEdRegency] = useState("Kab. Bandung Barat");
+  const [edDistrict, setEdDistrict] = useState("Lembang");
+  const [edHarvestDate, setEdHarvestDate] = useState("");
+  const [edStorageMethod, setEdStorageMethod] = useState<StorageMethod>("VENTILATED_SHADE");
   const [edDesc, setEdDesc] = useState("");
   const [edImg, setEdImg] = useState<string | undefined>(undefined);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     const savedMsg = sessionStorage.getItem("agrilink_stock_created");
@@ -114,21 +118,20 @@ export default function FarmerStocksPage() {
     const prod = products.find((p) => p.slug === s.commodity_slug);
     const localPhoto = getStockPhotoLocal(s.stock_id);
     setEditingStock(s);
-    setEdName(prod?.name || s.commodity);
-    setEdPrice(priceMap[s.commodity_slug] || prod?.price || 20000);
+    setEdName(s.title || prod?.name || s.commodity);
+    setEdPrice(s.price_per_kg || priceMap[s.commodity_slug] || prod?.price || 20000);
     setEdStockKg(s.available_volume_kg);
-    setEdMinOrder(prod?.minOrder || 10);
-    setEdOrigin(
-      prod?.origin ||
-        `${user?.district || "Lembang"}, ${user?.regency || "Kab. Bandung Barat"}`
-    );
-    setEdHarvestText(formatDateIndo(s.harvest_date));
-    setEdStorage(prod?.storage || storageLabel(s.storage_method, "hulu"));
+    setEdMinOrder(s.min_order_kg || prod?.minOrder || 10);
+    setEdRegency(normalizeRegency(s.regency || user?.regency || "Kab. Bandung Barat"));
+    setEdDistrict(s.district || user?.district || "Lembang");
+    setEdHarvestDate(s.harvest_date.slice(0, 10));
+    setEdStorageMethod(s.storage_method || "VENTILATED_SHADE");
     setEdDesc(
-      prod?.description ||
+      s.description ||
+        prod?.description ||
         `Hasil panen segar ${s.commodity} dari kebun petani Jawa Barat.`
     );
-    setEdImg(localPhoto || prod?.img || commodityImage(s.commodity_slug));
+    setEdImg(s.image_url || localPhoto || prod?.img || commodityImage(s.commodity_slug));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -145,22 +148,47 @@ export default function FarmerStocksPage() {
     }
   };
 
-  const commitProductEdit = () => {
+  const commitProductEdit = async () => {
     if (!editingStock) return;
-    saveProductOverride(editingStock.commodity_slug, {
-      name: edName.trim(),
-      price: Math.max(1000, edPrice),
-      stockKg: Math.max(0, edStockKg),
-      minOrder: Math.max(5, edMinOrder),
-      origin: edOrigin.trim(),
-      harvestDateText: edHarvestText.trim(),
-      storage: edStorage,
-      description: edDesc.trim(),
-      img: edImg,
-    });
-    setConfirmSaveOpen(false);
-    setEditingStock(null);
-    showSnack(`Perubahan ${edName.trim()} (${formatRupiah(edPrice)}/kg) tersimpan`);
+    setSavingEdit(true);
+    setLoadError(null);
+    const originText = `${edDistrict}, ${edRegency}`;
+    try {
+      await farmerApi.updateStock(editingStock.stock_id, {
+        title: edName.trim(),
+        price_per_kg: Math.max(1000, edPrice),
+        available_volume_kg: Math.max(0, edStockKg),
+        min_order_kg: Math.max(1, edMinOrder),
+        district: edDistrict,
+        regency: edRegency,
+        harvest_date: edHarvestDate,
+        storage_method: edStorageMethod,
+        description: edDesc.trim(),
+        image_url: edImg,
+      });
+      saveProductOverride(editingStock.commodity_slug, {
+        name: edName.trim(),
+        price: Math.max(1000, edPrice),
+        stockKg: Math.max(0, edStockKg),
+        minOrder: Math.max(1, edMinOrder),
+        origin: originText,
+        harvestDateText: formatDateIndo(edHarvestDate),
+        storage: storageLabel(edStorageMethod, "hulu"),
+        description: edDesc.trim(),
+        img: edImg,
+      });
+      setConfirmSaveOpen(false);
+      setEditingStock(null);
+      showSnack(`Perubahan ${edName.trim()} (${formatRupiah(edPrice)}/kg) tersimpan`);
+      await Promise.all([loadData(), refreshCatalog()]);
+    } catch (err) {
+      setConfirmSaveOpen(false);
+      setLoadError(
+        err instanceof Error ? err.message : "Gagal menyimpan perubahan produk."
+      );
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const sorted = [...stocks].sort((a, b) => {
@@ -199,7 +227,7 @@ export default function FarmerStocksPage() {
         <div className="max-w-2xl space-y-1">
           <h1 className="text-2xl font-medium m-0">Atur Detail Produk</h1>
           <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-            Perubahan langsung tampil di katalog perangkat ini. Untuk menambah kuota stok baru ke server, gunakan menu Catat Panen.
+            Perubahan langsung disinkronkan ke katalog pembeli di seluruh perangkat.
           </div>
         </div>
 
@@ -321,67 +349,55 @@ export default function FarmerStocksPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="edOrigin"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Lokasi Kebun
-              </label>
-              <input
-                id="edOrigin"
-                type="text"
-                required
-                value={edOrigin}
-                onChange={(e) => setEdOrigin(e.target.value)}
-                className="m3-input w-full"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="edHarvestDate"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Tanggal Panen
-              </label>
-              <input
-                id="edHarvestDate"
-                type="text"
-                required
-                value={edHarvestText}
-                onChange={(e) => setEdHarvestText(e.target.value)}
-                className="m3-input w-full"
-              />
-            </div>
-          </div>
+          <div className="space-y-3">
+            <RegionSelector
+              idPrefix="ed-stock"
+              regency={edRegency}
+              district={edDistrict}
+              onChange={(next) => {
+                setEdRegency(next.regency);
+                setEdDistrict(next.district);
+              }}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edHarvestDate"
+                  className="text-sm font-medium block"
+                  style={{ color: "var(--m3-ink-sub)" }}
+                >
+                  Tanggal Panen
+                </label>
+                <input
+                  id="edHarvestDate"
+                  type="date"
+                  required
+                  value={edHarvestDate}
+                  onChange={(e) => setEdHarvestDate(e.target.value)}
+                  className="m3-input w-full"
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="edStorage"
-              className="text-sm font-medium block"
-              style={{ color: "var(--m3-ink-sub)" }}
-            >
-              Metode Penyimpanan
-            </label>
-            <select
-              id="edStorage"
-              value={edStorage}
-              onChange={(e) => setEdStorage(e.target.value)}
-              className="m3-input w-full"
-            >
-              {[
-                "Suhu Ruang (segar 4 hari)",
-                "Teduh Berventilasi (segar 7 hari)",
-                "Ruang Pendingin (segar 10-12 hari)",
-              ].map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edStorage"
+                  className="text-sm font-medium block"
+                  style={{ color: "var(--m3-ink-sub)" }}
+                >
+                  Metode Penyimpanan
+                </label>
+                <select
+                  id="edStorage"
+                  value={edStorageMethod}
+                  onChange={(e) => setEdStorageMethod(e.target.value as StorageMethod)}
+                  className="m3-input w-full"
+                >
+                  <option value="ROOM_TEMP">Suhu Ruang (segar 4 hari)</option>
+                  <option value="VENTILATED_SHADE">Teduh Berventilasi (segar 7 hari)</option>
+                  <option value="COLD_STORAGE">Ruang Pendingin (segar 10-12 hari)</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -421,13 +437,15 @@ export default function FarmerStocksPage() {
         <ConfirmDialog
           open={confirmSaveOpen}
           title="Simpan Perubahan Produk?"
-          description="Detail produk akan langsung diperbarui di tampilan katalog perangkat ini."
+          description="Detail produk akan langsung diperbarui di katalog pembeli."
           items={[
             { label: "Produk", value: edName },
+            { label: "Lokasi", value: `${edDistrict}, ${edRegency}` },
             { label: "Harga", value: `${formatRupiah(edPrice)}/kg` },
             { label: "Stok Tersedia", value: `${edStockKg} kg`, highlight: true },
           ]}
           confirmLabel="Simpan"
+          busy={savingEdit}
           onConfirm={commitProductEdit}
           onCancel={() => setConfirmSaveOpen(false)}
         />
@@ -454,7 +472,7 @@ export default function FarmerStocksPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
         {(
           [
             ["ALL", `Semua (${stocks.length})`],

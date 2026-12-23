@@ -8,7 +8,8 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { publicApi } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { authApi, buyerApi, chatApi, farmerApi, publicApi } from "@/lib/api";
 import {
   DEFAULT_CHATS,
   DELIVERY_NOTE_PRESETS,
@@ -24,7 +25,13 @@ import {
   type ProductOverride,
   type ProductReview,
 } from "@/lib/marketplace";
-import type { Commodity, LatestBenchmarkSummary } from "@/types/api";
+import type {
+  CartSummaryAPI,
+  ChatThreadAPI,
+  Commodity,
+  LatestBenchmarkSummary,
+  MarketplaceProductAPI,
+} from "@/types/api";
 
 const CART_KEY = "agrilink_m3_cart_v2";
 const CHATS_KEY = "agrilink_m3_chats_v1";
@@ -42,6 +49,7 @@ interface MarketplaceContextValue {
   benchmarks: LatestBenchmarkSummary[];
   loadingCatalog: boolean;
   isLiveApi: boolean;
+  refreshCatalog: () => Promise<void>;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
 
@@ -53,11 +61,12 @@ interface MarketplaceContextValue {
 
   // Cart (grouped by farmer + checkbox selection)
   cart: CartItem[];
-  addToCart: (slug: string, kg: number, bid: number) => void;
+  refreshCart: () => Promise<void>;
+  addToCart: (slug: string, kg: number, bid: number, stockId?: string) => void;
   toggleCartItem: (slug: string) => void;
   toggleCartAll: () => void;
   toggleFarmerCart: (farmerId: string) => void;
-  removeSelectedCart: () => number;
+  removeSelectedCart: () => Promise<number>;
   updateCartQty: (slug: string, delta: number, minOrder: number) => void;
   removeCartItem: (slug: string) => void;
   clearCart: () => void;
@@ -68,10 +77,11 @@ interface MarketplaceContextValue {
   submitProductReview: (opts: {
     orderId: string;
     slug: string;
+    stockId?: string;
     buyerName: string;
     rating: number;
     text: string;
-  }) => void;
+  }) => Promise<void>;
 
   // Farmer overrides, profile & payout bank account
   productOverrides: Record<string, ProductOverride>;
@@ -79,25 +89,34 @@ interface MarketplaceContextValue {
   saveFarmProfileOverride: (
     farmerId: string,
     patch: Partial<Pick<FarmerProfileInfo, "bio" | "harvestWindow" | "facility">>
-  ) => void;
+  ) => Promise<void>;
   bankAccount: string;
-  saveBankAccount: (next: string) => void;
+  saveBankAccount: (next: string) => Promise<void>;
 
   // Chat
   chats: ChatThread[];
   activeChatId: string;
   setActiveChatId: (id: string) => void;
+  refreshChats: () => Promise<void>;
+  loadThreadMessages: (chatId: string) => Promise<void>;
   openOrCreateChat: (opts: {
     slug: string;
+    stockId?: string;
+    orderId?: string;
     txId?: string;
     qtyKg?: number;
     buyerName?: string;
     buyerId?: string;
     buyerArea?: string;
+    farmerId?: string;
     farmerName?: string;
     farmerArea?: string;
-  }) => string;
-  sendChatMessage: (chatId: string, from: "BUYER" | "FARMER", text: string) => void;
+  }) => Promise<string>;
+  sendChatMessage: (
+    chatId: string,
+    from: "BUYER" | "FARMER",
+    text: string
+  ) => Promise<void>;
 }
 
 const MarketplaceContext = createContext<MarketplaceContextValue | null>(null);
@@ -120,9 +139,53 @@ function safeWriteJson(key: string, value: unknown): void {
   }
 }
 
+function formatTimeHHMM(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return "Baru saja";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(
+    d.getMinutes()
+  ).padStart(2, "0")}`;
+}
+
+function mapApiThread(t: ChatThreadAPI): ChatThread {
+  return {
+    id: t.chat_id,
+    txId: t.invoice_number || (t.order_id ? t.order_id.toUpperCase() : "DISKUSI"),
+    orderId: t.order_id,
+    stockId: t.stock_id,
+    slug: normalizeSlug(t.commodity_slug || t.commodity_name),
+    qtyKg: t.qty_kg || 0,
+    buyerName: t.buyer_name || "Buyer AgriLink",
+    buyerId: t.buyer_id,
+    buyerArea: t.buyer_area || "Jawa Barat",
+    farmerId: t.farmer_id,
+    farmerName: t.farmer_name || "Mitra Petani",
+    farmerArea: t.farmer_area || "Jawa Barat",
+    messages: (t.messages || []).map((m) => ({
+      from: m.sender_role === "FARMER" ? "FARMER" : "BUYER",
+      time: formatTimeHHMM(m.created_at),
+      text: m.text,
+    })),
+  };
+}
+
+function mapApiCart(summary: CartSummaryAPI): CartItem[] {
+  return (summary.items || []).map((ci) => ({
+    itemId: ci.item_id,
+    stockId: ci.stock_id,
+    slug: normalizeSlug(ci.commodity_slug),
+    kg: ci.quantity_kg,
+    bid: ci.bid_price_per_kg,
+    checked: typeof ci.checked === "boolean" ? ci.checked : true,
+  }));
+}
+
 export function MarketplaceProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [benchmarks, setBenchmarks] = useState<LatestBenchmarkSummary[]>([]);
+  const [liveProducts, setLiveProducts] = useState<MarketplaceProductAPI[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -141,6 +204,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   >({});
   const [bankAccount, setBankAccount] = useState<string>(DEFAULT_BANK);
 
+  // Hydrate local caches for instant guest/offline render
   useEffect(() => {
     Promise.resolve().then(() => {
       const savedCart = safeReadJson<CartItem[]>(CART_KEY, []).map((c) => ({
@@ -171,30 +235,117 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     });
   }, []);
 
+  // Sync user delivery & bank preferences from authenticated user profile
   useEffect(() => {
-    let active = true;
-    Promise.all([
+    if (!user) return;
+    Promise.resolve().then(() => {
+      if (user.default_delivery_address) {
+        setDeliveryAddress(user.default_delivery_address);
+      }
+      if (user.default_delivery_note) {
+        setDeliveryNote(user.default_delivery_note);
+      }
+      if (user.bank_account) {
+        setBankAccount(user.bank_account);
+      }
+    });
+  }, [user]);
+
+  const refreshCatalog = useCallback(async () => {
+    const [cRes, bRes, pRes] = await Promise.all([
       publicApi.commodities().catch(() => null),
       publicApi.benchmarks("jawa_barat").catch(() => null),
-    ])
-      .then(([cRes, bRes]) => {
-        if (!active) return;
-        if (cRes?.data?.length) {
-          setCommodities(cRes.data);
-          setIsLiveApi(true);
-        }
-        if (bRes?.data?.length) {
-          setBenchmarks(bRes.data);
-          setIsLiveApi(true);
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingCatalog(false);
-      });
+      publicApi.products({ limit: 50 }).catch(() => null),
+    ]);
+    if (cRes?.data?.length) {
+      setCommodities(cRes.data);
+      setIsLiveApi(true);
+    }
+    if (bRes?.data?.length) {
+      setBenchmarks(bRes.data);
+      setIsLiveApi(true);
+    }
+    if (pRes?.data?.length) {
+      setLiveProducts(pRes.data);
+      setIsLiveApi(true);
+    }
+    setLoadingCatalog(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void refreshCatalog();
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshCatalog]);
+
+  const refreshCart = useCallback(async () => {
+    if (!user || user.role !== "BUYER") return;
+    try {
+      const res = await buyerApi.getCart();
+      const mapped = mapApiCart(res.data);
+      setCart(mapped);
+      safeWriteJson(CART_KEY, mapped);
+    } catch {
+      // Keep cached cart when offline
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user?.role === "BUYER") {
+      Promise.resolve().then(() => void refreshCart());
+    }
+  }, [user, refreshCart]);
+
+  const refreshChats = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await chatApi.listThreads();
+      const apiThreads = res.data || [];
+      if (apiThreads.length > 0) {
+        const mapped = apiThreads.map(mapApiThread);
+        setChats(mapped);
+        setActiveChatId((prev) =>
+          mapped.some((t) => t.id === prev) ? prev : mapped[0].id
+        );
+        safeWriteJson(CHATS_KEY, mapped);
+      }
+    } catch {
+      // Keep cached chats when offline
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      Promise.resolve().then(() => void refreshChats());
+    }
+  }, [user, refreshChats]);
+
+  const loadThreadMessages = useCallback(
+    async (chatId: string) => {
+      if (!user || !chatId || chatId.startsWith("chat_1") || chatId.startsWith("chat_2")) {
+        return;
+      }
+      try {
+        const res = await chatApi.listMessages(chatId);
+        const mapped = mapApiThread(res.data);
+        setChats((prev) => {
+          const exists = prev.some((c) => c.id === mapped.id);
+          const next = exists
+            ? prev.map((c) => (c.id === mapped.id ? mapped : c))
+            : [mapped, ...prev];
+          safeWriteJson(CHATS_KEY, next);
+          return next;
+        });
+      } catch {
+        // Ignore when offline
+      }
+    },
+    [user]
+  );
 
   const farmers = useMemo(() => {
     const merged: Record<string, FarmerProfileInfo> = {};
@@ -206,7 +357,44 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
   const products = useMemo(() => {
     const baseList = buildCatalogProducts(commodities, benchmarks, productOverrides);
-    return baseList.map((p) => {
+
+    // Attach live backend stockId, price, volume, and description when available
+    const liveBySlug = new Map<string, MarketplaceProductAPI>();
+    liveProducts.forEach((lp) => {
+      const slug = normalizeSlug(lp.commodity_slug);
+      if (!liveBySlug.has(slug)) liveBySlug.set(slug, lp);
+    });
+
+    const mergedList = baseList.map((p) => {
+      const lp = liveBySlug.get(p.slug);
+      const ov = productOverrides[p.slug];
+      if (!lp) return p;
+      return {
+        ...p,
+        stockId: lp.stock_id,
+        name: ov?.name || lp.name || p.name,
+        price: typeof ov?.price === "number" ? ov.price : lp.price_per_kg || p.price,
+        market: lp.market_price_per_kg || p.market,
+        stockKg:
+          typeof ov?.stockKg === "number"
+            ? ov.stockKg
+            : lp.available_volume_kg || p.stockKg,
+        minOrder:
+          typeof ov?.minOrder === "number"
+            ? ov.minOrder
+            : lp.min_order_kg || p.minOrder,
+        origin: ov?.origin || lp.origin || p.origin,
+        harvestLabel: lp.harvest_label || p.harvestLabel,
+        description: ov?.description || lp.description || p.description,
+        img: ov?.img || lp.image_url || p.img,
+        farmerId: lp.farmer_id || p.farmerId,
+        farmerName: lp.farmer_name || p.farmerName,
+        farmerRating: lp.farmer_rating || p.farmerRating,
+        farmerDeals: lp.farmer_deals || p.farmerDeals,
+      };
+    });
+
+    return mergedList.map((p) => {
       const added = extraReviews[p.slug] || [];
       if (added.length === 0) return p;
       const allReviews = [...added, ...p.reviews];
@@ -218,70 +406,128 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         farmerRating: Number(avg.toFixed(1)),
       };
     });
-  }, [commodities, benchmarks, productOverrides, extraReviews]);
+  }, [commodities, benchmarks, liveProducts, productOverrides, extraReviews]);
 
-  const addToCart = useCallback((rawSlug: string, kg: number, bid: number) => {
-    const slug = normalizeSlug(rawSlug);
-    setCart((prev) => {
-      const existing = prev.find((c) => c.slug === slug);
-      const next = existing
-        ? prev.map((c) =>
-            c.slug === slug ? { ...c, kg: c.kg + kg, bid, checked: true } : c
-          )
-        : [...prev, { slug, kg, bid, checked: true }];
-      safeWriteJson(CART_KEY, next);
-      return next;
-    });
-  }, []);
+  const addToCart = useCallback(
+    (rawSlug: string, kg: number, bid: number, stockId?: string) => {
+      const slug = normalizeSlug(rawSlug);
+      const resolvedStockId =
+        stockId || products.find((p) => p.slug === slug)?.stockId;
 
-  const toggleCartItem = useCallback((slug: string) => {
-    setCart((prev) => {
-      const next = prev.map((c) =>
-        c.slug === slug ? { ...c, checked: !c.checked } : c
-      );
-      safeWriteJson(CART_KEY, next);
-      return next;
-    });
-  }, []);
-
-  const toggleCartAll = useCallback(() => {
-    setCart((prev) => {
-      const all = prev.length > 0 && prev.every((c) => c.checked);
-      const next = prev.map((c) => ({ ...c, checked: !all }));
-      safeWriteJson(CART_KEY, next);
-      return next;
-    });
-  }, []);
-
-  const toggleFarmerCart = useCallback(
-    (farmerId: string) => {
-      const slugToFarmer = new Map(products.map((p) => [p.slug, p.farmerId]));
       setCart((prev) => {
-        const targets = prev.filter((c) => slugToFarmer.get(c.slug) === farmerId);
-        const all = targets.length > 0 && targets.every((c) => c.checked);
+        const existing = prev.find((c) => c.slug === slug);
+        const next = existing
+          ? prev.map((c) =>
+              c.slug === slug
+                ? { ...c, kg: c.kg + kg, bid, checked: true, stockId: resolvedStockId || c.stockId }
+                : c
+            )
+          : [...prev, { slug, stockId: resolvedStockId, kg, bid, checked: true }];
+        safeWriteJson(CART_KEY, next);
+        return next;
+      });
+
+      if (user?.role === "BUYER" && resolvedStockId) {
+        buyerApi
+          .addCartItem({
+            stock_id: resolvedStockId,
+            quantity_kg: kg,
+            bid_price_per_kg: bid,
+          })
+          .then(() => void refreshCart())
+          .catch(() => {});
+      }
+    },
+    [products, user, refreshCart]
+  );
+
+  const toggleCartItem = useCallback(
+    (slug: string) => {
+      const target = cart.find((c) => c.slug === slug);
+      const nextChecked = target ? !target.checked : true;
+      setCart((prev) => {
         const next = prev.map((c) =>
-          slugToFarmer.get(c.slug) === farmerId ? { ...c, checked: !all } : c
+          c.slug === slug ? { ...c, checked: !c.checked } : c
         );
         safeWriteJson(CART_KEY, next);
         return next;
       });
+      if (user?.role === "BUYER" && target?.itemId) {
+        buyerApi
+          .updateCartItem(target.itemId, { checked: nextChecked })
+          .catch(() => {});
+      }
     },
-    [products]
+    [cart, user]
   );
 
-  const removeSelectedCart = useCallback(() => {
-    let removed = 0;
+  const toggleCartAll = useCallback(() => {
+    const all = cart.length > 0 && cart.every((c) => c.checked);
+    const nextChecked = !all;
     setCart((prev) => {
-      removed = prev.filter((c) => c.checked).length;
+      const next = prev.map((c) => ({ ...c, checked: nextChecked }));
+      safeWriteJson(CART_KEY, next);
+      return next;
+    });
+    if (user?.role === "BUYER") {
+      cart.forEach((c) => {
+        if (c.itemId && c.checked !== nextChecked) {
+          buyerApi
+            .updateCartItem(c.itemId, { checked: nextChecked })
+            .catch(() => {});
+        }
+      });
+    }
+  }, [cart, user]);
+
+  const toggleFarmerCart = useCallback(
+    (farmerId: string) => {
+      const slugToFarmer = new Map(products.map((p) => [p.slug, p.farmerId]));
+      const targets = cart.filter((c) => slugToFarmer.get(c.slug) === farmerId);
+      const all = targets.length > 0 && targets.every((c) => c.checked);
+      const nextChecked = !all;
+
+      setCart((prev) => {
+        const next = prev.map((c) =>
+          slugToFarmer.get(c.slug) === farmerId ? { ...c, checked: nextChecked } : c
+        );
+        safeWriteJson(CART_KEY, next);
+        return next;
+      });
+      if (user?.role === "BUYER") {
+        targets.forEach((c) => {
+          if (c.itemId && c.checked !== nextChecked) {
+            buyerApi
+              .updateCartItem(c.itemId, { checked: nextChecked })
+              .catch(() => {});
+          }
+        });
+      }
+    },
+    [products, cart, user]
+  );
+
+  const removeSelectedCart = useCallback(async () => {
+    const toRemove = cart.filter((c) => c.checked);
+    setCart((prev) => {
       const next = prev.filter((c) => !c.checked);
       safeWriteJson(CART_KEY, next);
       return next;
     });
-    return removed;
-  }, []);
+    if (user?.role === "BUYER") {
+      await Promise.all(
+        toRemove
+          .filter((c) => Boolean(c.itemId))
+          .map((c) => buyerApi.removeCartItem(c.itemId!).catch(() => {}))
+      );
+    }
+    return toRemove.length;
+  }, [cart, user]);
 
   const updateCartQty = useCallback(
     (slug: string, delta: number, minOrder: number) => {
+      const target = cart.find((c) => c.slug === slug);
+      const nextKg = target ? Math.max(minOrder, target.kg + delta) : minOrder;
       setCart((prev) => {
         const next = prev.map((c) =>
           c.slug === slug ? { ...c, kg: Math.max(minOrder, c.kg + delta) } : c
@@ -289,17 +535,29 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         safeWriteJson(CART_KEY, next);
         return next;
       });
+      if (user?.role === "BUYER" && target?.itemId) {
+        buyerApi
+          .updateCartItem(target.itemId, { quantity_kg: nextKg })
+          .catch(() => {});
+      }
     },
-    []
+    [cart, user]
   );
 
-  const removeCartItem = useCallback((slug: string) => {
-    setCart((prev) => {
-      const next = prev.filter((c) => c.slug !== slug);
-      safeWriteJson(CART_KEY, next);
-      return next;
-    });
-  }, []);
+  const removeCartItem = useCallback(
+    (slug: string) => {
+      const target = cart.find((c) => c.slug === slug);
+      setCart((prev) => {
+        const next = prev.filter((c) => c.slug !== slug);
+        safeWriteJson(CART_KEY, next);
+        return next;
+      });
+      if (user?.role === "BUYER" && target?.itemId) {
+        buyerApi.removeCartItem(target.itemId).catch(() => {});
+      }
+    },
+    [cart, user]
+  );
 
   const clearCart = useCallback(() => {
     setCart([]);
@@ -318,21 +576,36 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const submitProductReview = useCallback(
-    (opts: {
+    async (opts: {
       orderId: string;
       slug: string;
+      stockId?: string;
       buyerName: string;
       rating: number;
       text: string;
     }) => {
       const slug = normalizeSlug(opts.slug);
+      const comment =
+        opts.text.trim() ||
+        "Barang segar, berat timbangan akurat, dan pengiriman tepat waktu.";
+      const rating = Math.max(1, Math.min(5, opts.rating));
+
+      if (user?.role === "BUYER") {
+        const resolvedStockId =
+          opts.stockId || products.find((p) => p.slug === slug)?.stockId;
+        await buyerApi.createReview({
+          order_id: opts.orderId,
+          stock_id: resolvedStockId,
+          rating,
+          comment,
+        });
+      }
+
       const newRev: ProductReview = {
         buyer: opts.buyerName,
-        rating: Math.max(1, Math.min(5, opts.rating)),
+        rating,
         date: "Baru saja",
-        text:
-          opts.text.trim() ||
-          "Barang segar, berat timbangan akurat, dan pengiriman tepat waktu.",
+        text: comment,
       };
       setExtraReviews((prev) => {
         const next = {
@@ -344,7 +617,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       });
       saveOrderMeta(opts.orderId, { reviewed: true });
     },
-    [saveOrderMeta]
+    [user, products, saveOrderMeta]
   );
 
   const saveProductOverride = useCallback(
@@ -363,10 +636,17 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   );
 
   const saveFarmProfileOverride = useCallback(
-    (
+    async (
       farmerId: string,
       patch: Partial<Pick<FarmerProfileInfo, "bio" | "harvestWindow" | "facility">>
     ) => {
+      if (user?.role === "FARMER") {
+        await authApi.updateMe({
+          bio: patch.bio,
+          harvest_window: patch.harvestWindow,
+          facility: patch.facility,
+        });
+      }
       setFarmOverrides((prev) => {
         const next = {
           ...prev,
@@ -376,32 +656,68 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         return next;
       });
     },
-    []
+    [user]
   );
 
-  const saveBankAccount = useCallback((next: string) => {
-    const clean = next.trim();
-    if (!clean) return;
-    setBankAccount(clean);
-    try {
-      localStorage.setItem(BANK_ACCOUNT_KEY, clean);
-    } catch {
-      // Ignore
-    }
-  }, []);
+  const saveBankAccount = useCallback(
+    async (next: string) => {
+      const clean = next.trim();
+      if (!clean) return;
+      if (user?.role === "FARMER") {
+        await farmerApi.updateBankAccount(clean);
+      }
+      setBankAccount(clean);
+      try {
+        localStorage.setItem(BANK_ACCOUNT_KEY, clean);
+      } catch {
+        // Ignore
+      }
+    },
+    [user]
+  );
 
   const openOrCreateChat = useCallback(
-    (opts: {
+    async (opts: {
       slug: string;
+      stockId?: string;
+      orderId?: string;
       txId?: string;
       qtyKg?: number;
       buyerName?: string;
       buyerId?: string;
       buyerArea?: string;
+      farmerId?: string;
       farmerName?: string;
       farmerArea?: string;
     }) => {
       const slug = normalizeSlug(opts.slug);
+      const prod = products.find((p) => p.slug === slug) || products[0];
+
+      if (user) {
+        try {
+          const res = await chatApi.openOrCreateThread({
+            stock_id: opts.stockId || prod?.stockId,
+            order_id: opts.orderId,
+            farmer_id: opts.farmerId || prod?.farmerId,
+            buyer_id: user.role === "FARMER" ? opts.buyerId : user.user_id,
+            qty_kg: opts.qtyKg || prod?.minOrder || 10,
+          });
+          const mapped = mapApiThread(res.data);
+          setChats((prev) => {
+            const exists = prev.some((c) => c.id === mapped.id);
+            const next = exists
+              ? prev.map((c) => (c.id === mapped.id ? mapped : c))
+              : [mapped, ...prev];
+            safeWriteJson(CHATS_KEY, next);
+            return next;
+          });
+          setActiveChatId(mapped.id);
+          return mapped.id;
+        } catch {
+          // Fall through to local thread creation if offline
+        }
+      }
+
       const foundByTx = opts.txId
         ? chats.find((c) => c.txId === opts.txId)
         : undefined;
@@ -412,16 +728,18 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         return existing.id;
       }
 
-      const prod = products.find((p) => p.slug === slug) || products[0];
       const newId = `chat_${Date.now()}`;
       const newThread: ChatThread = {
         id: newId,
-        txId: opts.txId || "INV/AGL/2026/BARU",
+        txId: opts.txId || "DISKUSI",
+        orderId: opts.orderId,
+        stockId: opts.stockId || prod?.stockId,
         slug: prod?.slug || slug,
         qtyKg: opts.qtyKg || prod?.minOrder || 10,
-        buyerName: opts.buyerName || "Buyer AgriLink",
-        buyerId: opts.buyerId || "byr_jabar",
+        buyerName: opts.buyerName || user?.name || "Buyer AgriLink",
+        buyerId: opts.buyerId || user?.user_id || "byr_jabar",
         buyerArea: opts.buyerArea || "Kota Bandung",
+        farmerId: opts.farmerId || prod?.farmerId,
         farmerName: opts.farmerName || prod?.farmerName || "Mitra Petani Jabar",
         farmerArea: opts.farmerArea || prod?.origin || "Jawa Barat",
         messages: [
@@ -441,11 +759,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setActiveChatId(newId);
       return newId;
     },
-    [chats, products]
+    [chats, products, user]
   );
 
   const sendChatMessage = useCallback(
-    (chatId: string, from: "BUYER" | "FARMER", text: string) => {
+    async (chatId: string, from: "BUYER" | "FARMER", text: string) => {
       const clean = text.trim();
       if (!clean) return;
       const now = new Date();
@@ -462,8 +780,16 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         safeWriteJson(CHATS_KEY, next);
         return next;
       });
+
+      if (user && !chatId.startsWith("chat_1") && !chatId.startsWith("chat_2")) {
+        try {
+          await chatApi.sendMessage(chatId, clean);
+        } catch {
+          // Keep optimistic message visible
+        }
+      }
     },
-    []
+    [user]
   );
 
   return (
@@ -474,6 +800,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         benchmarks,
         loadingCatalog,
         isLiveApi,
+        refreshCatalog,
         searchQuery,
         setSearchQuery,
         deliveryAddress,
@@ -481,6 +808,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         deliveryNote,
         setDeliveryNote,
         cart,
+        refreshCart,
         addToCart,
         toggleCartItem,
         toggleCartAll,
@@ -500,6 +828,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         chats,
         activeChatId,
         setActiveChatId,
+        refreshChats,
+        loadThreadMessages,
         openOrCreateChat,
         sendChatMessage,
       }}

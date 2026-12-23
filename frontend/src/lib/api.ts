@@ -4,18 +4,31 @@ import type {
   AuthResult,
   BuyerOrderDetail,
   BuyerOrderSummary,
+  CartCheckoutResultAPI,
+  CartSummaryAPI,
+  ChatMessageAPI,
+  ChatThreadAPI,
   CheckoutResult,
   Commodity,
+  FAQItemAPI,
   FarmerAllocation,
+  FarmerDashboardAPI,
+  FarmerPayoutsAPI,
+  FarmerProfileAPI,
   FarmerStock,
   HandoverResult,
   LatestBenchmarkSummary,
   MarketBenchmark,
+  MarketplaceProductAPI,
   NotificationItem,
   NotificationListResult,
+  ProductDetailAPI,
   RespondAllocationResult,
+  ReviewAPI,
   SmartPoolSearchResult,
   StorageMethod,
+  UpdateProfilePayload,
+  UpdateStockPayload,
   User,
   UserRole,
 } from "@/types/api";
@@ -45,15 +58,6 @@ export function clearTokens() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
-}
-
-const ADMIN_WHATSAPP_NUMBER =
-  process.env.NEXT_PUBLIC_ADMIN_WA || "6281200000000";
-
-export function buildAdminWhatsAppUrl(message: string): string {
-  return `https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-    message
-  )}`;
 }
 
 export function formatRupiah(value: number): string {
@@ -164,7 +168,20 @@ export const authApi = {
       body: JSON.stringify(payload),
     }),
 
+  forgotPassword: (email: string) =>
+    apiFetch<{ message: string }>("/v1/auth/forgot-password", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email }),
+    }),
+
   me: () => apiFetch<User>("/v1/auth/me"),
+
+  updateMe: (payload: UpdateProfilePayload) =>
+    apiFetch<User>("/v1/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const publicApi = {
@@ -181,15 +198,81 @@ export const publicApi = {
       `/v1/market-prices/benchmarks?province=${encodeURIComponent(province)}`,
       { auth: false }
     ),
+
+  products: (params: {
+    q?: string;
+    category?: string;
+    harvest?: string;
+    price_range?: string;
+    max_dist_km?: number;
+    lat?: number;
+    lng?: number;
+    sort?: string;
+    farmer_id?: string;
+    page?: number;
+    limit?: number;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<MarketplaceProductAPI[]>(`/v1/marketplace/products${suffix}`, {
+      auth: false,
+    });
+  },
+
+  productDetail: (stockIdOrSlug: string, lat?: number, lng?: number) => {
+    const qs = new URLSearchParams();
+    if (lat) qs.set("lat", String(lat));
+    if (lng) qs.set("lng", String(lng));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<ProductDetailAPI>(
+      `/v1/marketplace/products/${encodeURIComponent(stockIdOrSlug)}${suffix}`,
+      { auth: false }
+    );
+  },
+
+  farmerProfile: (farmerId: string, lat?: number, lng?: number) => {
+    const qs = new URLSearchParams();
+    if (lat) qs.set("lat", String(lat));
+    if (lng) qs.set("lng", String(lng));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<FarmerProfileAPI>(
+      `/v1/farmers/${encodeURIComponent(farmerId)}${suffix}`,
+      { auth: false }
+    );
+  },
+
+  faqs: () => apiFetch<FAQItemAPI[]>("/v1/faqs", { auth: false }),
 };
 
 export const farmerApi = {
-  listStocks: (page = 1, limit = 20) =>
-    apiFetch<FarmerStock[]>(`/v1/farmer/stocks?page=${page}&limit=${limit}`),
+  dashboard: () => apiFetch<FarmerDashboardAPI>("/v1/farmer/dashboard"),
+
+  payouts: () => apiFetch<FarmerPayoutsAPI>("/v1/farmer/payouts"),
+
+  updateBankAccount: (bank_account: string) =>
+    apiFetch<{ bank_account: string }>("/v1/farmer/bank-account", {
+      method: "PATCH",
+      body: JSON.stringify({ bank_account }),
+    }),
+
+  listStocks: (page = 1, limit = 20, status?: string) => {
+    const st = status && status !== "ALL" ? `&status=${encodeURIComponent(status)}` : "";
+    return apiFetch<FarmerStock[]>(`/v1/farmer/stocks?page=${page}&limit=${limit}${st}`);
+  },
 
   createStock: (payload: {
     commodity_slug: string;
-    estimated_volume_kg: number;
+    title?: string;
+    price_per_kg?: number;
+    min_order_kg?: number;
+    description?: string;
+    image_url?: string;
+    estimated_volume_kg?: number;
+    quantity?: number;
+    unit?: "KG" | "KARUNG" | "KUINTAL";
     harvest_date: string;
     storage_method: StorageMethod;
     farm_location: {
@@ -204,8 +287,18 @@ export const farmerApi = {
       body: JSON.stringify(payload),
     }),
 
-  listAllocations: (page = 1, limit = 20) =>
-    apiFetch<FarmerAllocation[]>(`/v1/farmer/allocations?page=${page}&limit=${limit}`),
+  updateStock: (stockId: string, payload: UpdateStockPayload) =>
+    apiFetch<FarmerStock>(`/v1/farmer/stocks/${encodeURIComponent(stockId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  listAllocations: (page = 1, limit = 20, status?: string) => {
+    const st = status && status !== "ALL" ? `&status=${encodeURIComponent(status)}` : "";
+    return apiFetch<FarmerAllocation[]>(
+      `/v1/farmer/allocations?page=${page}&limit=${limit}${st}`
+    );
+  },
 
   respondAllocation: (
     allocationId: string,
@@ -233,7 +326,13 @@ export const buyerApi = {
     }),
 
   checkoutOrder: (
-    payload: { package_id: string; delivery_date: string },
+    payload: {
+      package_id: string;
+      delivery_date: string;
+      delivery_slot?: string;
+      delivery_address?: string;
+      delivery_note?: string;
+    },
     idempotencyKey = generateIdempotencyKey()
   ) =>
     apiFetch<CheckoutResult>("/v1/buyer/orders", {
@@ -244,11 +343,56 @@ export const buyerApi = {
       body: JSON.stringify(payload),
     }),
 
-  listOrders: (page = 1, limit = 20) =>
-    apiFetch<BuyerOrderSummary[]>(`/v1/buyer/orders?page=${page}&limit=${limit}`),
+  directCheckout: (
+    payload: {
+      stock_id: string;
+      quantity_kg: number;
+      bid_price_per_kg?: number;
+      delivery_date?: string;
+      delivery_slot?: string;
+      delivery_address?: string;
+      delivery_note?: string;
+      buyer_area?: string;
+      buyer_lat?: number;
+      buyer_lng?: number;
+    },
+    idempotencyKey = generateIdempotencyKey()
+  ) =>
+    apiFetch<CheckoutResult>("/v1/buyer/orders/direct", {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    }),
+
+  listOrders: (page = 1, limit = 20, status?: string) => {
+    const st = status && status !== "ALL" ? `&status=${encodeURIComponent(status)}` : "";
+    return apiFetch<BuyerOrderSummary[]>(`/v1/buyer/orders?page=${page}&limit=${limit}${st}`);
+  },
 
   getOrder: (orderId: string) =>
     apiFetch<BuyerOrderDetail>(`/v1/buyer/orders/${orderId}`),
+
+  downloadOrderCSV: async (orderId: string, filename = "nota.csv") => {
+    const token = getAccessToken();
+    const res = await fetch(
+      `${API_BASE}/v1/buyer/orders/${encodeURIComponent(orderId)}/export.csv`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    if (!res.ok) {
+      throw new Error("Gagal mengunduh file CSV dari server.");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 
   completeHandover: (
     orderId: string,
@@ -257,6 +401,87 @@ export const buyerApi = {
     apiFetch<HandoverResult>(`/v1/orders/${orderId}/handover`, {
       method: "POST",
       body: JSON.stringify({ actual_deliveries: actualDeliveries }),
+    }),
+
+  getCart: () => apiFetch<CartSummaryAPI>("/v1/buyer/cart"),
+
+  addCartItem: (payload: {
+    stock_id: string;
+    quantity_kg: number;
+    bid_price_per_kg?: number;
+  }) =>
+    apiFetch<{ item_id: string; stock_id: string; quantity_kg: number; bid_price_per_kg: number }>(
+      "/v1/buyer/cart/items",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  updateCartItem: (
+    itemId: string,
+    payload: { quantity_kg?: number; bid_price_per_kg?: number; checked?: boolean }
+  ) =>
+    apiFetch(`/v1/buyer/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  removeCartItem: (itemId: string) =>
+    apiFetch<{ deleted: boolean }>(`/v1/buyer/cart/items/${encodeURIComponent(itemId)}`, {
+      method: "DELETE",
+    }),
+
+  checkoutCart: (payload: {
+    item_ids?: string[];
+    delivery_date?: string;
+    delivery_slot?: string;
+    delivery_address?: string;
+    delivery_note?: string;
+    buyer_area?: string;
+    buyer_lat?: number;
+    buyer_lng?: number;
+  }) =>
+    apiFetch<CartCheckoutResultAPI>("/v1/buyer/cart/checkout", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  createReview: (payload: {
+    stock_id?: string;
+    order_id?: string;
+    rating: number;
+    comment: string;
+  }) =>
+    apiFetch<ReviewAPI>("/v1/buyer/reviews", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const chatApi = {
+  listThreads: () => apiFetch<ChatThreadAPI[]>("/v1/chats"),
+
+  openOrCreateThread: (payload: {
+    stock_id?: string;
+    order_id?: string;
+    farmer_id?: string;
+    buyer_id?: string;
+    qty_kg?: number;
+    initial_message?: string;
+  }) =>
+    apiFetch<ChatThreadAPI>("/v1/chats", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  listMessages: (threadId: string) =>
+    apiFetch<ChatThreadAPI>(`/v1/chats/${encodeURIComponent(threadId)}/messages`),
+
+  sendMessage: (threadId: string, text: string) =>
+    apiFetch<ChatMessageAPI>(`/v1/chats/${encodeURIComponent(threadId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
     }),
 };
 

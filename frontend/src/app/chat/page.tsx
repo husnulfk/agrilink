@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Send } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -11,17 +11,31 @@ import { formatRupiah } from "@/lib/api";
 
 export default function ChatPage() {
   const { user } = useAuth();
-  const { dark } = useTheme();
-  const { products, chats, activeChatId, setActiveChatId, sendChatMessage } =
-    useMarketplace();
+  const { dark, showSnack } = useTheme();
+  const {
+    products,
+    chats,
+    activeChatId,
+    setActiveChatId,
+    loadThreadMessages,
+    sendChatMessage,
+  } = useMarketplace();
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [mobileRoomOpen, setMobileRoomOpen] = useState(false);
 
   const isFarmer = user?.role === "FARMER";
   const currentRole: "FARMER" | "BUYER" = isFarmer ? "FARMER" : "BUYER";
   const activeChat = chats.find((c) => c.id === activeChatId) || chats[0];
+  const activeThreadId = activeChat?.id;
   const prod =
     products.find((p) => p.slug === activeChat?.slug) || products[0];
+
+  useEffect(() => {
+    if (user && activeThreadId) {
+      loadThreadMessages(activeThreadId).catch(() => {});
+    }
+  }, [user, activeThreadId, loadThreadMessages]);
 
   const quickReplies = isFarmer
     ? [
@@ -35,10 +49,19 @@ export default function ChatPage() {
         "Mohon pilihkan yang paling segar",
       ];
 
-  const handleSend = (text: string) => {
-    if (!activeChat || !text.trim()) return;
-    sendChatMessage(activeChat.id, currentRole, text);
-    setDraft("");
+  const handleSend = async (text: string) => {
+    if (!activeChat || !text.trim() || sending) return;
+    setSending(true);
+    try {
+      await sendChatMessage(activeChat.id, currentRole, text);
+      setDraft("");
+    } catch (err) {
+      showSnack(
+        err instanceof Error ? err.message : "Gagal mengirim pesan."
+      );
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -49,7 +72,7 @@ export default function ChatPage() {
             Pesan {isFarmer ? "dengan Pembeli" : "dengan Petani"}
           </h1>
           <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-            Koordinasi panen, pengiriman, dan timbang aktual (tersimpan lokal di perangkat)
+            Koordinasi panen, pengiriman, dan timbang aktual
           </div>
         </div>
       </div>
@@ -82,6 +105,9 @@ export default function ChatPage() {
                     onClick={() => {
                       setActiveChatId(ch.id);
                       setMobileRoomOpen(true);
+                      if (user) {
+                        loadThreadMessages(ch.id).catch(() => {});
+                      }
                     }}
                     className="m3-group-item w-full text-left border-none cursor-pointer space-y-1.5"
                     style={{
@@ -290,11 +316,12 @@ export default function ChatPage() {
                 />
                 <button
                   type="submit"
+                  disabled={sending || !draft.trim()}
                   className="m3-btn m3-btn-filled"
                   aria-label="Kirim pesan"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>Kirim</span>
+                  <span>{sending ? "Mengirim..." : "Kirim"}</span>
                 </button>
               </form>
             </div>

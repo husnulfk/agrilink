@@ -21,6 +21,7 @@ import { getStockPhotoLocal } from "@/lib/activity";
 import { normalizeSlug } from "@/lib/marketplace";
 import type {
   FarmerAllocation,
+  FarmerDashboardAPI,
   FarmerStock,
   MarketBenchmark,
 } from "@/types/api";
@@ -48,6 +49,7 @@ export default function FarmerDashboardPage() {
 
   const [stocks, setStocks] = useState<FarmerStock[]>([]);
   const [allocations, setAllocations] = useState<FarmerAllocation[]>([]);
+  const [dashboard, setDashboard] = useState<FarmerDashboardAPI | null>(null);
   const [priceSlug, setPriceSlug] = useState("cabai_merah_keriting");
   const [benchmark, setBenchmark] = useState<MarketBenchmark | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,12 +82,14 @@ export default function FarmerDashboardPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [sRes, aRes] = await Promise.all([
+      const [sRes, aRes, dRes] = await Promise.all([
         farmerApi.listStocks(1, 50),
         farmerApi.listAllocations(1, 50),
+        farmerApi.dashboard().catch(() => null),
       ]);
       setStocks(sRes.data || []);
       setAllocations(aRes.data || []);
+      if (dRes?.data) setDashboard(dRes.data);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -120,13 +124,14 @@ export default function FarmerDashboardPage() {
     (a) => a.allocation_status === "WAITING_CONFIRMATION"
   );
   const primaryAlloc = waitingAllocations[0] || null;
-  const totalDanaCair = allocations
-    .filter((a) => a.allocation_status === "COMPLETED")
-    .reduce((sum, a) => sum + (a.estimated_gross_revenue || 0), 0);
-  const totalAvailableKg = stocks.reduce(
-    (sum, s) => sum + (s.available_volume_kg || 0),
-    0
-  );
+  const totalDanaCair =
+    dashboard?.disbursed_revenue ??
+    allocations
+      .filter((a) => a.allocation_status === "COMPLETED")
+      .reduce((sum, a) => sum + (a.payout_amount || a.estimated_gross_revenue || 0), 0);
+  const totalAvailableKg =
+    dashboard?.total_available_kg ??
+    stocks.reduce((sum, s) => sum + (s.available_volume_kg || 0), 0);
 
   const activeStocks = [...stocks]
     .sort((a, b) => {
@@ -188,14 +193,16 @@ export default function FarmerDashboardPage() {
     }
   };
 
-  const openChatForAlloc = (alloc: FarmerAllocation) => {
-    openOrCreateChat({
+  const openChatForAlloc = async (alloc: FarmerAllocation) => {
+    await openOrCreateChat({
       slug: normalizeSlug(alloc.commodity),
+      orderId: alloc.order_id,
       txId: alloc.order_id.slice(0, 14).toUpperCase(),
       qtyKg: alloc.my_quota_kg,
       buyerName: `Pembeli ${alloc.buyer_area}`,
       buyerId: alloc.order_id.slice(0, 10),
       buyerArea: alloc.buyer_area,
+      farmerId: user?.user_id,
       farmerName: user?.name || "Kebun Petani",
       farmerArea: `${user?.district || "Lembang"}, ${user?.regency || "Kab. Bandung Barat"}`,
     });
@@ -332,12 +339,12 @@ export default function FarmerDashboardPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
             <button
               type="button"
               disabled={busyId === primaryAlloc.allocation_id}
               onClick={() => setAcceptTarget(primaryAlloc)}
-              className="m3-btn m3-btn-filled"
+              className="m3-btn m3-btn-filled col-span-2 sm:col-span-1"
             >
               <Check className="w-4 h-4" aria-hidden="true" />
               <span>Terima Pesanan</span>

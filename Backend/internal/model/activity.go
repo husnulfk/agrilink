@@ -12,6 +12,7 @@ const (
 	AuditActionSignUp               = "AUTH_SIGNUP"
 	AuditActionSignIn               = "AUTH_SIGNIN"
 	AuditActionRefresh              = "AUTH_REFRESH"
+	AuditActionPasswordResetReq     = "AUTH_PASSWORD_RESET_REQUESTED"
 	AuditActionProfileUpdated       = "PROFILE_UPDATED"
 	AuditActionStockCreated         = "STOCK_CREATED"
 	AuditActionStockUpdated         = "STOCK_UPDATED"

@@ -4,30 +4,33 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Edit3, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah } from "@/lib/api";
-import type { FarmerAllocation } from "@/types/api";
+import type { FarmerPayoutItemAPI, FarmerPayoutsAPI } from "@/types/api";
 
 export default function FarmerPayoutsPage() {
   const { user } = useAuth();
   const { bankAccount, saveBankAccount } = useMarketplace();
   const { showSnack } = useTheme();
 
-  const [allocations, setAllocations] = useState<FarmerAllocation[]>([]);
+  const [ledger, setLedger] = useState<FarmerPayoutsAPI | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [bankDlgOpen, setBankDlgOpen] = useState(false);
   const [bankDraft, setBankDraft] = useState("");
+  const [bankConfirmOpen, setBankConfirmOpen] = useState(false);
+  const [savingBank, setSavingBank] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await farmerApi.listAllocations(1, 50);
-      setAllocations(res.data || []);
+      const res = await farmerApi.payouts();
+      setLedger(res.data);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -41,7 +44,7 @@ export default function FarmerPayoutsPage() {
 
   useEffect(() => {
     if (user?.role === "FARMER") {
-      Promise.resolve().then(() => loadData());
+      Promise.resolve().then(() => void loadData());
     }
   }, [user, loadData]);
 
@@ -54,24 +57,27 @@ export default function FarmerPayoutsPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [bankDlgOpen]);
 
-  const paidList = allocations.filter((a) => a.allocation_status === "COMPLETED");
-  const pendingList = allocations.filter(
-    (a) =>
-      a.allocation_status === "CONFIRMED" ||
-      a.allocation_status === "CONFIRMED_FOR_HARVEST" ||
-      a.allocation_status === "WAITING_CONFIRMATION" ||
-      a.allocation_status === "PARTIAL_CONFIRMED"
-  );
-  const totalPaid = paidList.reduce(
-    (s, x) => s + (x.estimated_gross_revenue || 0),
-    0
-  );
-  const totalPending = pendingList.reduce(
-    (s, x) => s + (x.estimated_gross_revenue || 0),
-    0
-  );
+  const activeBank = ledger?.bank_account || bankAccount;
+  const items: FarmerPayoutItemAPI[] = ledger?.items || [];
 
-  const ledger = [...paidList, ...pendingList];
+  const executeSaveBank = async () => {
+    setSavingBank(true);
+    setLoadError(null);
+    try {
+      await saveBankAccount(bankDraft);
+      setBankConfirmOpen(false);
+      setBankDlgOpen(false);
+      showSnack("Rekening tujuan pencairan berhasil diperbarui");
+      await loadData();
+    } catch (err) {
+      setBankConfirmOpen(false);
+      setLoadError(
+        err instanceof Error ? err.message : "Gagal memperbarui rekening pencairan."
+      );
+    } finally {
+      setSavingBank(false);
+    }
+  };
 
   return (
     <AppShell requiredRole="FARMER" showTopBar={false}>
@@ -87,7 +93,7 @@ export default function FarmerPayoutsPage() {
         <button
           type="button"
           onClick={() => {
-            setBankDraft(bankAccount);
+            setBankDraft(activeBank);
             setBankDlgOpen(true);
           }}
           className="m3-btn m3-btn-tonal"
@@ -121,10 +127,9 @@ export default function FarmerPayoutsPage() {
         </div>
       ) : null}
 
-      {/* Ringkasan Dana Cair vs Menunggu + Rekening Tujuan */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
-          className="p-5 rounded-[24px]"
+          className="p-4 sm:p-5 rounded-[24px]"
           style={{
             backgroundColor: "var(--m3-primary-container)",
             color: "var(--m3-on-primary-container)",
@@ -132,15 +137,15 @@ export default function FarmerPayoutsPage() {
         >
           <div className="text-sm opacity-85">Dana Sudah Cair</div>
           <div className="num text-2xl sm:text-3xl font-semibold mt-1">
-            {formatRupiah(totalPaid)}
+            {formatRupiah(ledger?.total_paid || 0)}
           </div>
           <div className="text-xs opacity-80 mt-1">
-            {paidList.length} transaksi selesai
+            {ledger?.paid_count || 0} transaksi selesai
           </div>
         </div>
 
         <div
-          className="p-5 rounded-[24px]"
+          className="p-4 sm:p-5 rounded-[24px]"
           style={{
             backgroundColor: "var(--m3-surface)",
             boxShadow: "var(--m3-elev-1)",
@@ -153,15 +158,15 @@ export default function FarmerPayoutsPage() {
             className="num text-2xl sm:text-3xl font-semibold mt-1"
             style={{ color: "var(--m3-yellow-ink)" }}
           >
-            {formatRupiah(totalPending)}
+            {formatRupiah(ledger?.total_pending || 0)}
           </div>
           <div className="text-xs mt-1" style={{ color: "var(--m3-ink-sub)" }}>
-            {pendingList.length} pesanan aktif
+            {ledger?.pending_count || 0} pesanan aktif
           </div>
         </div>
 
         <div
-          className="p-5 rounded-[24px]"
+          className="p-4 sm:p-5 rounded-[24px]"
           style={{
             backgroundColor: "var(--m3-surface)",
             boxShadow: "var(--m3-elev-1)",
@@ -171,15 +176,14 @@ export default function FarmerPayoutsPage() {
             Rekening Pencairan
           </div>
           <div className="text-base font-medium mt-1 leading-snug">
-            {bankAccount}
+            {activeBank || "Belum diatur"}
           </div>
           <div className="text-xs mt-1" style={{ color: "var(--m3-green-ink)" }}>
-            Terverifikasi
+            {activeBank ? "Terverifikasi" : "Klik Ubah Rekening"}
           </div>
         </div>
       </section>
 
-      {/* Riwayat Transfer per Nota */}
       <section className="m3-section-rule space-y-3">
         <h2 className="text-xl font-medium m-0">Riwayat Transfer per Nota</h2>
 
@@ -193,7 +197,7 @@ export default function FarmerPayoutsPage() {
               />
             ))}
           </div>
-        ) : ledger.length === 0 ? (
+        ) : items.length === 0 ? (
           <div
             className="py-10 text-center text-base"
             style={{ color: "var(--m3-ink-sub)" }}
@@ -202,12 +206,12 @@ export default function FarmerPayoutsPage() {
           </div>
         ) : (
           <div className="m3-group">
-            {ledger.map((item) => {
-              const isPaid = item.allocation_status === "COMPLETED";
+            {items.map((item) => {
+              const isPaid = item.status === "PAID";
               return (
                 <div
                   key={item.allocation_id}
-                  className="m3-group-item flex flex-wrap items-center justify-between gap-3"
+                  className="m3-group-item flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -222,26 +226,28 @@ export default function FarmerPayoutsPage() {
                         className="num text-xs"
                         style={{ color: "var(--m3-ink-muted)" }}
                       >
-                        {item.order_id.slice(0, 14).toUpperCase()}
+                        {item.invoice_number}
                       </span>
                     </div>
                     <div className="text-base font-medium">
-                      {item.my_quota_kg} kg {item.commodity}
+                      {item.actual_kg} kg {item.commodity}
                     </div>
                     <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                      Pembeli {item.buyer_area} (panen{" "}
-                      {formatDateIndo(item.harvest_deadline)})
+                      {item.buyer_name} ({formatDateIndo(item.date)})
                     </div>
                   </div>
-                  <div className="sm:text-right">
+                  <div
+                    className="flex items-baseline justify-between sm:block sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0"
+                    style={{ borderColor: "var(--m3-divider)" }}
+                  >
                     <div
                       className="num text-xl font-semibold"
                       style={{ color: "var(--m3-primary)" }}
                     >
-                      {formatRupiah(item.estimated_gross_revenue)}
+                      {formatRupiah(item.amount)}
                     </div>
                     <div className="num text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-                      {item.my_quota_kg} kg x {formatRupiah(item.offered_price_per_kg)}
+                      {item.actual_kg} kg x {formatRupiah(item.unit_price)}
                     </div>
                   </div>
                 </div>
@@ -256,7 +262,7 @@ export default function FarmerPayoutsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="bank-dlg-title"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[55] flex items-center justify-center p-4"
           style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setBankDlgOpen(false);
@@ -265,9 +271,8 @@ export default function FarmerPayoutsPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              saveBankAccount(bankDraft);
-              setBankDlgOpen(false);
-              showSnack("Rekening tujuan pencairan berhasil diperbarui");
+              if (bankDraft.trim().length < 5) return;
+              setBankConfirmOpen(true);
             }}
             className="w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
             style={{
@@ -291,6 +296,7 @@ export default function FarmerPayoutsPage() {
                 id="bankIn"
                 type="text"
                 required
+                minLength={5}
                 value={bankDraft}
                 onChange={(e) => setBankDraft(e.target.value)}
                 className="m3-input w-full"
@@ -305,12 +311,27 @@ export default function FarmerPayoutsPage() {
                 Batal
               </button>
               <button type="submit" className="m3-btn m3-btn-filled">
-                Simpan
+                Lanjut Konfirmasi
               </button>
             </div>
           </form>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={bankConfirmOpen}
+        title="Konfirmasi Perubahan Rekening"
+        description="Pencairan dana berikutnya akan dikirim ke rekening baru ini. Pastikan nama pemilik dan nomor sudah benar."
+        items={[
+          { label: "Rekening Lama", value: activeBank || "Belum diatur" },
+          { label: "Rekening Baru", value: bankDraft.trim(), highlight: true },
+        ]}
+        confirmLabel="Simpan Rekening"
+        tone="warning"
+        busy={savingBank}
+        onConfirm={executeSaveBank}
+        onCancel={() => setBankConfirmOpen(false)}
+      />
     </AppShell>
   );
 }

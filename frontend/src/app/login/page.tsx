@@ -2,11 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, MessageCircle, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Moon, Sun } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { buildAdminWhatsAppUrl } from "@/lib/api";
+import { authApi } from "@/lib/api";
 
 export default function LoginPage() {
   const { user, login, logout } = useAuth();
@@ -19,6 +20,10 @@ export default function LoginPage() {
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMsg, setResetMsg] = useState<string | null>(null);
+  const [resetErr, setResetErr] = useState<string | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (!forgotOpen) return;
@@ -66,9 +71,28 @@ export default function LoginPage() {
     }
   };
 
-  const waResetUrl = buildAdminWhatsAppUrl(
-    `Halo Admin AgriLink Jabar, saya lupa kata sandi untuk akun email: ${resetEmail || email}. Mohon bantu reset kata sandi saya.`
-  );
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetBusy(true);
+    setResetMsg(null);
+    setResetErr(null);
+    try {
+      const res = await authApi.forgotPassword(resetEmail.trim());
+      setResetMsg(
+        res.data?.message ||
+          "Permintaan pemulihan kata sandi tercatat. Cek email terdaftar Anda."
+      );
+      showSnack("Permintaan reset kata sandi berhasil dikirim");
+    } catch (err) {
+      setResetErr(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengirim permintaan reset kata sandi."
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -150,7 +174,7 @@ export default function LoginPage() {
                 </Link>
                 <button
                   type="button"
-                  onClick={logout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                   className="bg-transparent border-none font-medium underline cursor-pointer p-0 text-sm"
                   style={{ color: "inherit" }}
                 >
@@ -200,6 +224,8 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => {
                     setResetEmail(email);
+                    setResetMsg(null);
+                    setResetErr(null);
                     setForgotOpen(true);
                   }}
                   className="bg-transparent border-none text-sm font-medium cursor-pointer p-0"
@@ -288,11 +314,12 @@ export default function LoginPage() {
           className="fixed inset-0 z-[60] flex items-center justify-center p-4"
           style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setForgotOpen(false);
+            if (e.target === e.currentTarget && !resetBusy) setForgotOpen(false);
           }}
         >
-          <div
-            className="w-full max-w-[390px] p-6 rounded-[28px] space-y-4"
+          <form
+            onSubmit={handleForgotSubmit}
+            className="w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
             style={{
               backgroundColor: "var(--m3-surface-low)",
               color: "var(--m3-ink)",
@@ -300,43 +327,66 @@ export default function LoginPage() {
             }}
           >
             <h2 id="forgot-title" className="text-xl font-medium m-0">
-              Bantuan Reset Kata Sandi
+              Reset Kata Sandi
             </h2>
             <p
               className="text-base leading-relaxed m-0"
               style={{ color: "var(--m3-ink-sub)" }}
             >
-              Hubungi WhatsApp Admin AgriLink Jabar untuk verifikasi dan pemulihan kata sandi akun Anda.
+              Masukkan email terdaftar Anda untuk mencatat permintaan pemulihan kata sandi.
             </p>
             <input
               type="email"
+              required
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
               placeholder="nama@email.com"
               aria-label="Email akun terdaftar"
               className="m3-input w-full"
             />
+            {resetErr ? (
+              <div role="alert" className="p-3 rounded-2xl m3-guard-red text-sm font-medium">
+                {resetErr}
+              </div>
+            ) : null}
+            {resetMsg ? (
+              <div role="status" className="p-3 rounded-2xl m3-guard-green text-sm font-medium">
+                {resetMsg}
+              </div>
+            ) : null}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={resetBusy}
                 onClick={() => setForgotOpen(false)}
                 className="m3-btn m3-btn-text"
               >
-                Batal
+                Tutup
               </button>
-              <a
-                href={waResetUrl}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="submit"
+                disabled={resetBusy}
                 className="m3-btn m3-btn-filled"
               >
-                <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                <span>Hubungi WA Admin</span>
-              </a>
+                {resetBusy ? "Mengirim..." : "Kirim Permintaan"}
+              </button>
             </div>
-          </div>
+          </form>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        title="Keluar dari Akun?"
+        description="Sesi Anda di perangkat ini akan berakhir. Anda perlu masuk kembali untuk mengakses pesanan dan stok."
+        confirmLabel="Keluar"
+        tone="danger"
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          logout();
+        }}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </div>
   );
 }

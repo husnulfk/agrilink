@@ -93,7 +93,7 @@ type FarmerStock struct {
 	PricePerKg        int64     `gorm:"not null;default:0"`
 	MinOrderKg        float64   `gorm:"not null;default:10"`
 	Description       string    `gorm:"type:text;not null;default:''"`
-	ImageURL          string    `gorm:"size:255;not null;default:''"`
+	ImageURL          string    `gorm:"type:text;not null;default:''"`
 	EstimatedVolumeKg float64   `gorm:"not null"`
 	AllocatedVolumeKg float64   `gorm:"not null;default:0"`
 	AvailableVolumeKg float64   `gorm:"not null"`

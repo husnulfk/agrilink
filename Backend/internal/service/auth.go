@@ -398,3 +398,32 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID string, in Updat
 	})
 	return &user, nil
 }
+
+// RequestPasswordReset logs a password reset request when a matching email exists.
+// Always returns nil for syntactically valid emails to avoid account enumeration.
+func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) error {
+	normEmail := strings.ToLower(strings.TrimSpace(email))
+	if normEmail == "" || !strings.Contains(normEmail, "@") {
+		return ErrInvalidInput
+	}
+	if s.db == nil {
+		return nil
+	}
+	var user model.User
+	err := s.db.WithContext(ctx).Select("id, role").Where("email = ?", normEmail).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    user.ID,
+		ActorRole:  user.Role,
+		Action:     model.AuditActionPasswordResetReq,
+		EntityType: model.EntityUser,
+		EntityID:   user.ID,
+		Metadata:   map[string]any{"email": normEmail},
+	})
+	return nil
+}

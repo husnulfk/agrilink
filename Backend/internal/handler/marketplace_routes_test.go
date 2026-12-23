@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -74,6 +75,22 @@ func TestNewM3RoutesAuthAndPublicFAQ(t *testing.T) {
 		{"profile patch requires auth", http.MethodPatch, "/v1/auth/me", "", http.StatusUnauthorized},
 		{"reviews post rejects farmer", http.MethodPost, "/v1/buyer/reviews", farmerPair.AccessToken, http.StatusForbidden},
 		{"csv export rejects farmer", http.MethodGet, "/v1/buyer/orders/ord_1/export.csv", farmerPair.AccessToken, http.StatusForbidden},
+	}
+
+	// 3. Forgot password validates email and returns 200 on valid email
+	badRec := httptest.NewRecorder()
+	badReq := httptest.NewRequest(http.MethodPost, "/v1/auth/forgot-password", bytes.NewBufferString(`{"email":"bukan-email"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /v1/auth/forgot-password invalid email status = %d, want 400", badRec.Code)
+	}
+	okRec := httptest.NewRecorder()
+	okReq := httptest.NewRequest(http.MethodPost, "/v1/auth/forgot-password", bytes.NewBufferString(`{"email":"asep@petani.agrilink.id"}`))
+	okReq.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/auth/forgot-password valid email status = %d, want 200 (body=%s)", okRec.Code, okRec.Body.String())
 	}
 
 	for _, tc := range cases {

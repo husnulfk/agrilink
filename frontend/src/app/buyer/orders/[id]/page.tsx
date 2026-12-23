@@ -136,7 +136,8 @@ function BuyerOrderDetailContent() {
   const prod = order
     ? products.find((p) => p.slug === normalizeSlug(order.commodity)) || products[0]
     : null;
-  const consumerPrice = benchmark?.consumer_price_per_kg || prod?.market || 0;
+  const consumerPrice =
+    order?.market_price_per_kg || benchmark?.consumer_price_per_kg || prod?.market || 0;
   const marketComparableTotal = consumerPrice > 0 ? liveTotalWeight * consumerPrice : 0;
 
   const safeYield = Math.max(20, Math.min(100, yieldPct || 85));
@@ -149,12 +150,20 @@ function BuyerOrderDetailContent() {
   const savingPerPortion = Math.max(0, marketHppPerPortion - hppPerPortion);
 
   const meta = order ? orderMeta[order.order_id] : undefined;
-  const displayAddress = meta?.deliveryAddress || deliveryAddress;
-  const displayNote = meta?.deliveryNote || deliveryNote;
-  const reviewed = Boolean(meta?.reviewed);
+  const displayAddress = order?.delivery_address || meta?.deliveryAddress || deliveryAddress;
+  const displayNote = order?.delivery_note || meta?.deliveryNote || deliveryNote;
+  const reviewed = Boolean(order?.reviewed || meta?.reviewed);
 
-  const handleDownloadCSV = () => {
+  const handleDownloadCSV = async () => {
     if (!order) return;
+    const filename = `${order.invoice_number.replaceAll("/", "-")}.csv`;
+    try {
+      await buyerApi.downloadOrderCSV(order.order_id, filename);
+      showSnack(`File CSV ${order.invoice_number} berhasil diunduh`);
+      return;
+    } catch {
+      // Fall back to client-generated CSV if backend export is unavailable
+    }
     const esc = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
     const rows: (string | number)[][] = [
       ["NOTA RESMI AGRILINK JABAR"],
@@ -182,7 +191,7 @@ function BuyerOrderDetailContent() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${order.invoice_number.replaceAll("/", "-")}.csv`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
     showSnack(`File CSV ${order.invoice_number} berhasil diunduh`);
@@ -258,18 +267,25 @@ function BuyerOrderDetailContent() {
       )}&view=checkout`
     : "/buyer";
 
-  const handleOpenOrderChat = () => {
+  const handleOpenOrderChat = async () => {
     if (!order) return;
-    openOrCreateChat({
-      slug: normalizeSlug(order.commodity),
-      txId: order.invoice_number,
-      qtyKg: order.total_volume_kg,
-      buyerName: user?.name || "Buyer AgriLink",
-      buyerId: user?.user_id?.slice(0, 12) || "byr_jabar",
-      buyerArea: user?.regency || "Kota Bandung",
-      farmerArea: order.origin_area,
-    });
-    router.push("/chat");
+    try {
+      await openOrCreateChat({
+        slug: normalizeSlug(order.commodity),
+        orderId: order.order_id,
+        txId: order.invoice_number,
+        qtyKg: order.total_volume_kg,
+        buyerName: user?.name || "Buyer AgriLink",
+        buyerId: user?.user_id?.slice(0, 12) || "byr_jabar",
+        buyerArea: user?.regency || "Kota Bandung",
+        farmerArea: order.origin_area,
+      });
+      router.push("/chat");
+    } catch (err) {
+      showSnack(
+        err instanceof Error ? err.message : "Gagal membuka percakapan."
+      );
+    }
   };
 
   const rightPanel = order ? (
@@ -720,17 +736,24 @@ function BuyerOrderDetailContent() {
         open={Boolean(reviewOpen && order)}
         productName={prod?.name || order?.commodity || ""}
         farmerName={prod?.farmerName || "Petani Mitra Jabar"}
-        onSubmit={(rating, text) => {
+        onSubmit={async (rating, text) => {
           if (!order) return;
-          submitProductReview({
-            orderId: order.order_id,
-            slug: normalizeSlug(order.commodity),
-            buyerName: user?.name || "Buyer Bisnis",
-            rating,
-            text,
-          });
-          showSnack(`Ulasan untuk ${order.commodity} berhasil dikirim`);
-          setReviewOpen(false);
+          try {
+            await submitProductReview({
+              orderId: order.order_id,
+              slug: normalizeSlug(order.commodity),
+              buyerName: user?.name || "Buyer Bisnis",
+              rating,
+              text,
+            });
+            showSnack(`Ulasan untuk ${order.commodity} berhasil dikirim`);
+            setReviewOpen(false);
+            await loadOrder();
+          } catch (err) {
+            showSnack(
+              err instanceof Error ? err.message : "Gagal mengirim ulasan."
+            );
+          }
         }}
         onCancel={() => setReviewOpen(false)}
       />

@@ -595,7 +595,11 @@ export function AppShell({
         </aside>
 
         {/* CONTENT COLUMN */}
-        <div className="flex-1 min-w-0 flex flex-col pb-28 lg:pb-10">
+        <div
+          className={`flex-1 min-w-0 flex flex-col ${
+            mobileBottomBar ? "pb-44 lg:pb-10" : "pb-28 lg:pb-10"
+          }`}
+        >
           {/* MOBILE TOP BAR */}
           <div
             className="lg:hidden sticky top-0 z-30 px-3.5 py-2"
@@ -778,7 +782,7 @@ export function AppShell({
           {/* MAIN WORKSPACE */}
           <main
             id="main-content"
-            className={`flex-1 px-4 sm:px-6 ${
+            className={`flex-1 px-4 sm:px-6 mx-auto ${
               showBuyerHeader ? "pt-2" : "pt-4 lg:pt-6"
             } max-w-[1180px] w-full space-y-6`}
           >
@@ -979,7 +983,7 @@ export function AppShell({
           borderTop: "1px solid var(--m3-divider)",
         }}
       >
-        <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1 pt-1.5 pb-2">
+        <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {mobileTabs.map((t) => {
             const active = isActive(t.href, t.exact);
             const Icon = t.icon;

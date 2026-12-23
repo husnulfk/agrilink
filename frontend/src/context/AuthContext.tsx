@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authApi, clearTokens, getAccessToken, saveTokens } from "@/lib/api";
-import type { User, UserRole } from "@/types/api";
+import type { UpdateProfilePayload, User, UserRole } from "@/types/api";
 
 interface AuthContextValue {
   user: User | null;
@@ -20,6 +20,8 @@ interface AuthContextValue {
     lat: number;
     lng: number;
   }) => Promise<void>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<User>;
+  refreshUser: () => Promise<void>;
   logout: () => void;
 }
 
@@ -82,6 +84,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace(res.data.user.role === "FARMER" ? "/farmer" : "/buyer");
   };
 
+  const updateProfile = async (payload: UpdateProfilePayload): Promise<User> => {
+    const res = await authApi.updateMe(payload);
+    setUser(res.data);
+    return res.data;
+  };
+
+  const refreshUser = async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      const res = await authApi.me();
+      setUser(res.data);
+    } catch {
+      // Ignore refresh failures
+    }
+  };
+
   const logout = () => {
     clearTokens();
     setUser(null);
@@ -89,7 +108,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, register, updateProfile, refreshUser, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

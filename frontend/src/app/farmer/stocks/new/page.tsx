@@ -159,6 +159,9 @@ export default function NewFarmerStockPage() {
     try {
       const res = await farmerApi.createStock({
         commodity_slug: slug,
+        title: current.display_name,
+        price_per_kg: estPrice,
+        image_url: photoPreview || undefined,
         estimated_volume_kg: totalVolumeKg,
         harvest_date: harvestDate,
         storage_method: storageMethod,

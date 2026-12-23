@@ -46,6 +46,7 @@ export interface ProductReview {
 }
 
 export interface MarketplaceProduct {
+  stockId?: string;
   slug: string;
   name: string;
   short: string;
@@ -87,6 +88,8 @@ export interface ProductOverride {
 }
 
 export interface CartItem {
+  itemId?: string;
+  stockId?: string;
   slug: string;
   kg: number;
   bid: number;
@@ -120,11 +123,14 @@ export interface ChatMessage {
 export interface ChatThread {
   id: string;
   txId: string;
+  orderId?: string;
+  stockId?: string;
   slug: string;
   qtyKg: number;
   buyerName: string;
   buyerId: string;
   buyerArea: string;
+  farmerId?: string;
   farmerName: string;
   farmerArea: string;
   messages: ChatMessage[];

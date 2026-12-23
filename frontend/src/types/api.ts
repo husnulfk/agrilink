@@ -5,7 +5,9 @@ export type StorageMethod = "ROOM_TEMP" | "VENTILATED_SHADE" | "COLD_STORAGE";
 export interface ApiMeta {
   page: number;
   limit: number;
-  total: number;
+  total?: number;
+  total_items?: number;
+  total_pages?: number;
 }
 
 export interface ApiResponse<T> {
@@ -26,6 +28,33 @@ export interface User {
   regency?: string;
   lat?: number;
   lng?: number;
+  preferred_delivery_slot?: string;
+  default_delivery_address?: string;
+  default_delivery_note?: string;
+  bank_account?: string;
+  bio?: string;
+  response_time?: string;
+  harvest_window?: string;
+  facility?: string;
+  avatar_url?: string;
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  phone?: string;
+  district?: string;
+  regency?: string;
+  lat?: number;
+  lng?: number;
+  preferred_delivery_slot?: string;
+  default_delivery_address?: string;
+  default_delivery_note?: string;
+  bank_account?: string;
+  bio?: string;
+  response_time?: string;
+  harvest_window?: string;
+  facility?: string;
+  avatar_url?: string;
 }
 
 export interface TokenPair {
@@ -44,6 +73,9 @@ export interface Commodity {
   commodity_id: string;
   commodity_slug: string;
   display_name: string;
+  short_name?: string;
+  category?: string;
+  image_url?: string;
   shelf_life_room_temp_days: number;
   shelf_life_ventilated_shade_days: number;
   shelf_life_cold_storage_days: number;
@@ -79,14 +111,64 @@ export interface LatestBenchmarkSummary {
 
 export interface FarmerStock {
   stock_id: string;
+  title?: string;
   commodity: string;
   commodity_slug: string;
+  price_per_kg?: number;
+  min_order_kg?: number;
+  description?: string;
+  image_url?: string;
+  district?: string;
+  regency?: string;
   estimated_volume_kg: number;
   allocated_volume_kg: number;
   available_volume_kg: number;
   harvest_date: string;
   storage_method: StorageMethod;
   pool_status: string;
+}
+
+export interface UpdateStockPayload {
+  title?: string;
+  price_per_kg?: number;
+  available_volume_kg?: number;
+  min_order_kg?: number;
+  district?: string;
+  regency?: string;
+  harvest_date?: string;
+  storage_method?: StorageMethod;
+  description?: string;
+  image_url?: string;
+}
+
+export interface FarmerDashboardAPI {
+  disbursed_revenue: number;
+  total_available_kg: number;
+  pending_orders_count: number;
+  active_stocks_count: number;
+}
+
+export interface FarmerPayoutItemAPI {
+  allocation_id: string;
+  order_id: string;
+  invoice_number: string;
+  commodity: string;
+  buyer_name: string;
+  buyer_area: string;
+  actual_kg: number;
+  unit_price: number;
+  amount: number;
+  status: "PAID" | "PENDING";
+  date: string;
+}
+
+export interface FarmerPayoutsAPI {
+  total_paid: number;
+  paid_count: number;
+  total_pending: number;
+  pending_count: number;
+  bank_account: string;
+  items: FarmerPayoutItemAPI[];
 }
 
 export interface FarmerAllocation {
@@ -100,6 +182,8 @@ export interface FarmerAllocation {
   reference_price_per_kg: number;
   price_status: PriceStatus;
   estimated_gross_revenue: number;
+  actual_weight_kg?: number;
+  payout_amount?: number;
   harvest_deadline: string;
   response_deadline?: string;
   allocation_status: string;
@@ -112,6 +196,144 @@ export interface RespondAllocationResult {
   repooling_triggered: boolean;
   repooling_status?: string;
   message: string;
+}
+
+export interface ReviewAPI {
+  review_id: string;
+  stock_id: string;
+  order_id?: string;
+  farmer_id: string;
+  buyer_id: string;
+  buyer_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface MarketplaceProductAPI {
+  stock_id: string;
+  commodity_slug: string;
+  commodity: string;
+  name: string;
+  short_name: string;
+  category: "CABAI" | "SAYUR" | "UMBI" | string;
+  price_per_kg: number;
+  market_price_per_kg: number;
+  save_percent: number;
+  min_order_kg: number;
+  available_volume_kg: number;
+  estimated_volume_kg: number;
+  harvest_date: string;
+  harvest_key: "TODAY" | "TOMORROW" | "NEXT3" | string;
+  harvest_label: string;
+  storage_method: StorageMethod;
+  base_shelf_life_days: number;
+  origin: string;
+  district: string;
+  regency: string;
+  dist_km: number;
+  farmer_id: string;
+  farmer_name: string;
+  farmer_rating: number;
+  farmer_deals: number;
+  description: string;
+  image_url: string;
+  pool_status: string;
+}
+
+export interface ProductDetailAPI extends MarketplaceProductAPI {
+  reviews: ReviewAPI[];
+  price_trend: PriceTrendPoint[];
+}
+
+export interface FarmerProfileAPI {
+  farmer_id: string;
+  name: string;
+  district: string;
+  regency: string;
+  origin: string;
+  dist_km: number;
+  rating: number;
+  completed_deals: number;
+  joined_at: string;
+  response_time: string;
+  harvest_window: string;
+  facility: string;
+  bio: string;
+  avatar_url: string;
+  products: MarketplaceProductAPI[];
+}
+
+export interface FAQItemAPI {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface CartItemAPI {
+  item_id: string;
+  stock_id: string;
+  commodity_slug: string;
+  name: string;
+  origin: string;
+  image_url: string;
+  min_order_kg: number;
+  available_volume_kg: number;
+  quantity_kg: number;
+  bid_price_per_kg: number;
+  market_price_per_kg: number;
+  subtotal: number;
+  checked: boolean;
+}
+
+export interface CartSummaryAPI {
+  items: CartItemAPI[];
+  item_count: number;
+  selected_count: number;
+  total_kg: number;
+  total_amount: number;
+  total_market_value: number;
+  total_savings: number;
+  service_fee: number;
+}
+
+export interface CartCheckoutResultAPI {
+  orders: {
+    ID?: string;
+    order_id?: string;
+    InvoiceNumber?: string;
+    invoice_number?: string;
+  }[];
+  total_kg: number;
+  total_amount: number;
+}
+
+export interface ChatMessageAPI {
+  message_id: string;
+  thread_id: string;
+  sender_id: string;
+  sender_role: UserRole;
+  text: string;
+  created_at: string;
+}
+
+export interface ChatThreadAPI {
+  chat_id: string;
+  order_id?: string;
+  invoice_number?: string;
+  stock_id?: string;
+  commodity_slug: string;
+  commodity_name: string;
+  qty_kg: number;
+  buyer_id: string;
+  buyer_name: string;
+  buyer_area: string;
+  farmer_id: string;
+  farmer_name: string;
+  farmer_area: string;
+  last_message?: string;
+  last_message_at: string;
+  messages?: ChatMessageAPI[];
 }
 
 export interface SmartPoolSearchResult {
@@ -155,19 +377,27 @@ export interface CheckoutResult {
   total_volume_kg: number;
   agreed_price_per_kg: number;
   total_amount: number;
+  delivery_slot?: string;
+  delivery_address?: string;
+  delivery_note?: string;
 }
 
 export interface BuyerOrderSummary {
   order_id: string;
   invoice_number: string;
   commodity: string;
+  commodity_slug?: string;
   origin_area: string;
   farmer_count: number;
   total_volume_kg: number;
   agreed_price_per_kg: number;
   total_amount: number;
   delivery_date: string;
+  delivery_slot?: string;
+  delivery_address?: string;
+  delivery_note?: string;
   order_status: string;
+  reviewed?: boolean;
   created_at: string;
 }
 
@@ -176,12 +406,19 @@ export interface BuyerOrderDetail {
   invoice_number: string;
   order_status: string;
   commodity: string;
+  commodity_slug?: string;
   total_volume_kg: number;
+  total_actual_weight_kg?: number;
   agreed_price_per_kg: number;
+  market_price_per_kg?: number;
   total_amount: number;
   price_adjustment: number;
   estimated_harvest_date: string;
   delivery_date: string;
+  delivery_slot?: string;
+  delivery_address?: string;
+  delivery_note?: string;
+  reviewed?: boolean;
   arrival_freshness_days: number;
   origin_area: string;
   farmer_count: number;
@@ -189,7 +426,9 @@ export interface BuyerOrderDetail {
     allocation_id: string;
     farmer_alias: string;
     allocated_kg: number;
+    actual_weight_kg?: number;
     share_percentage: number;
+    payout_amount?: number;
     allocation_status: string;
   }[];
   repooling_history: {

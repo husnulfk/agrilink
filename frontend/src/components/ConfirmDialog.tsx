@@ -15,7 +15,7 @@ interface ConfirmDialogProps {
   items?: ConfirmSummaryItem[];
   confirmLabel: string;
   cancelLabel?: string;
-  tone?: "primary" | "warning";
+  tone?: "primary" | "warning" | "danger";
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -114,7 +114,12 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className="m3-btn m3-btn-filled"
             style={
-              tone === "warning"
+              tone === "danger"
+                ? {
+                    backgroundColor: "var(--m3-red-ink)",
+                    color: "#FFFFFF",
+                  }
+                : tone === "warning"
                 ? {
                     backgroundColor: "var(--m3-yellow-ink)",
                     color: "#FFFFFF",

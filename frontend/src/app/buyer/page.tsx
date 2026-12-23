@@ -322,21 +322,29 @@ function BuyerMarketplaceContent() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleOpenChat = (product: MarketplaceProduct) => {
-    openOrCreateChat({
-      slug: product.slug,
-      qtyKg: volumeKg,
-      buyerName: user?.name || "Buyer AgriLink",
-      buyerId: user?.user_id?.slice(0, 12) || "byr_jabar",
-      buyerArea: user?.regency || "Kota Bandung",
-      farmerName: product.farmerName,
-      farmerArea: product.origin,
-    });
-    router.push("/chat");
+  const handleOpenChat = async (product: MarketplaceProduct) => {
+    try {
+      await openOrCreateChat({
+        slug: product.slug,
+        stockId: product.stockId,
+        farmerId: product.farmerId,
+        qtyKg: volumeKg,
+        buyerName: user?.name || "Buyer AgriLink",
+        buyerId: user?.user_id?.slice(0, 12) || "byr_jabar",
+        buyerArea: user?.regency || "Kota Bandung",
+        farmerName: product.farmerName,
+        farmerArea: product.origin,
+      });
+      router.push("/chat");
+    } catch (err) {
+      showSnack(
+        err instanceof Error ? err.message : "Gagal membuka percakapan."
+      );
+    }
   };
 
   const handleAddToCart = () => {
-    addToCart(selectedProduct.slug, volumeKg, bidPrice);
+    addToCart(selectedProduct.slug, volumeKg, bidPrice, selectedProduct.stockId);
     showSnack(`${volumeKg} kg ${selectedProduct.short} ditambahkan ke Keranjang`);
   };
 
@@ -381,6 +389,9 @@ function BuyerMarketplaceContent() {
       const res = await buyerApi.checkoutOrder({
         package_id: searchResult.pooling_package.package_id,
         delivery_date: deliveryDate || addDaysISO(1),
+        delivery_slot: deliverySlot,
+        delivery_address: deliveryAddress,
+        delivery_note: deliveryNote,
       });
       saveOrderMeta(res.data.order_id, {
         deliveryAddress,

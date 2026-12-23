@@ -10,7 +10,7 @@ import { PriceBadge, StatusBadge, formatDateIndo } from "@/components/StatusBadg
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { buildAdminWhatsAppUrl, farmerApi, formatRupiah } from "@/lib/api";
+import { farmerApi, formatRupiah } from "@/lib/api";
 import { normalizeSlug } from "@/lib/marketplace";
 import type { FarmerAllocation } from "@/types/api";
 
@@ -36,6 +36,8 @@ export default function FarmerAllocationsPage() {
   const [reasonMap, setReasonMap] = useState<Record<string, string>>({});
   const [openPartialId, setOpenPartialId] = useState<string | null>(null);
   const [acceptTarget, setAcceptTarget] = useState<FarmerAllocation | null>(null);
+  const [shortfallConfirmTarget, setShortfallConfirmTarget] =
+    useState<FarmerAllocation | null>(null);
 
   const loadAllocations = useCallback(async () => {
     setLoading(true);
@@ -92,6 +94,7 @@ export default function FarmerAllocationsPage() {
       );
       setOpenPartialId(null);
       setAcceptTarget(null);
+      setShortfallConfirmTarget(null);
       await loadAllocations();
     } catch (err) {
       showSnack(
@@ -104,14 +107,16 @@ export default function FarmerAllocationsPage() {
     }
   };
 
-  const openChatForAlloc = (alloc: FarmerAllocation) => {
-    openOrCreateChat({
+  const openChatForAlloc = async (alloc: FarmerAllocation) => {
+    await openOrCreateChat({
       slug: normalizeSlug(alloc.commodity),
+      orderId: alloc.order_id,
       txId: alloc.order_id.slice(0, 14).toUpperCase(),
       qtyKg: alloc.my_quota_kg,
       buyerName: `Pembeli ${alloc.buyer_area}`,
       buyerId: alloc.order_id.slice(0, 10),
       buyerArea: alloc.buyer_area,
+      farmerId: user?.user_id,
       farmerName: user?.name || "Kebun Petani",
       farmerArea: `${user?.district || "Lembang"}, ${user?.regency || "Kab. Bandung Barat"}`,
     });
@@ -138,10 +143,6 @@ export default function FarmerAllocationsPage() {
     return true;
   });
 
-  const waHelpGeneral = buildAdminWhatsAppUrl(
-    `Halo Admin AgriLink Jabar, saya petani ${user?.name || ""} butuh bantuan mengenai pesanan dan pencairan dana.`
-  );
-
   return (
     <AppShell requiredRole="FARMER" badgeCount={waitingCount} showTopBar={false}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -152,24 +153,13 @@ export default function FarmerAllocationsPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Link href="/farmer/payouts" className="m3-btn m3-btn-primary-tonal">
-            <Wallet className="w-4 h-4" aria-hidden="true" />
-            <span>Rekap Dana</span>
-          </Link>
-          <a
-            href={waHelpGeneral}
-            target="_blank"
-            rel="noreferrer"
-            className="m3-btn m3-btn-tonal"
-          >
-            <MessageCircle className="w-4 h-4" aria-hidden="true" />
-            <span>Hubungi WhatsApp Admin</span>
-          </a>
-        </div>
+        <Link href="/farmer/payouts" className="m3-btn m3-btn-primary-tonal w-full sm:w-auto">
+          <Wallet className="w-4 h-4" aria-hidden="true" />
+          <span>Rekap Dana</span>
+        </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
         {(
           [
             ["ALL", `Semua (${allocations.length})`],
@@ -369,8 +359,8 @@ export default function FarmerAllocationsPage() {
                       <button
                         type="button"
                         disabled={busyId === a.allocation_id}
-                        onClick={() => handleRespond(a, "PARTIAL_OR_REJECT")}
-                        className="m3-btn m3-btn-filled"
+                        onClick={() => setShortfallConfirmTarget(a)}
+                        className="m3-btn m3-btn-filled w-full sm:w-auto"
                       >
                         {busyId === a.allocation_id ? "Mengirim..." : "Kirim Laporan"}
                       </button>
@@ -414,6 +404,54 @@ export default function FarmerAllocationsPage() {
           if (acceptTarget) handleRespond(acceptTarget, "ACCEPT");
         }}
         onCancel={() => setAcceptTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(shortfallConfirmTarget)}
+        title="Lapor Stok Turun?"
+        description="Sisa kuota yang tidak terpenuhi dialihkan otomatis ke petani cadangan dalam radius 30 km tanpa denda."
+        items={
+          shortfallConfirmTarget
+            ? (() => {
+                const cap = Math.max(
+                  0,
+                  Math.min(
+                    partialKgMap[shortfallConfirmTarget.allocation_id] ??
+                      Math.round(shortfallConfirmTarget.my_quota_kg * 0.5),
+                    shortfallConfirmTarget.my_quota_kg - 1
+                  )
+                );
+                const rem = Math.max(0, shortfallConfirmTarget.my_quota_kg - cap);
+                return [
+                  {
+                    label: "Kuota Awal",
+                    value: `${shortfallConfirmTarget.my_quota_kg} kg`,
+                  },
+                  { label: "Sanggup Disetor", value: `${cap} kg` },
+                  {
+                    label: "Dialihkan Otomatis",
+                    value: `${rem} kg`,
+                    highlight: true,
+                  },
+                  {
+                    label: "Alasan",
+                    value:
+                      reasonMap[shortfallConfirmTarget.allocation_id] ||
+                      QUICK_REASONS[0],
+                  },
+                ];
+              })()
+            : []
+        }
+        confirmLabel="Kirim Laporan"
+        tone="warning"
+        busy={Boolean(busyId)}
+        onConfirm={() => {
+          if (shortfallConfirmTarget) {
+            void handleRespond(shortfallConfirmTarget, "PARTIAL_OR_REJECT");
+          }
+        }}
+        onCancel={() => setShortfallConfirmTarget(null)}
       />
     </AppShell>
   );

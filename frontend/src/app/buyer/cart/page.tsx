@@ -25,6 +25,7 @@ export default function BuyerCartPage() {
     deliveryAddress,
     deliveryNote,
     saveOrderMeta,
+    refreshCart,
     toggleCartItem,
     toggleCartAll,
     toggleFarmerCart,
@@ -38,6 +39,8 @@ export default function BuyerCartPage() {
   const [deliveryDate, setDeliveryDate] = useState<string>("");
   const [deliverySlot, setDeliverySlot] = useState<string>(DELIVERY_SLOTS[0]);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -115,6 +118,22 @@ export default function BuyerCartPage() {
     return Array.from(map.values());
   }, [enrichedItems, farmers]);
 
+  const handleDeleteSelected = async () => {
+    setDeletingSelected(true);
+    try {
+      const count = await removeSelectedCart();
+      setConfirmDeleteOpen(false);
+      showSnack(`${count} item terpilih dihapus dari Keranjang`);
+    } catch (err) {
+      setConfirmDeleteOpen(false);
+      setCheckoutError(
+        err instanceof Error ? err.message : "Gagal menghapus item terpilih."
+      );
+    } finally {
+      setDeletingSelected(false);
+    }
+  };
+
   const handleCheckoutSelected = async () => {
     if (selectedItems.length === 0) return;
     setSubmitting(true);
@@ -122,12 +141,46 @@ export default function BuyerCartPage() {
 
     const createdOrderIds: string[] = [];
     const failedNames: string[] = [];
+    const targetDate = deliveryDate || addDaysISO(1);
 
-    for (const item of selectedItems) {
+    const apiItems = selectedItems.filter((item) => Boolean(item.itemId));
+    const localItems = selectedItems.filter((item) => !item.itemId);
+
+    if (apiItems.length > 0) {
+      try {
+        const res = await buyerApi.checkoutCart({
+          item_ids: apiItems.map((x) => x.itemId as string),
+          delivery_date: targetDate,
+          delivery_slot: deliverySlot,
+          delivery_address: deliveryAddress,
+          delivery_note: deliveryNote,
+          buyer_area: user?.regency || "Kota Bandung",
+          buyer_lat: user?.lat || -6.9175,
+          buyer_lng: user?.lng || 107.6191,
+        });
+        const orders = res.data?.orders || [];
+        for (const ord of orders) {
+          const oid = ord.ID || ord.order_id;
+          if (oid) {
+            saveOrderMeta(oid, { deliveryAddress, deliveryNote });
+            createdOrderIds.push(oid);
+          }
+        }
+        await refreshCart();
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
+            : "gagal diproses";
+        failedNames.push(`Keranjang API (${msg})`);
+      }
+    }
+
+    for (const item of localItems) {
       try {
         const searchRes = await buyerApi.smartPoolSearch({
           prompt_text: `Butuh ${item.kg} kg ${item.prod.promptName}, penawaran Rp${item.bid}/kg`,
-          delivery_date: deliveryDate || addDaysISO(1),
+          delivery_date: targetDate,
           delivery_location: {
             city: user?.regency || "Kota Bandung",
             lat: user?.lat || -6.9175,
@@ -143,7 +196,10 @@ export default function BuyerCartPage() {
         }
         const orderRes = await buyerApi.checkoutOrder({
           package_id: pkgId,
-          delivery_date: deliveryDate || addDaysISO(1),
+          delivery_date: targetDate,
+          delivery_slot: deliverySlot,
+          delivery_address: deliveryAddress,
+          delivery_note: deliveryNote,
         });
         saveOrderMeta(orderRes.data.order_id, { deliveryAddress, deliveryNote });
         createdOrderIds.push(orderRes.data.order_id);
@@ -277,10 +333,7 @@ export default function BuyerCartPage() {
               {selectedItems.length > 0 ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    const count = removeSelectedCart();
-                    showSnack(`${count} item terpilih dihapus dari Keranjang`);
-                  }}
+                  onClick={() => setConfirmDeleteOpen(true)}
                   className="m3-btn m3-btn-text"
                   style={{ color: "var(--m3-red-ink)" }}
                 >
@@ -469,7 +522,7 @@ export default function BuyerCartPage() {
               <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
                 Jadwal Kirim Pasti
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
                 <button
                   type="button"
                   onClick={() => setDatePreset("TOMORROW")}
@@ -574,7 +627,7 @@ export default function BuyerCartPage() {
       <ConfirmDialog
         open={confirmOpen}
         title="Konfirmasi Bayar Keranjang"
-        description="Sistem akan menjalankan Smart Pooling dan membuat pesanan resmi untuk komoditas terpilih."
+        description="Pesanan resmi akan dibuat untuk semua komoditas terpilih."
         items={[
           { label: "Komoditas Terpilih", value: `${selectedItems.length} item` },
           { label: "Total Berat", value: `${selKg} kg` },
@@ -582,6 +635,7 @@ export default function BuyerCartPage() {
             label: "Jadwal Kirim",
             value: `${formatDateIndo(deliveryDate)} (${deliverySlot})`,
           },
+          { label: "Alamat Kirim", value: deliveryAddress },
           { label: "Biaya Layanan", value: "Rp0" },
           {
             label: "Total Pembayaran",
@@ -593,6 +647,21 @@ export default function BuyerCartPage() {
         busy={submitting}
         onConfirm={handleCheckoutSelected}
         onCancel={() => setConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Hapus Item Terpilih?"
+        description="Komoditas yang dicentang akan dihapus permanen dari keranjang belanja Anda."
+        items={[
+          { label: "Jumlah Item", value: `${selectedItems.length} komoditas` },
+          { label: "Total Berat", value: `${selKg} kg` },
+        ]}
+        confirmLabel="Hapus Terpilih"
+        tone="danger"
+        busy={deletingSelected}
+        onConfirm={handleDeleteSelected}
+        onCancel={() => setConfirmDeleteOpen(false)}
       />
     </AppShell>
   );

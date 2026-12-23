@@ -93,6 +93,24 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	response.OK(c, res)
 }
 
+// POST /v1/auth/forgot-password
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req struct {
+		Email string `json:"email" binding:"required,email"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+	if err := h.svc.RequestPasswordReset(c.Request.Context(), req.Email); err != nil {
+		handleAuthError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"message": "Permintaan pemulihan kata sandi tercatat. Cek email terdaftar Anda untuk instruksi selanjutnya.",
+	})
+}
+
 // GET /v1/auth/me
 func (h *AuthHandler) Me(c *gin.Context) {
 	userID := c.GetString(middleware.ContextUserIDKey)

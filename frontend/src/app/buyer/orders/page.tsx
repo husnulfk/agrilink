@@ -77,7 +77,7 @@ export default function BuyerOrdersPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
         {[
           ["ALL", `Semua (${orders.length})`],
           ["WAITING_FARMER_CONFIRMATION", "Menunggu Konfirmasi"],
@@ -152,7 +152,7 @@ export default function BuyerOrdersPage() {
             const slug = normalizeSlug(o.commodity);
             const p = products.find((item) => item.slug === slug) || products[0];
             const idx = stepIndex(o.order_status);
-            const reviewed = Boolean(orderMeta[o.order_id]?.reviewed);
+            const reviewed = Boolean(o.reviewed || orderMeta[o.order_id]?.reviewed);
             const reorderHref = `/buyer?commodity=${encodeURIComponent(
               slug
             )}&kg=${encodeURIComponent(o.total_volume_kg)}&price=${encodeURIComponent(
@@ -243,7 +243,7 @@ export default function BuyerOrdersPage() {
                       {formatRupiah(o.agreed_price_per_kg)}/kg
                     </strong>
                   </span>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
                     {o.order_status === "COMPLETED" && !reviewed ? (
                       <button
                         type="button"
@@ -285,17 +285,24 @@ export default function BuyerOrdersPage() {
         open={Boolean(reviewOrder && reviewProduct)}
         productName={reviewProduct?.name || reviewOrder?.commodity || ""}
         farmerName={reviewProduct?.farmerName || "Petani Mitra Jabar"}
-        onSubmit={(rating, text) => {
+        onSubmit={async (rating, text) => {
           if (!reviewOrder) return;
-          submitProductReview({
-            orderId: reviewOrder.order_id,
-            slug: normalizeSlug(reviewOrder.commodity),
-            buyerName: user?.name || "Buyer Bisnis",
-            rating,
-            text,
-          });
-          showSnack(`Ulasan untuk ${reviewOrder.commodity} berhasil dikirim`);
-          setReviewOrder(null);
+          try {
+            await submitProductReview({
+              orderId: reviewOrder.order_id,
+              slug: normalizeSlug(reviewOrder.commodity),
+              buyerName: user?.name || "Buyer Bisnis",
+              rating,
+              text,
+            });
+            showSnack(`Ulasan untuk ${reviewOrder.commodity} berhasil dikirim`);
+            setReviewOrder(null);
+            await loadOrders();
+          } catch (err) {
+            showSnack(
+              err instanceof Error ? err.message : "Gagal mengirim ulasan."
+            );
+          }
         }}
         onCancel={() => setReviewOrder(null)}
       />

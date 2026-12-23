@@ -2,22 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, MessageCircle, Moon, Sun } from "lucide-react";
+import { Check, ChevronDown, Moon, Sun } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { RegionSelector } from "@/components/RegionSelector";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { buildAdminWhatsAppUrl } from "@/lib/api";
-import { getProfileOverride, saveProfileOverride } from "@/lib/activity";
+import { publicApi } from "@/lib/api";
+import { saveProfileOverride } from "@/lib/activity";
 import { AGRILINK_FAQS } from "@/lib/marketplace";
-
-const JABAR_AREAS = [
-  { district: "Coblong", regency: "Kota Bandung" },
-  { district: "Lembang", regency: "Kab. Bandung Barat" },
-  { district: "Pangalengan", regency: "Kab. Bandung" },
-  { district: "Cisurupan", regency: "Kab. Garut" },
-  { district: "Pacet", regency: "Kab. Cianjur" },
-];
+import { findDistrictCoords, normalizeRegency } from "@/lib/regions";
 
 const RECEIVING_WINDOWS = [
   "05.00 - 07.00 WIB",
@@ -25,8 +20,13 @@ const RECEIVING_WINDOWS = [
   "14.00 - 16.00 WIB",
 ];
 
+interface FAQDisplay {
+  q: string;
+  a: string;
+}
+
 export default function ProfileSettingsPage() {
-  const { user, login, logout } = useAuth();
+  const { user, login, logout, updateProfile } = useAuth();
   const { farmers, saveFarmProfileOverride } = useMarketplace();
   const { dark, toggleDark, showSnack } = useTheme();
 
@@ -34,11 +34,24 @@ export default function ProfileSettingsPage() {
   const [phone, setPhone] = useState("");
   const [district, setDistrict] = useState("Lembang");
   const [regency, setRegency] = useState("Kab. Bandung Barat");
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
+    lat: -6.8115,
+    lng: 107.6175,
+  });
   const [receivingWindow, setReceivingWindow] = useState(RECEIVING_WINDOWS[0]);
+  const [defaultAddress, setDefaultAddress] = useState("");
+  const [defaultNote, setDefaultNote] = useState("");
+  const [faqs, setFaqs] = useState<FAQDisplay[]>(AGRILINK_FAQS);
   const [faqOpen, setFaqOpen] = useState<number>(0);
   const [switchingRole, setSwitchingRole] = useState(false);
 
-  // Farmer Kebun & Poktan profile fields
+  const [confirmProfileOpen, setConfirmProfileOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [confirmFarmOpen, setConfirmFarmOpen] = useState(false);
+  const [savingFarm, setSavingFarm] = useState(false);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const myFarmerId =
     user?.user_id && farmers[user.user_id] ? user.user_id : "frm_kbb_014";
   const myFarm = farmers[myFarmerId] || farmers.frm_kbb_014;
@@ -47,41 +60,99 @@ export default function ProfileSettingsPage() {
   const [farmFacility, setFarmFacility] = useState("");
 
   useEffect(() => {
+    let active = true;
+    publicApi
+      .faqs()
+      .then((res) => {
+        if (active && res.data?.length) {
+          setFaqs(res.data.map((f) => ({ q: f.question, a: f.answer })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     Promise.resolve().then(() => {
-      const ov = getProfileOverride(user.user_id);
-      setName(ov?.name || user.name || "");
-      setPhone(ov?.phone || user.phone || "");
-      setDistrict(ov?.district || user.district || "Lembang");
-      setRegency(ov?.regency || user.regency || "Kab. Bandung Barat");
-      setReceivingWindow(ov?.receivingWindow || RECEIVING_WINDOWS[0]);
-      setFarmBio(myFarm.bio);
-      setFarmWindow(myFarm.harvestWindow);
-      setFarmFacility(myFarm.facility);
+      const normReg = normalizeRegency(user.regency || "Kab. Bandung Barat");
+      const dist = user.district || "Lembang";
+      setName(user.name || "");
+      setPhone(user.phone || "");
+      setRegency(normReg);
+      setDistrict(dist);
+      setCoords(
+        user.lat && user.lng
+          ? { lat: user.lat, lng: user.lng }
+          : findDistrictCoords(normReg, dist)
+      );
+      setReceivingWindow(user.preferred_delivery_slot || RECEIVING_WINDOWS[0]);
+      setDefaultAddress(user.default_delivery_address || "");
+      setDefaultNote(user.default_delivery_note || "");
+      setFarmBio(user.bio || myFarm.bio);
+      setFarmWindow(user.harvest_window || myFarm.harvestWindow);
+      setFarmFacility(user.facility || myFarm.facility);
     });
   }, [user, myFarm]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveProfile = async () => {
     if (!user) return;
-    saveProfileOverride(user.user_id, {
-      name: name.trim(),
-      phone: phone.trim(),
-      district,
-      regency,
-      receivingWindow,
-    });
-    showSnack("Perubahan profil berhasil disimpan");
+    setSavingProfile(true);
+    setSaveError(null);
+    try {
+      await updateProfile({
+        name: name.trim(),
+        phone: phone.trim(),
+        district,
+        regency,
+        lat: coords.lat,
+        lng: coords.lng,
+        preferred_delivery_slot: receivingWindow,
+        default_delivery_address:
+          user.role === "BUYER" ? defaultAddress.trim() : undefined,
+        default_delivery_note:
+          user.role === "BUYER" ? defaultNote.trim() : undefined,
+      });
+      saveProfileOverride(user.user_id, {
+        name: name.trim(),
+        phone: phone.trim(),
+        district,
+        regency,
+        receivingWindow,
+      });
+      setConfirmProfileOpen(false);
+      showSnack("Perubahan profil berhasil disimpan");
+    } catch (err) {
+      setConfirmProfileOpen(false);
+      setSaveError(
+        err instanceof Error ? err.message : "Gagal menyimpan perubahan profil."
+      );
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handleSaveFarmProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveFarmProfileOverride(myFarmerId, {
-      bio: farmBio.trim(),
-      harvestWindow: farmWindow.trim(),
-      facility: farmFacility.trim(),
-    });
-    showSnack("Profil kebun dan poktan berhasil diperbarui");
+  const executeSaveFarmProfile = async () => {
+    setSavingFarm(true);
+    setSaveError(null);
+    try {
+      await saveFarmProfileOverride(myFarmerId, {
+        bio: farmBio.trim(),
+        harvestWindow: farmWindow.trim(),
+        facility: farmFacility.trim(),
+      });
+      setConfirmFarmOpen(false);
+      showSnack("Profil kebun dan poktan berhasil diperbarui");
+    } catch (err) {
+      setConfirmFarmOpen(false);
+      setSaveError(
+        err instanceof Error ? err.message : "Gagal memperbarui profil kebun."
+      );
+    } finally {
+      setSavingFarm(false);
+    }
   };
 
   const handleSwitchDemo = async (role: "FARMER" | "BUYER") => {
@@ -110,18 +181,6 @@ export default function ProfileSettingsPage() {
     }
   };
 
-  const areaOptions = JABAR_AREAS.some(
-    (a) => a.district === district && a.regency === regency
-  )
-    ? JABAR_AREAS
-    : [{ district, regency }, ...JABAR_AREAS];
-
-  const waAdminUrl = buildAdminWhatsAppUrl(
-    `Halo Admin AgriLink Jabar, saya ${name || user?.name || "Pengguna"} (${
-      user?.email || "Tamu"
-    }) butuh bantuan akun.`
-  );
-
   return (
     <AppShell requiredRole="PUBLIC" showTopBar={false}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -131,25 +190,30 @@ export default function ProfileSettingsPage() {
             Kelola profil, jadwal kirim, akses akun, dan pertanyaan umum
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={toggleDark} className="m3-btn m3-btn-tonal">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <button type="button" onClick={toggleDark} className="m3-btn m3-btn-tonal flex-1 sm:flex-none">
             {dark ? (
               <Sun className="w-4 h-4" aria-hidden="true" />
             ) : (
               <Moon className="w-4 h-4" aria-hidden="true" />
             )}
-            <span>{dark ? "Mode Terang" : "Mode Gelap"}</span>
+            <span>{dark ? "Terang" : "Gelap"}</span>
           </button>
-          <Link href="/login" className="m3-btn m3-btn-outlined">
+          <Link href="/login" className="m3-btn m3-btn-outlined flex-1 sm:flex-none">
             Ganti Akun
           </Link>
-          <Link href="/register" className="m3-btn m3-btn-tonal">
+          <Link href="/register" className="m3-btn m3-btn-tonal w-full sm:w-auto">
             Daftar Baru
           </Link>
         </div>
       </div>
 
-      {/* Profile Banner + Form (or Guest Login Banner) */}
+      {saveError ? (
+        <div role="alert" className="max-w-2xl p-4 rounded-2xl m3-guard-red text-sm font-medium">
+          {saveError}
+        </div>
+      ) : null}
+
       {!user ? (
         <section className="max-w-2xl space-y-4">
           <div
@@ -166,10 +230,10 @@ export default function ProfileSettingsPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <Link href="/login" className="m3-btn m3-btn-filled">
+              <Link href="/login" className="m3-btn m3-btn-filled flex-1 sm:flex-none">
                 Masuk Akun
               </Link>
-              <Link href="/register" className="m3-btn m3-btn-outlined">
+              <Link href="/register" className="m3-btn m3-btn-outlined flex-1 sm:flex-none">
                 Daftar Akun Baru
               </Link>
             </div>
@@ -206,7 +270,7 @@ export default function ProfileSettingsPage() {
       ) : (
         <section className="max-w-2xl space-y-4">
           <div
-            className="p-5 rounded-[24px] flex flex-wrap items-center justify-between gap-4"
+            className="p-4 sm:p-5 rounded-[24px] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             style={{
               backgroundColor: "var(--m3-primary-container)",
               color: "var(--m3-on-primary-container)",
@@ -228,21 +292,20 @@ export default function ProfileSettingsPage() {
                 </div>
                 <div className="text-sm opacity-85 truncate">
                   {user.role === "FARMER" ? "Akun Petani" : "Akun Buyer Bisnis"} di{" "}
-                  {district}, {regency}
+                  {regency}, Kec. {district}
                 </div>
               </div>
             </div>
             <button
               type="button"
-              onClick={logout}
-              className="m3-btn"
+              onClick={() => setConfirmLogoutOpen(true)}
+              className="m3-btn w-full sm:w-auto"
               style={{ backgroundColor: "rgba(0,0,0,0.08)", color: "inherit" }}
             >
               Keluar
             </button>
           </div>
 
-          {/* Quick Role Switcher for Demo Testing */}
           <div
             className="p-4 rounded-[20px] flex flex-wrap items-center justify-between gap-3"
             style={{ backgroundColor: "var(--m3-surface-low)" }}
@@ -260,7 +323,7 @@ export default function ProfileSettingsPage() {
               onClick={() =>
                 handleSwitchDemo(user.role === "FARMER" ? "BUYER" : "FARMER")
               }
-              className="m3-btn m3-btn-primary-tonal"
+              className="m3-btn m3-btn-primary-tonal w-full sm:w-auto"
               style={{ minHeight: 42, fontSize: 14 }}
             >
               {switchingRole
@@ -272,73 +335,60 @@ export default function ProfileSettingsPage() {
           </div>
 
           <form
-            onSubmit={handleSaveProfile}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmProfileOpen(true);
+            }}
+            className="space-y-4"
           >
-            <div className="space-y-1.5">
-              <label
-                htmlFor="accName"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Nama Lengkap atau Usaha
-              </label>
-              <input
-                id="accName"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="m3-input w-full"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="accName"
+                  className="text-sm font-medium block"
+                  style={{ color: "var(--m3-ink-sub)" }}
+                >
+                  Nama Lengkap atau Usaha
+                </label>
+                <input
+                  id="accName"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="m3-input w-full"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="accPhone"
+                  className="text-sm font-medium block"
+                  style={{ color: "var(--m3-ink-sub)" }}
+                >
+                  Nomor WhatsApp
+                </label>
+                <input
+                  id="accPhone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="m3-input num w-full"
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="accPhone"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Nomor WhatsApp
-              </label>
-              <input
-                id="accPhone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="m3-input num w-full"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="accArea"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Wilayah Jawa Barat
-              </label>
-              <select
-                id="accArea"
-                value={`${district}|${regency}`}
-                onChange={(e) => {
-                  const [d, r] = e.target.value.split("|");
-                  setDistrict(d);
-                  setRegency(r);
-                }}
-                className="m3-input w-full"
-              >
-                {areaOptions.map((a) => (
-                  <option
-                    key={`${a.district}|${a.regency}`}
-                    value={`${a.district}|${a.regency}`}
-                  >
-                    {a.district}, {a.regency}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <RegionSelector
+              idPrefix="acc"
+              regency={regency}
+              district={district}
+              onChange={(next) => {
+                setRegency(next.regency);
+                setDistrict(next.district);
+                setCoords({ lat: next.lat, lng: next.lng });
+              }}
+            />
 
             <div className="space-y-1.5">
               <label
@@ -362,26 +412,53 @@ export default function ProfileSettingsPage() {
               </select>
             </div>
 
-            <div className="sm:col-span-2 flex flex-wrap gap-3 pt-1">
-              <button type="submit" className="m3-btn m3-btn-filled">
-                <Check className="w-4 h-4" aria-hidden="true" />
-                <span>Simpan Perubahan</span>
-              </button>
-              <a
-                href={waAdminUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="m3-btn m3-btn-tonal"
-              >
-                <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                <span>Hubungi WhatsApp Admin</span>
-              </a>
-            </div>
+            {user.role === "BUYER" ? (
+              <div className="grid grid-cols-1 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="accAddr"
+                    className="text-sm font-medium block"
+                    style={{ color: "var(--m3-ink-sub)" }}
+                  >
+                    Alamat Pengiriman Utama
+                  </label>
+                  <input
+                    id="accAddr"
+                    type="text"
+                    value={defaultAddress}
+                    onChange={(e) => setDefaultAddress(e.target.value)}
+                    placeholder="Contoh: Dapur Utama, Jl. Tubagus Ismail No. 14"
+                    className="m3-input w-full"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="accNote"
+                    className="text-sm font-medium block"
+                    style={{ color: "var(--m3-ink-sub)" }}
+                  >
+                    Catatan Armada Bawaan
+                  </label>
+                  <input
+                    id="accNote"
+                    type="text"
+                    value={defaultNote}
+                    onChange={(e) => setDefaultNote(e.target.value)}
+                    placeholder="Contoh: Kirim lewat pintu dapur belakang sebelum jam 06.00"
+                    className="m3-input w-full"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <button type="submit" className="m3-btn m3-btn-filled w-full sm:w-auto">
+              <Check className="w-4 h-4" aria-hidden="true" />
+              <span>Simpan Perubahan</span>
+            </button>
           </form>
         </section>
       )}
 
-      {/* Edit Profil Kebun & Poktan (KHUSUS PETANI) */}
       {user?.role === "FARMER" ? (
         <section className="m3-section-rule max-w-2xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -396,22 +473,28 @@ export default function ProfileSettingsPage() {
                 Informasi ini tampil di halaman akun petani yang dilihat pembeli
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               <Link
                 href={`/buyer?view=farmerProfile&farmerId=${encodeURIComponent(
                   myFarmerId
                 )}`}
-                className="m3-btn m3-btn-tonal"
+                className="m3-btn m3-btn-tonal flex-1 sm:flex-none"
               >
                 Lihat Profil Kebun
               </Link>
-              <Link href="/farmer/payouts" className="m3-btn m3-btn-outlined">
+              <Link href="/farmer/payouts" className="m3-btn m3-btn-outlined flex-1 sm:flex-none">
                 Rekap Dana
               </Link>
             </div>
           </div>
 
-          <form onSubmit={handleSaveFarmProfile} className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmFarmOpen(true);
+            }}
+            className="space-y-4"
+          >
             <div className="space-y-1.5">
               <label
                 htmlFor="farmBio"
@@ -465,7 +548,7 @@ export default function ProfileSettingsPage() {
               </div>
             </div>
 
-            <button type="submit" className="m3-btn m3-btn-filled">
+            <button type="submit" className="m3-btn m3-btn-filled w-full sm:w-auto">
               <Check className="w-4 h-4" aria-hidden="true" />
               <span>Simpan Profil Kebun</span>
             </button>
@@ -473,7 +556,6 @@ export default function ProfileSettingsPage() {
         </section>
       ) : null}
 
-      {/* FAQ (Relocated from Landing Page into Account Settings) */}
       <section className="m3-section-rule max-w-2xl space-y-4">
         <div>
           <h2 className="text-xl font-medium m-0">Pertanyaan Umum (FAQ)</h2>
@@ -483,7 +565,7 @@ export default function ProfileSettingsPage() {
         </div>
 
         <div className="m3-group">
-          {AGRILINK_FAQS.map((f, idx) => {
+          {faqs.map((f, idx) => {
             const open = faqOpen === idx;
             return (
               <div key={f.q} className="m3-group-item">
@@ -519,6 +601,50 @@ export default function ProfileSettingsPage() {
           })}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={confirmProfileOpen}
+        title="Simpan Perubahan Profil?"
+        description="Data profil akun Anda akan langsung diperbarui di server AgriLink Jabar."
+        items={[
+          { label: "Nama", value: name },
+          { label: "WhatsApp", value: phone },
+          { label: "Kabupaten / Kota", value: regency },
+          { label: "Kecamatan", value: district },
+          { label: "Jam Kirim", value: receivingWindow, highlight: true },
+        ]}
+        confirmLabel="Simpan"
+        busy={savingProfile}
+        onConfirm={executeSaveProfile}
+        onCancel={() => setConfirmProfileOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmFarmOpen}
+        title="Simpan Profil Kebun?"
+        description="Informasi kebun dan poktan akan tampil pada halaman profil petani untuk semua pembeli."
+        items={[
+          { label: "Jadwal Petik", value: farmWindow || "-" },
+          { label: "Fasilitas", value: farmFacility || "-" },
+        ]}
+        confirmLabel="Simpan"
+        busy={savingFarm}
+        onConfirm={executeSaveFarmProfile}
+        onCancel={() => setConfirmFarmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmLogoutOpen}
+        title="Keluar dari Akun?"
+        description="Sesi Anda di perangkat ini akan berakhir. Anda perlu masuk kembali untuk melanjutkan."
+        confirmLabel="Keluar"
+        tone="danger"
+        onConfirm={() => {
+          setConfirmLogoutOpen(false);
+          logout();
+        }}
+        onCancel={() => setConfirmLogoutOpen(false)}
+      />
     </AppShell>
   );
 }

@@ -112,7 +112,10 @@ func Seed(db *gorm.DB) error {
 				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Bogor Tengah", Regency: "Kota Bogor", Lat: -6.5892, Lng: 106.8065,
 			},
 		}
-		if err := tx.Clauses(onConflict).Create(&users).Error; err != nil {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"bank_account", "default_delivery_address", "default_delivery_note", "bio", "response_time", "harvest_window", "facility", "avatar_url"}),
+		}).Create(&users).Error; err != nil {
 			return err
 		}
 
@@ -147,29 +150,29 @@ func Seed(db *gorm.DB) error {
 			{ID: "stk_8812", FarmerID: "frm_kbb_019", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 200, AllocatedVolumeKg: 200, AvailableVolumeKg: 0, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusAllocated},
 			{ID: "stk_8813", FarmerID: "frm_kbb_022", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 80, AllocatedVolumeKg: 80, AvailableVolumeKg: 0, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850, PoolStatus: model.PoolStatusAllocated},
 			{ID: "stk_8814", FarmerID: "frm_kbb_025", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 100, AllocatedVolumeKg: 70, AvailableVolumeKg: 30, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8150, Lng: 107.6100, PoolStatus: model.PoolStatusPartial},
-			{ID: "stk_8821", FarmerID: "frm_kbb_014", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 150, AllocatedVolumeKg: 0, AvailableVolumeKg: 150, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8822", FarmerID: "frm_kbb_019", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8823", FarmerID: "frm_kbb_022", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8824", FarmerID: "frm_kbb_025", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8150, Lng: 107.6100, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8825", FarmerID: "frm_kbb_031", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 100, AllocatedVolumeKg: 0, AvailableVolumeKg: 100, HarvestDate: mustDate("2026-12-14"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cisarua", Regency: "Kabupaten Bandung Barat", Lat: -6.8000, Lng: 107.5600, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8830", FarmerID: "frm_kbb_014", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-18"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8831", FarmerID: "frm_kbb_019", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-17"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 8, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_8840", FarmerID: "frm_grt_008", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 300, AllocatedVolumeKg: 0, AvailableVolumeKg: 300, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cisurupan", Regency: "Kabupaten Garut", Lat: -7.2850, Lng: 107.8250, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8821", FarmerID: "frm_kbb_014", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Keriting", PricePerKg: 22500, MinOrderKg: 10, Description: "Cabai merah keriting petik pagi dari dataran tinggi Lembang. Warna merah merata, batang utuh, disortir sebelum masuk peti berventilasi sehingga cocok untuk sambal katering dan dapur restoran.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 150, AllocatedVolumeKg: 0, AvailableVolumeKg: 150, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8822", FarmerID: "frm_kbb_019", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Keriting Lembang", PricePerKg: 22500, MinOrderKg: 10, Description: "Cabai merah keriting segar kualitas dapur usaha dari kelompok tani Lembang.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8823", FarmerID: "frm_kbb_022", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Parongpong", PricePerKg: 22000, MinOrderKg: 10, Description: "Cabai merah keriting simpan ruang pendingin dari Parongpong agar lebih tahan kirim.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8824", FarmerID: "frm_kbb_025", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Segar Lembang", PricePerKg: 22500, MinOrderKg: 10, Description: "Cabai merah petik pagi dari blok tengah Lembang, disortir ketat.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8150, Lng: 107.6100, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8825", FarmerID: "frm_kbb_031", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Cisarua", PricePerKg: 22000, MinOrderKg: 10, Description: "Cabai merah keriting segar langsung dari Poktan Cisarua.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 100, AllocatedVolumeKg: 0, AvailableVolumeKg: 100, HarvestDate: mustDate("2026-12-14"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cisarua", Regency: "Kabupaten Bandung Barat", Lat: -6.8000, Lng: 107.5600, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8830", FarmerID: "frm_kbb_014", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", Title: "Tomat Merah Lembang", PricePerKg: 9500, MinOrderKg: 10, Description: "Tomat merah daging tebal ukuran seragam 8 sampai 10 buah per kg. Dipetik pada tingkat matang 85 persen agar tetap kokoh selama pengiriman ke dapur usaha.", ImageURL: "/images/produce-crates.jpg", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-18"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8831", FarmerID: "frm_kbb_019", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", Title: "Tomat Merah Matang 85%", PricePerKg: 9500, MinOrderKg: 10, Description: "Tomat merah pilihan kematangan seragam, tahan simpan di chiller hingga 10 hari.", ImageURL: "/images/produce-crates.jpg", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-17"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 8, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8200, Lng: 107.6250, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_8840", FarmerID: "frm_grt_008", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Garut", PricePerKg: 22000, MinOrderKg: 10, Description: "Cabai merah dataran tinggi Cisurupan Garut untuk kebutuhan sambal dan bumbu dasar.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 300, AllocatedVolumeKg: 0, AvailableVolumeKg: 300, HarvestDate: mustDate("2026-12-13"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cisurupan", Regency: "Kabupaten Garut", Lat: -7.2850, Lng: 107.8250, PoolStatus: model.PoolStatusActive},
 			// Pilot utama Bogor (H-1 hingga H-3 per 22 Des 2026; Cariu > 30 km untuk uji batas radius)
-			{ID: "stk_bgr_01", FarmerID: "frm_bgr_001", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_02", FarmerID: "frm_bgr_002", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 180, AllocatedVolumeKg: 0, AvailableVolumeKg: 180, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_03", FarmerID: "frm_bgr_003", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 150, AllocatedVolumeKg: 0, AvailableVolumeKg: 150, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_04", FarmerID: "frm_bgr_001", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", EstimatedVolumeKg: 100, AllocatedVolumeKg: 0, AvailableVolumeKg: 100, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_05", FarmerID: "frm_bgr_002", Commodity: "Kentang", CommoditySlug: "kentang", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_06", FarmerID: "frm_bgr_003", Commodity: "Cabai Rawit Merah", CommoditySlug: "cabai_rawit_merah", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
-			{ID: "stk_bgr_07", FarmerID: "frm_bgr_004", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cariu", Regency: "Kabupaten Bogor", Lat: -6.5060, Lng: 107.1290, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_01", FarmerID: "frm_bgr_001", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Dramaga", PricePerKg: 23000, MinOrderKg: 10, Description: "Cabai merah keriting hasil panen KWT Azalea Dramaga, siap kirim pagi ke Kota Bogor.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_02", FarmerID: "frm_bgr_002", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Gapoktan Dramaga", PricePerKg: 23000, MinOrderKg: 10, Description: "Cabai merah keriting sortiran mutu A dari Gapoktan Dramaga Sejahtera.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 180, AllocatedVolumeKg: 0, AvailableVolumeKg: 180, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_03", FarmerID: "frm_bgr_003", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Ciawi Cold", PricePerKg: 23500, MinOrderKg: 10, Description: "Cabai merah keriting Ciawi dengan penyimpanan ruang dingin.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 150, AllocatedVolumeKg: 0, AvailableVolumeKg: 150, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 10, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_04", FarmerID: "frm_bgr_001", Commodity: "Tomat Merah", CommoditySlug: "tomat_merah", Title: "Tomat Merah Dramaga", PricePerKg: 9800, MinOrderKg: 10, Description: "Tomat merah segar petik pagi dari lahan Dramaga Bogor.", ImageURL: "/images/produce-crates.jpg", EstimatedVolumeKg: 100, AllocatedVolumeKg: 0, AvailableVolumeKg: 100, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 5, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5569, Lng: 106.7314, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_05", FarmerID: "frm_bgr_002", Commodity: "Kentang", CommoditySlug: "kentang", Title: "Kentang Granola Grade A", PricePerKg: 13500, MinOrderKg: 20, Description: "Kentang Granola ukuran AB berkulit kuning mulus, cocok untuk perkedel dan menu prasmanan.", ImageURL: "/images/hero-lembang.jpg", EstimatedVolumeKg: 200, AllocatedVolumeKg: 0, AvailableVolumeKg: 200, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Dramaga", Regency: "Kabupaten Bogor", Lat: -6.5620, Lng: 106.7380, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_06", FarmerID: "frm_bgr_003", Commodity: "Cabai Rawit Merah", CommoditySlug: "cabai_rawit_merah", Title: "Cabai Rawit Merah", PricePerKg: 34000, MinOrderKg: 10, Description: "Cabai rawit merah domba pedas tinggi, petik pagi langsung dari kebun dataran tinggi.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 120, AllocatedVolumeKg: 0, AvailableVolumeKg: 120, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 7, District: "Ciawi", Regency: "Kabupaten Bogor", Lat: -6.6562, Lng: 106.8505, PoolStatus: model.PoolStatusActive},
+			{ID: "stk_bgr_07", FarmerID: "frm_bgr_004", Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", Title: "Cabai Merah Cariu", PricePerKg: 22500, MinOrderKg: 10, Description: "Cabai merah keriting hasil panen Koperasi Tani Cariu.", ImageURL: "/images/chili-harvest.jpg", EstimatedVolumeKg: 250, AllocatedVolumeKg: 0, AvailableVolumeKg: 250, HarvestDate: mustDate("2026-12-23"), StorageMethod: model.StorageRoomTemp, BaseShelfLifeDays: 4, District: "Cariu", Regency: "Kabupaten Bogor", Lat: -6.5060, Lng: 107.1290, PoolStatus: model.PoolStatusActive},
 			// Marketplace listing highlights matching M3 catalog (Kubis Hijau, Bawang Merah)
 			{ID: "stk_8832", FarmerID: "frm_kbb_014", Commodity: "Kubis Hijau Segar", CommoditySlug: "kubis_hijau", Title: "Kubis Hijau Segar", PricePerKg: 6500, MinOrderKg: 20, Description: "Kubis hijau padat dan renyah dari dataran tinggi Lembang. Daun luar bersih dan bebas ulat, siap pakai untuk lalapan, soto, dan tumisan.", ImageURL: "/images/produce-crates.jpg", EstimatedVolumeKg: 540, AllocatedVolumeKg: 0, AvailableVolumeKg: 540, HarvestDate: mustDate("2026-12-24"), StorageMethod: model.StorageColdStorage, BaseShelfLifeDays: 12, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175, PoolStatus: model.PoolStatusActive},
 			{ID: "stk_8833", FarmerID: "frm_kbb_022", Commodity: "Bawang Merah", CommoditySlug: "bawang_merah", Title: "Bawang Merah Super", PricePerKg: 27000, MinOrderKg: 10, Description: "Bawang merah kering askip kadar air rendah, aroma tajam dan kulit mengilap. Sudah dibersihkan dari tanah dan siap kupas untuk kebutuhan katering harian.", ImageURL: "/images/aerial-plots.jpg", EstimatedVolumeKg: 310, AllocatedVolumeKg: 0, AvailableVolumeKg: 310, HarvestDate: mustDate("2026-12-25"), StorageMethod: model.StorageVentilatedShade, BaseShelfLifeDays: 21, District: "Parongpong", Regency: "Kabupaten Bandung Barat", Lat: -6.8050, Lng: 107.5850, PoolStatus: model.PoolStatusActive},
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"commodity_slug"}),
+			DoUpdates: clause.AssignmentColumns([]string{"commodity_slug", "title", "price_per_kg", "min_order_kg", "description", "image_url"}),
 		}).Create(&stocks).Error; err != nil {
 			return err
 		}
@@ -191,6 +194,22 @@ func Seed(db *gorm.DB) error {
 				OriginArea: "Kec. Lembang, Kabupaten Bandung Barat", EstimatedHarvestDate: mustDate("2026-12-17"),
 				DeliveryDate: mustDate("2026-12-19"), ArrivalFreshnessDays: 4, Status: "DRAFT",
 				ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
+			},
+			{
+				ID: "pool_jbr_778", BuyerID: "byr_bdg_091", BuyerCity: "Kota Bandung", BuyerLat: -6.9175, BuyerLng: 107.6191,
+				Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", RequestedVolumeKg: 80, BufferStockKg: 6,
+				OfferedPricePerKg: 22500, ReferencePricePerKg: 22500, PriceStatus: model.PriceStatusGreen,
+				OriginArea: "Kec. Lembang & Parongpong, Kab. Bandung Barat", EstimatedHarvestDate: mustDate("2026-12-23"),
+				DeliveryDate: mustDate("2026-12-24"), ArrivalFreshnessDays: 6, Status: "CHECKED_OUT",
+				ExpiresAt: mustTimestamp("2026-12-22T10:00:00Z"),
+			},
+			{
+				ID: "pool_jbr_770", BuyerID: "byr_bdg_091", BuyerCity: "Kota Bandung", BuyerLat: -6.9175, BuyerLng: 107.6191,
+				Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting", RequestedVolumeKg: 108, BufferStockKg: 8,
+				OfferedPricePerKg: 22500, ReferencePricePerKg: 22500, PriceStatus: model.PriceStatusGreen,
+				OriginArea: "Kec. Lembang, Kab. Bandung Barat", EstimatedHarvestDate: mustDate("2026-12-19"),
+				DeliveryDate: mustDate("2026-12-20"), ArrivalFreshnessDays: 6, Status: "CHECKED_OUT",
+				ExpiresAt: mustTimestamp("2026-12-18T10:00:00Z"),
 			},
 		}
 		if err := tx.Clauses(clause.OnConflict{
@@ -221,12 +240,39 @@ func Seed(db *gorm.DB) error {
 				OriginArea: "Kec. Lembang & Parongpong, Kabupaten Bandung Barat", FarmerCount: 4,
 				TotalVolumeKg: 500, AgreedPricePerKg: 20000, ReferencePricePerKg: 22500, PriceStatus: model.PriceStatusYellow,
 				TotalAmount: 10000000, EstimatedHarvestDate: mustDate("2026-12-13"), DeliveryDate: mustDate("2026-12-14"),
+				DeliverySlot: "05.00 - 07.00 WIB",
+				DeliveryAddress: "Dapur Utama, Jl. Tubagus Ismail No. 14, Coblong, Kota Bandung",
+				DeliveryNote:    "Kirim lewat pintu dapur belakang sebelum jam 06.00",
 				ArrivalFreshnessDays: 6, OrderStatus: model.OrderStatusWaitingFarmer, CreatedAt: mustTimestamp("2026-12-11T09:15:00Z"),
+			},
+			{
+				ID: "ord_20261222_005", InvoiceNumber: "INV/AGR/20261222/005", PackageID: "pool_jbr_778",
+				BuyerID: "byr_bdg_091", BuyerArea: "Kota Bandung", BuyerLat: -6.9175, BuyerLng: 107.6191,
+				Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting",
+				OriginArea: "Kec. Lembang & Parongpong, Kab. Bandung Barat", FarmerCount: 2,
+				TotalVolumeKg: 80, AgreedPricePerKg: 22500, ReferencePricePerKg: 22500, PriceStatus: model.PriceStatusGreen,
+				TotalAmount: 1800000, EstimatedHarvestDate: mustDate("2026-12-23"), DeliveryDate: mustDate("2026-12-24"),
+				DeliverySlot: "05.00 - 07.00 WIB",
+				DeliveryAddress: "Dapur Utama, Jl. Tubagus Ismail No. 14, Coblong, Kota Bandung",
+				DeliveryNote:    "Kirim lewat pintu dapur belakang sebelum jam 06.00",
+				ArrivalFreshnessDays: 6, OrderStatus: model.OrderStatusConfirmed, CreatedAt: mustTimestamp("2026-12-22T09:00:00Z"),
+			},
+			{
+				ID: "ord_20261220_003", InvoiceNumber: "INV/AGR/20261220/003", PackageID: "pool_jbr_770",
+				BuyerID: "byr_bdg_091", BuyerArea: "Kota Bandung", BuyerLat: -6.9175, BuyerLng: 107.6191,
+				Commodity: "Cabai Merah Keriting", CommoditySlug: "cabai_merah_keriting",
+				OriginArea: "Kec. Lembang, Kab. Bandung Barat", FarmerCount: 1,
+				TotalVolumeKg: 108, TotalActualWeightKg: 108, AgreedPricePerKg: 22500, ReferencePricePerKg: 22500, PriceStatus: model.PriceStatusGreen,
+				TotalAmount: 2430000, EstimatedHarvestDate: mustDate("2026-12-19"), DeliveryDate: mustDate("2026-12-20"),
+				DeliverySlot: "05.00 - 07.00 WIB",
+				DeliveryAddress: "Dapur Utama, Jl. Tubagus Ismail No. 14, Coblong, Kota Bandung",
+				DeliveryNote:    "Wajib timbang bersama kepala dapur",
+				ArrivalFreshnessDays: 6, OrderStatus: model.OrderStatusCompleted, CreatedAt: mustTimestamp("2026-12-18T09:00:00Z"),
 			},
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"commodity_slug"}),
+			DoUpdates: clause.AssignmentColumns([]string{"commodity_slug", "delivery_slot", "delivery_address", "delivery_note"}),
 		}).Create(&orders).Error; err != nil {
 			return err
 		}
@@ -238,6 +284,11 @@ func Seed(db *gorm.DB) error {
 			{ID: "alc_02", OrderID: "ord_20261211_004", StockID: "stk_8812", FarmerID: "frm_kbb_019", FarmerAlias: "Petani #2 (Lembang)", District: "Lembang", AllocatedKg: 200, ConfirmedVolumeKg: 200, SharePercentage: 40.0, AllocationStatus: model.AllocStatusConfirmed, HarvestDeadline: mustDate("2026-12-13"), ResponseDeadline: futureSLA},
 			{ID: "alc_03", OrderID: "ord_20261211_004", StockID: "stk_8813", FarmerID: "frm_kbb_022", FarmerAlias: "Petani #3 (Parongpong)", District: "Parongpong", AllocatedKg: 80, ConfirmedVolumeKg: 80, SharePercentage: 16.0, AllocationStatus: model.AllocStatusPartial, Reason: "Curah hujan tinggi mengurangi proyeksi panen minggu ini", HarvestDeadline: mustDate("2026-12-13"), ResponseDeadline: futureSLA},
 			{ID: "alc_04", OrderID: "ord_20261211_004", StockID: "stk_8814", FarmerID: "frm_kbb_025", FarmerAlias: "Petani Cadangan #4 (Lembang)", District: "Lembang", AllocatedKg: 70, ConfirmedVolumeKg: 70, SharePercentage: 14.0, AllocationStatus: model.AllocStatusConfirmed, HarvestDeadline: mustDate("2026-12-13"), ResponseDeadline: futureSLA},
+			// Confirmed order ready for buyer handover weighing
+			{ID: "alc_05", OrderID: "ord_20261222_005", StockID: "stk_8821", FarmerID: "frm_kbb_014", FarmerAlias: "Petani A (Lembang)", District: "Lembang", AllocatedKg: 45, ConfirmedVolumeKg: 45, SharePercentage: 56.3, AllocationStatus: model.AllocStatusConfirmed, HarvestDeadline: mustDate("2026-12-23"), ResponseDeadline: futureSLA},
+			{ID: "alc_06", OrderID: "ord_20261222_005", StockID: "stk_8823", FarmerID: "frm_kbb_022", FarmerAlias: "Petani B (Parongpong)", District: "Parongpong", AllocatedKg: 35, ConfirmedVolumeKg: 35, SharePercentage: 43.7, AllocationStatus: model.AllocStatusConfirmed, HarvestDeadline: mustDate("2026-12-23"), ResponseDeadline: futureSLA},
+			// Completed order ready for farmer payout ledger & buyer review
+			{ID: "alc_07", OrderID: "ord_20261220_003", StockID: "stk_8821", FarmerID: "frm_kbb_014", FarmerAlias: "Kang Asep (Lembang)", District: "Lembang", AllocatedKg: 108, ConfirmedVolumeKg: 108, ActualWeightKg: 108, SharePercentage: 100.0, PayoutAmount: 2430000, AllocationStatus: model.AllocStatusCompleted, HarvestDeadline: mustDate("2026-12-19"), ResponseDeadline: futureSLA},
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}},
@@ -354,6 +405,15 @@ func Seed(db *gorm.DB) error {
 			{ID: "msg_seed_05", ThreadID: "chat_seed_02", SenderID: "frm_kbb_019", SenderRole: model.RoleFarmer, Body: "Siap Bu, sudah kami catat untuk panen besok pagi.", CreatedAt: mustTimestamp("2026-12-22T10:45:00Z")},
 		}
 		if err := tx.Clauses(onConflict).Create(&messages).Error; err != nil {
+			return err
+		}
+
+		// 13. cart_items (sample selective cart for seeded buyer)
+		cartItems := []model.CartItem{
+			{ID: "crt_seed_01", BuyerID: "byr_bdg_091", StockID: "stk_8821", QuantityKg: 80, BidPricePerKg: 22500, Checked: true},
+			{ID: "crt_seed_02", BuyerID: "byr_bdg_091", StockID: "stk_8833", QuantityKg: 30, BidPricePerKg: 27000, Checked: false},
+		}
+		if err := tx.Clauses(onConflict).Create(&cartItems).Error; err != nil {
 			return err
 		}
 

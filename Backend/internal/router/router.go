@@ -59,6 +59,7 @@ func New(deps Dependencies) *gin.Engine {
 		auth.POST("/signin", deps.AuthHandler.SignIn)
 		auth.POST("/login", deps.AuthHandler.SignIn)
 		auth.POST("/refresh", deps.AuthHandler.Refresh)
+		auth.POST("/forgot-password", deps.AuthHandler.ForgotPassword)
 		if deps.TokenManager != nil {
 			auth.GET("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.Me)
 			auth.PATCH("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.UpdateMe)

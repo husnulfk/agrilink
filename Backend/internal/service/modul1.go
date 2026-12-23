@@ -146,6 +146,9 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 		minOrder = 10
 	}
 	imgURL := strings.TrimSpace(in.ImageURL)
+	if len(imgURL) > 250000 {
+		return nil, fmt.Errorf("%w: ukuran foto terlalu besar (maksimal 250 KB)", ErrInvalidInput)
+	}
 	if imgURL == "" {
 		imgURL = cat.ImageURL
 	}
@@ -262,7 +265,11 @@ func (s *Modul1Service) UpdateFarmerStock(ctx context.Context, farmerID, stockID
 		stock.Description = strings.TrimSpace(*in.Description)
 	}
 	if in.ImageURL != nil {
-		stock.ImageURL = strings.TrimSpace(*in.ImageURL)
+		img := strings.TrimSpace(*in.ImageURL)
+		if len(img) > 250000 {
+			return nil, fmt.Errorf("%w: ukuran foto terlalu besar (maksimal 250 KB)", ErrInvalidInput)
+		}
+		stock.ImageURL = img
 	}
 
 	if err := s.db.WithContext(ctx).Save(&stock).Error; err != nil {
