@@ -283,14 +283,44 @@ type CreateReviewInput struct {
 	Comment string
 }
 
-// CreateReview lets an authenticated buyer submit a rating (1-5) and comment for a product/farmer.
+// CreateReview lets an authenticated buyer submit a rating (1-5) and comment for a product/order.
 func (s *MarketplaceService) CreateReview(ctx context.Context, in CreateReviewInput) (*model.Review, error) {
 	if in.Rating < 1 || in.Rating > 5 || strings.TrimSpace(in.Comment) == "" {
 		return nil, fmt.Errorf("%w: rating 1-5 dan ulasan wajib diisi", ErrInvalidInput)
 	}
 
+	stockID := strings.TrimSpace(in.StockID)
+	orderID := strings.TrimSpace(in.OrderID)
+
+	if orderID != "" {
+		var order model.Order
+		if err := s.db.WithContext(ctx).Preload("Allocations").First(&order, "id = ?", orderID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrNotFound
+			}
+			return nil, err
+		}
+		if order.BuyerID != in.BuyerID {
+			return nil, ErrForbidden
+		}
+		var dup int64
+		if err := s.db.WithContext(ctx).Model(&model.Review{}).
+			Where("buyer_id = ? AND order_id = ?", in.BuyerID, orderID).Count(&dup).Error; err != nil {
+			return nil, err
+		}
+		if dup > 0 {
+			return nil, ErrConflict
+		}
+		if stockID == "" && len(order.Allocations) > 0 {
+			stockID = order.Allocations[0].StockID
+		}
+	}
+	if stockID == "" {
+		return nil, fmt.Errorf("%w: stock_id atau order_id wajib disertakan", ErrInvalidInput)
+	}
+
 	var stock model.FarmerStock
-	if err := s.db.WithContext(ctx).First(&stock, "id = ?", in.StockID).Error; err != nil {
+	if err := s.db.WithContext(ctx).First(&stock, "id = ?", stockID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
 		}
@@ -308,7 +338,7 @@ func (s *MarketplaceService) CreateReview(ctx context.Context, in CreateReviewIn
 	rev := &model.Review{
 		ID:        "rev_" + shortID(),
 		StockID:   stock.ID,
-		OrderID:   strings.TrimSpace(in.OrderID),
+		OrderID:   orderID,
 		FarmerID:  stock.FarmerID,
 		BuyerID:   buyer.ID,
 		BuyerName: buyer.Name,

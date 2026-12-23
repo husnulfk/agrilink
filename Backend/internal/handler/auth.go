@@ -114,8 +114,11 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 		Regency               *string  `json:"regency"`
 		Lat                   *float64 `json:"lat"`
 		Lng                   *float64 `json:"lng"`
-		PreferredDeliverySlot *string  `json:"preferred_delivery_slot"`
-		Bio                   *string  `json:"bio"`
+		PreferredDeliverySlot  *string  `json:"preferred_delivery_slot"`
+		DefaultDeliveryAddress *string  `json:"default_delivery_address"`
+		DefaultDeliveryNote    *string  `json:"default_delivery_note"`
+		BankAccount            *string  `json:"bank_account"`
+		Bio                    *string  `json:"bio"`
 		ResponseTime          *string  `json:"response_time"`
 		HarvestWindow         *string  `json:"harvest_window"`
 		Facility              *string  `json:"facility"`
@@ -132,8 +135,11 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 		Regency:               req.Regency,
 		Lat:                   req.Lat,
 		Lng:                   req.Lng,
-		PreferredDeliverySlot: req.PreferredDeliverySlot,
-		Bio:                   req.Bio,
+		PreferredDeliverySlot:  req.PreferredDeliverySlot,
+		DefaultDeliveryAddress: req.DefaultDeliveryAddress,
+		DefaultDeliveryNote:    req.DefaultDeliveryNote,
+		BankAccount:            req.BankAccount,
+		Bio:                    req.Bio,
 		ResponseTime:          req.ResponseTime,
 		HarvestWindow:         req.HarvestWindow,
 		Facility:              req.Facility,

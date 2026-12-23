@@ -9,6 +9,7 @@ type CartItem struct {
 	StockID       string    `gorm:"size:64;uniqueIndex:idx_cart_buyer_stock,priority:2;not null" json:"stock_id"`
 	QuantityKg    float64   `gorm:"not null" json:"quantity_kg"`
 	BidPricePerKg int64     `gorm:"not null" json:"bid_price_per_kg"`
+	Checked       bool      `gorm:"not null;default:true" json:"checked"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }

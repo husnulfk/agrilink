@@ -317,8 +317,11 @@ type UpdateProfileInput struct {
 	Regency               *string
 	Lat                   *float64
 	Lng                   *float64
-	PreferredDeliverySlot *string
-	Bio                   *string
+	PreferredDeliverySlot  *string
+	DefaultDeliveryAddress *string
+	DefaultDeliveryNote    *string
+	BankAccount            *string
+	Bio                    *string
 	ResponseTime          *string
 	HarvestWindow         *string
 	Facility              *string
@@ -357,6 +360,15 @@ func (s *AuthService) UpdateProfile(ctx context.Context, userID string, in Updat
 	}
 	if in.PreferredDeliverySlot != nil {
 		user.PreferredDeliverySlot = strings.TrimSpace(*in.PreferredDeliverySlot)
+	}
+	if in.DefaultDeliveryAddress != nil {
+		user.DefaultDeliveryAddress = strings.TrimSpace(*in.DefaultDeliveryAddress)
+	}
+	if in.DefaultDeliveryNote != nil {
+		user.DefaultDeliveryNote = strings.TrimSpace(*in.DefaultDeliveryNote)
+	}
+	if in.BankAccount != nil {
+		user.BankAccount = strings.TrimSpace(*in.BankAccount)
 	}
 	if in.Bio != nil {
 		user.Bio = strings.TrimSpace(*in.Bio)

@@ -142,6 +142,35 @@ func (h *Modul1Handler) GetFarmerDashboard(c *gin.Context) {
 	response.OK(c, summary)
 }
 
+// GET /v1/farmer/payouts
+func (h *Modul1Handler) GetFarmerPayouts(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	res, err := h.svc.GetFarmerPayouts(c.Request.Context(), farmerID)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// PATCH /v1/farmer/bank-account
+func (h *Modul1Handler) UpdateFarmerBankAccount(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		BankAccount string `json:"bank_account" binding:"required,min=5"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+	acct, err := h.svc.UpdateFarmerBankAccount(c.Request.Context(), farmerID, req.BankAccount)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"bank_account": acct})
+}
+
 // PATCH /v1/farmer/stocks/:stock_id
 func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
 	farmerID := c.GetString(middleware.ContextUserIDKey)
@@ -302,9 +331,11 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	}
 
 	var req struct {
-		PackageID    string `json:"package_id" binding:"required"`
-		DeliveryDate string `json:"delivery_date"`
-		DeliverySlot string `json:"delivery_slot"`
+		PackageID       string `json:"package_id" binding:"required"`
+		DeliveryDate    string `json:"delivery_date"`
+		DeliverySlot    string `json:"delivery_slot"`
+		DeliveryAddress string `json:"delivery_address"`
+		DeliveryNote    string `json:"delivery_note"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -322,11 +353,13 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	}
 
 	order, err := h.svc.CheckoutOrder(c.Request.Context(), service.CheckoutOrderInput{
-		BuyerID:        buyerID,
-		PackageID:      req.PackageID,
-		DeliveryDate:   deliveryDate,
-		DeliverySlot:   req.DeliverySlot,
-		IdempotencyKey: c.GetHeader("Idempotency-Key"),
+		BuyerID:         buyerID,
+		PackageID:       req.PackageID,
+		DeliveryDate:    deliveryDate,
+		DeliverySlot:    req.DeliverySlot,
+		DeliveryAddress: req.DeliveryAddress,
+		DeliveryNote:    req.DeliveryNote,
+		IdempotencyKey:  c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
 		handleServiceError(c, err)
@@ -343,16 +376,22 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	})
 }
 
-// GET /v1/buyer/orders?page=1&limit=20
+// GET /v1/buyer/orders?page=1&limit=20&status=ALL|WAITING_FARMER_CONFIRMATION|CONFIRMED_FOR_HARVEST|COMPLETED
 func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
 	buyerID := c.GetString(middleware.ContextUserIDKey)
 	p := parsePagination(c)
 
-	orders, total, err := h.svc.ListBuyerOrders(c.Request.Context(), buyerID, p)
+	orders, total, err := h.svc.ListBuyerOrders(c.Request.Context(), buyerID, p, c.Query("status"))
 	if err != nil {
 		handleServiceError(c, err)
 		return
 	}
+
+	orderIDs := make([]string, 0, len(orders))
+	for _, o := range orders {
+		orderIDs = append(orderIDs, o.ID)
+	}
+	reviewed := h.svc.ReviewedOrderIDs(c.Request.Context(), buyerID, orderIDs)
 
 	out := make([]gin.H, 0, len(orders))
 	for _, o := range orders {
@@ -360,13 +399,18 @@ func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
 			"order_id":            o.ID,
 			"invoice_number":      o.InvoiceNumber,
 			"commodity":           o.Commodity,
+			"commodity_slug":      o.CommoditySlug,
 			"origin_area":         o.OriginArea,
 			"farmer_count":        o.FarmerCount,
 			"total_volume_kg":     o.TotalVolumeKg,
 			"agreed_price_per_kg": o.AgreedPricePerKg,
 			"total_amount":        o.TotalAmount,
 			"delivery_date":       o.DeliveryDate.Format("2006-01-02"),
+			"delivery_slot":       o.DeliverySlot,
+			"delivery_address":    o.DeliveryAddress,
+			"delivery_note":       o.DeliveryNote,
 			"order_status":        o.OrderStatus,
+			"reviewed":            reviewed[o.ID],
 			"created_at":          o.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
@@ -408,19 +452,27 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		})
 	}
 
+	reviewed := h.svc.ReviewedOrderIDs(c.Request.Context(), buyerID, []string{order.ID})
+	marketPrice := h.svc.LookupConsumerPrice(c.Request.Context(), order.CommoditySlug)
+
 	response.OK(c, gin.H{
 		"order_id":               order.ID,
 		"invoice_number":         order.InvoiceNumber,
 		"order_status":           order.OrderStatus,
 		"commodity":              order.Commodity,
+		"commodity_slug":         order.CommoditySlug,
 		"total_volume_kg":        order.TotalVolumeKg,
 		"total_actual_weight_kg": order.TotalActualWeightKg,
 		"agreed_price_per_kg":    order.AgreedPricePerKg,
+		"market_price_per_kg":    marketPrice,
 		"total_amount":           order.TotalAmount,
 		"price_adjustment":       order.PriceAdjustment,
 		"estimated_harvest_date": order.EstimatedHarvestDate.Format("2006-01-02"),
 		"delivery_date":          order.DeliveryDate.Format("2006-01-02"),
 		"delivery_slot":          order.DeliverySlot,
+		"delivery_address":       order.DeliveryAddress,
+		"delivery_note":          order.DeliveryNote,
+		"reviewed":               reviewed[order.ID],
 		"arrival_freshness_days": order.ArrivalFreshnessDays,
 		"origin_area":            order.OriginArea,
 		"farmer_count":           order.FarmerCount,

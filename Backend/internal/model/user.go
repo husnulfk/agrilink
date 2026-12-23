@@ -19,8 +19,11 @@ type User struct {
 	Regency               string    `gorm:"size:120" json:"regency,omitempty"`
 	Lat                   float64   `json:"lat,omitempty"`
 	Lng                   float64   `json:"lng,omitempty"`
-	PreferredDeliverySlot string    `gorm:"size:40;default:'05.00 - 07.00 WIB'" json:"preferred_delivery_slot,omitempty"`
-	Bio                   string    `gorm:"size:500" json:"bio,omitempty"`
+	PreferredDeliverySlot  string    `gorm:"size:40;default:'05.00 - 07.00 WIB'" json:"preferred_delivery_slot,omitempty"`
+	DefaultDeliveryAddress string    `gorm:"size:300" json:"default_delivery_address,omitempty"`
+	DefaultDeliveryNote    string    `gorm:"size:300" json:"default_delivery_note,omitempty"`
+	BankAccount            string    `gorm:"size:160" json:"bank_account,omitempty"`
+	Bio                    string    `gorm:"size:500" json:"bio,omitempty"`
 	ResponseTime          string    `gorm:"size:100" json:"response_time,omitempty"`
 	HarvestWindow         string    `gorm:"size:120" json:"harvest_window,omitempty"`
 	Facility              string    `gorm:"size:200" json:"facility,omitempty"`

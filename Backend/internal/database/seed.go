@@ -35,6 +35,7 @@ func Seed(db *gorm.DB) error {
 			{
 				ID: "frm_kbb_014", Name: "Kang Asep (Poktan Lembang)", Email: "asep@petani.agrilink.id", Phone: "081234560014",
 				PasswordHash: string(pwHash), Role: model.RoleFarmer, District: "Lembang", Regency: "Kabupaten Bandung Barat", Lat: -6.8115, Lng: 107.6175,
+				BankAccount:  "BRI 0412-01-009821-50-4 a.n. Asep Suryana",
 				ResponseTime: "Rata-rata balas 15 menit", HarvestWindow: "Petik pagi jam 04.00 - 06.00 WIB",
 				Facility: "Gudang teduh berventilasi dan sortir mutu harian",
 				Bio:      "Kelompok tani hortikultura dataran tinggi Lembang dengan 12 petani binaan. Fokus memasok cabai, tomat, dan kubis segar langsung untuk katering dan restoran di Bandung Raya.",
@@ -78,6 +79,8 @@ func Seed(db *gorm.DB) error {
 			{
 				ID: "byr_bdg_091", Name: "Katering Sunda Rasa", Email: "sundarasa@buyer.agrilink.id", Phone: "081234560091",
 				PasswordHash: string(pwHash), Role: model.RoleBuyer, District: "Coblong", Regency: "Kota Bandung", Lat: -6.9175, Lng: 107.6191,
+				DefaultDeliveryAddress: "Dapur Utama, Jl. Tubagus Ismail No. 14, Coblong, Kota Bandung",
+				DefaultDeliveryNote:    "Kirim lewat pintu dapur belakang sebelum jam 06.00",
 			},
 			{
 				ID: "byr_bdg_095", Name: "Resto Dapur Parahyangan", Email: "parahyangan@buyer.agrilink.id", Phone: "081234560095",

@@ -43,11 +43,13 @@ type CartItemView struct {
 	BidPricePerKg    int64   `json:"bid_price_per_kg"`
 	MarketPricePerKg int64   `json:"market_price_per_kg"`
 	Subtotal         int64   `json:"subtotal"`
+	Checked          bool    `json:"checked"`
 }
 
 type CartSummaryView struct {
 	Items            []CartItemView `json:"items"`
 	ItemCount        int            `json:"item_count"`
+	SelectedCount    int            `json:"selected_count"`
 	TotalKg          float64        `json:"total_kg"`
 	TotalAmount      int64          `json:"total_amount"`
 	TotalMarketValue int64          `json:"total_market_value"`
@@ -126,10 +128,14 @@ func (s *CartService) GetCart(ctx context.Context, buyerID string) (*CartSummary
 			BidPricePerKg:    ci.BidPricePerKg,
 			MarketPricePerKg: marketPrice,
 			Subtotal:         sub,
+			Checked:          ci.Checked,
 		})
-		summary.TotalKg += ci.QuantityKg
-		summary.TotalAmount += sub
-		summary.TotalMarketValue += mkt
+		if ci.Checked {
+			summary.SelectedCount++
+			summary.TotalKg += ci.QuantityKg
+			summary.TotalAmount += sub
+			summary.TotalMarketValue += mkt
+		}
 	}
 	summary.ItemCount = len(summary.Items)
 	if summary.TotalMarketValue > summary.TotalAmount {
@@ -191,6 +197,7 @@ func (s *CartService) AddItem(ctx context.Context, buyerID, stockID string, qtyK
 		StockID:       stockID,
 		QuantityKg:    qtyKg,
 		BidPricePerKg: bidPricePerKg,
+		Checked:       true,
 	}
 	if err := s.db.WithContext(ctx).Create(item).Error; err != nil {
 		return nil, err
@@ -198,7 +205,7 @@ func (s *CartService) AddItem(ctx context.Context, buyerID, stockID string, qtyK
 	return item, nil
 }
 
-func (s *CartService) UpdateItem(ctx context.Context, buyerID, itemID string, qtyKg float64, bidPricePerKg int64) (*model.CartItem, error) {
+func (s *CartService) UpdateItem(ctx context.Context, buyerID, itemID string, qtyKg float64, bidPricePerKg int64, checked *bool) (*model.CartItem, error) {
 	var item model.CartItem
 	if err := s.db.WithContext(ctx).First(&item, "id = ?", itemID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -230,6 +237,9 @@ func (s *CartService) UpdateItem(ctx context.Context, buyerID, itemID string, qt
 	if bidPricePerKg > 0 {
 		item.BidPricePerKg = bidPricePerKg
 	}
+	if checked != nil {
+		item.Checked = *checked
+	}
 	if err := s.db.WithContext(ctx).Save(&item).Error; err != nil {
 		return nil, err
 	}
@@ -248,25 +258,30 @@ func (s *CartService) RemoveItem(ctx context.Context, buyerID, itemID string) er
 }
 
 type DirectCheckoutInput struct {
-	BuyerID        string
-	StockID        string
-	QuantityKg     float64
-	BidPricePerKg  int64
-	DeliveryDate   time.Time
-	DeliverySlot   string
-	BuyerArea      string
-	BuyerLat       float64
-	BuyerLng       float64
-	IdempotencyKey string
+	BuyerID         string
+	StockID         string
+	QuantityKg      float64
+	BidPricePerKg   int64
+	DeliveryDate    time.Time
+	DeliverySlot    string
+	DeliveryAddress string
+	DeliveryNote    string
+	BuyerArea       string
+	BuyerLat        float64
+	BuyerLng        float64
+	IdempotencyKey  string
 }
 
 type CheckoutCartInput struct {
-	BuyerID      string
-	DeliveryDate time.Time
-	DeliverySlot string
-	BuyerArea    string
-	BuyerLat     float64
-	BuyerLng     float64
+	BuyerID         string
+	ItemIDs         []string // optional; defaults to checked=true items
+	DeliveryDate    time.Time
+	DeliverySlot    string
+	DeliveryAddress string
+	DeliveryNote    string
+	BuyerArea       string
+	BuyerLat        float64
+	BuyerLng        float64
 }
 
 type CartCheckoutResult struct {
@@ -295,23 +310,25 @@ func (s *CartService) DirectCheckout(ctx context.Context, in DirectCheckoutInput
 
 		var buyer model.User
 		_ = tx.First(&buyer, "id = ?", in.BuyerID).Error
-		area, lat, lng, slot := resolveBuyerDelivery(buyer, in.BuyerArea, in.BuyerLat, in.BuyerLng, in.DeliverySlot)
+		area, lat, lng, slot, addr, note := resolveBuyerDelivery(buyer, in.BuyerArea, in.BuyerLat, in.BuyerLng, in.DeliverySlot, in.DeliveryAddress, in.DeliveryNote)
 		delivery := in.DeliveryDate
 		if delivery.IsZero() {
 			delivery = time.Now().In(WIBZone).AddDate(0, 0, 1)
 		}
 
 		order, err := s.createOrderForStockTx(ctx, tx, stockOrderLine{
-			BuyerID:        in.BuyerID,
-			BuyerArea:      area,
-			BuyerLat:       lat,
-			BuyerLng:       lng,
-			StockID:        in.StockID,
-			QuantityKg:     in.QuantityKg,
-			BidPricePerKg:  in.BidPricePerKg,
-			DeliveryDate:   delivery,
-			DeliverySlot:   slot,
-			IdempotencyKey: in.IdempotencyKey,
+			BuyerID:         in.BuyerID,
+			BuyerArea:       area,
+			BuyerLat:        lat,
+			BuyerLng:        lng,
+			StockID:         in.StockID,
+			QuantityKg:      in.QuantityKg,
+			BidPricePerKg:   in.BidPricePerKg,
+			DeliveryDate:    delivery,
+			DeliverySlot:    slot,
+			DeliveryAddress: addr,
+			DeliveryNote:    note,
+			IdempotencyKey:  in.IdempotencyKey,
 		})
 		if err != nil {
 			return err
@@ -322,12 +339,18 @@ func (s *CartService) DirectCheckout(ctx context.Context, in DirectCheckoutInput
 	return created, err
 }
 
-// CheckoutCart atomically converts all items in the buyer's cart into orders and clears the cart.
+// CheckoutCart atomically converts selected (checked) cart items into orders and removes only those items.
 func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*CartCheckoutResult, error) {
 	var result *CartCheckoutResult
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var items []model.CartItem
-		if err := tx.Where("buyer_id = ?", in.BuyerID).Order("stock_id ASC").Find(&items).Error; err != nil {
+		q := tx.Where("buyer_id = ?", in.BuyerID)
+		if len(in.ItemIDs) > 0 {
+			q = q.Where("id IN ?", in.ItemIDs)
+		} else {
+			q = q.Where("checked = ?", true)
+		}
+		if err := q.Order("stock_id ASC").Find(&items).Error; err != nil {
 			return err
 		}
 		if len(items) == 0 {
@@ -336,8 +359,10 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 
 		// Pre-lock all stocks in sorted ID order to prevent deadlocks across concurrent checkouts.
 		stockIDs := make([]string, 0, len(items))
+		checkedIDs := make([]string, 0, len(items))
 		for _, it := range items {
 			stockIDs = append(stockIDs, it.StockID)
+			checkedIDs = append(checkedIDs, it.ID)
 		}
 		slices.Sort(stockIDs)
 		var locked []model.FarmerStock
@@ -347,7 +372,7 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 
 		var buyer model.User
 		_ = tx.First(&buyer, "id = ?", in.BuyerID).Error
-		area, lat, lng, slot := resolveBuyerDelivery(buyer, in.BuyerArea, in.BuyerLat, in.BuyerLng, in.DeliverySlot)
+		area, lat, lng, slot, addr, note := resolveBuyerDelivery(buyer, in.BuyerArea, in.BuyerLat, in.BuyerLng, in.DeliverySlot, in.DeliveryAddress, in.DeliveryNote)
 		delivery := in.DeliveryDate
 		if delivery.IsZero() {
 			delivery = time.Now().In(WIBZone).AddDate(0, 0, 1)
@@ -356,15 +381,17 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 		out := &CartCheckoutResult{Orders: make([]*model.Order, 0, len(items))}
 		for _, it := range items {
 			ord, err := s.createOrderForStockTx(ctx, tx, stockOrderLine{
-				BuyerID:       in.BuyerID,
-				BuyerArea:     area,
-				BuyerLat:      lat,
-				BuyerLng:      lng,
-				StockID:       it.StockID,
-				QuantityKg:    it.QuantityKg,
-				BidPricePerKg: it.BidPricePerKg,
-				DeliveryDate:  delivery,
-				DeliverySlot:  slot,
+				BuyerID:         in.BuyerID,
+				BuyerArea:       area,
+				BuyerLat:        lat,
+				BuyerLng:        lng,
+				StockID:         it.StockID,
+				QuantityKg:      it.QuantityKg,
+				BidPricePerKg:   it.BidPricePerKg,
+				DeliveryDate:    delivery,
+				DeliverySlot:    slot,
+				DeliveryAddress: addr,
+				DeliveryNote:    note,
 			})
 			if err != nil {
 				return err
@@ -374,7 +401,7 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 			out.TotalAmount += ord.TotalAmount
 		}
 
-		if err := tx.Where("buyer_id = ?", in.BuyerID).Delete(&model.CartItem{}).Error; err != nil {
+		if err := tx.Where("buyer_id = ? AND id IN ?", in.BuyerID, checkedIDs).Delete(&model.CartItem{}).Error; err != nil {
 			return err
 		}
 		result = out
@@ -384,16 +411,18 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 }
 
 type stockOrderLine struct {
-	BuyerID        string
-	BuyerArea      string
-	BuyerLat       float64
-	BuyerLng       float64
-	StockID        string
-	QuantityKg     float64
-	BidPricePerKg  int64
-	DeliveryDate   time.Time
-	DeliverySlot   string
-	IdempotencyKey string
+	BuyerID         string
+	BuyerArea       string
+	BuyerLat        float64
+	BuyerLng        float64
+	StockID         string
+	QuantityKg      float64
+	BidPricePerKg   int64
+	DeliveryDate    time.Time
+	DeliverySlot    string
+	DeliveryAddress string
+	DeliveryNote    string
+	IdempotencyKey  string
 }
 
 func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, line stockOrderLine) (*model.Order, error) {
@@ -520,6 +549,8 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 		EstimatedHarvestDate: st.HarvestDate,
 		DeliveryDate:         line.DeliveryDate,
 		DeliverySlot:         line.DeliverySlot,
+		DeliveryAddress:      line.DeliveryAddress,
+		DeliveryNote:         line.DeliveryNote,
 		ArrivalFreshnessDays: freshness,
 		OrderStatus:          model.OrderStatusWaitingFarmer,
 		Allocations:          []model.OrderAllocation{alloc},
@@ -572,7 +603,7 @@ func (s *CartService) lookupRefPriceTx(tx *gorm.DB, slug string) model.MarketPri
 	return mp
 }
 
-func resolveBuyerDelivery(buyer model.User, area string, lat, lng float64, slot string) (string, float64, float64, string) {
+func resolveBuyerDelivery(buyer model.User, area string, lat, lng float64, slot, addr, note string) (string, float64, float64, string, string, string) {
 	if area == "" {
 		area = formatDistrictRegency(buyer.District, buyer.Regency)
 		if area == "" {
@@ -588,5 +619,11 @@ func resolveBuyerDelivery(buyer model.User, area string, lat, lng float64, slot 
 			slot = "05.00 - 07.00 WIB"
 		}
 	}
-	return area, lat, lng, slot
+	if strings.TrimSpace(addr) == "" {
+		addr = buyer.DefaultDeliveryAddress
+	}
+	if strings.TrimSpace(note) == "" {
+		note = buyer.DefaultDeliveryNote
+	}
+	return area, lat, lng, slot, strings.TrimSpace(addr), strings.TrimSpace(note)
 }

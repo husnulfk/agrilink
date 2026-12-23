@@ -67,6 +67,8 @@ func TestNewM3RoutesAuthAndPublicFAQ(t *testing.T) {
 		{"cart requires auth", http.MethodGet, "/v1/buyer/cart", "", http.StatusUnauthorized},
 		{"cart rejects farmer", http.MethodGet, "/v1/buyer/cart", farmerPair.AccessToken, http.StatusForbidden},
 		{"farmer dashboard rejects buyer", http.MethodGet, "/v1/farmer/dashboard", buyerPair.AccessToken, http.StatusForbidden},
+		{"farmer payouts rejects buyer", http.MethodGet, "/v1/farmer/payouts", buyerPair.AccessToken, http.StatusForbidden},
+		{"farmer bank account rejects buyer", http.MethodPatch, "/v1/farmer/bank-account", buyerPair.AccessToken, http.StatusForbidden},
 		{"farmer stock edit rejects buyer", http.MethodPatch, "/v1/farmer/stocks/stk_1", buyerPair.AccessToken, http.StatusForbidden},
 		{"chat requires auth", http.MethodGet, "/v1/chats", "", http.StatusUnauthorized},
 		{"profile patch requires auth", http.MethodPatch, "/v1/auth/me", "", http.StatusUnauthorized},

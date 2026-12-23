@@ -74,13 +74,17 @@ func (h *MarketplaceHandler) ListProductReviews(c *gin.Context) {
 func (h *MarketplaceHandler) CreateReview(c *gin.Context) {
 	buyerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
-		StockID string `json:"stock_id" binding:"required"`
+		StockID string `json:"stock_id"`
 		OrderID string `json:"order_id"`
 		Rating  int    `json:"rating" binding:"required,min=1,max=5"`
 		Comment string `json:"comment" binding:"required,min=3"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+	if req.StockID == "" && req.OrderID == "" {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", "stock_id atau order_id wajib disertakan")
 		return
 	}
 

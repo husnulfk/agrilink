@@ -59,13 +59,14 @@ func (h *CartHandler) UpdateItem(c *gin.Context) {
 	var req struct {
 		QuantityKg    float64 `json:"quantity_kg"`
 		BidPricePerKg int64   `json:"bid_price_per_kg"`
+		Checked       *bool   `json:"checked"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
 
-	item, err := h.svc.UpdateItem(c.Request.Context(), buyerID, c.Param("item_id"), req.QuantityKg, req.BidPricePerKg)
+	item, err := h.svc.UpdateItem(c.Request.Context(), buyerID, c.Param("item_id"), req.QuantityKg, req.BidPricePerKg, req.Checked)
 	if err != nil {
 		handleCartError(c, err)
 		return
@@ -87,11 +88,14 @@ func (h *CartHandler) RemoveItem(c *gin.Context) {
 func (h *CartHandler) CheckoutCart(c *gin.Context) {
 	buyerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
-		DeliveryDate string  `json:"delivery_date"`
-		DeliverySlot string  `json:"delivery_slot"`
-		BuyerArea    string  `json:"buyer_area"`
-		BuyerLat     float64 `json:"buyer_lat"`
-		BuyerLng     float64 `json:"buyer_lng"`
+		ItemIDs         []string `json:"item_ids"`
+		DeliveryDate    string   `json:"delivery_date"`
+		DeliverySlot    string   `json:"delivery_slot"`
+		DeliveryAddress string   `json:"delivery_address"`
+		DeliveryNote    string   `json:"delivery_note"`
+		BuyerArea       string   `json:"buyer_area"`
+		BuyerLat        float64  `json:"buyer_lat"`
+		BuyerLng        float64  `json:"buyer_lng"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil && err.Error() != "EOF" {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -109,12 +113,15 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 	}
 
 	res, err := h.svc.CheckoutCart(c.Request.Context(), service.CheckoutCartInput{
-		BuyerID:      buyerID,
-		DeliveryDate: deliveryDate,
-		DeliverySlot: req.DeliverySlot,
-		BuyerArea:    req.BuyerArea,
-		BuyerLat:     req.BuyerLat,
-		BuyerLng:     req.BuyerLng,
+		BuyerID:         buyerID,
+		ItemIDs:         req.ItemIDs,
+		DeliveryDate:    deliveryDate,
+		DeliverySlot:    req.DeliverySlot,
+		DeliveryAddress: req.DeliveryAddress,
+		DeliveryNote:    req.DeliveryNote,
+		BuyerArea:       req.BuyerArea,
+		BuyerLat:        req.BuyerLat,
+		BuyerLng:        req.BuyerLng,
 	})
 	if err != nil {
 		handleCartError(c, err)
@@ -127,14 +134,16 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 func (h *CartHandler) DirectCheckout(c *gin.Context) {
 	buyerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
-		StockID       string  `json:"stock_id" binding:"required"`
-		QuantityKg    float64 `json:"quantity_kg" binding:"required,gt=0"`
-		BidPricePerKg int64   `json:"bid_price_per_kg"`
-		DeliveryDate  string  `json:"delivery_date"`
-		DeliverySlot  string  `json:"delivery_slot"`
-		BuyerArea     string  `json:"buyer_area"`
-		BuyerLat      float64 `json:"buyer_lat"`
-		BuyerLng      float64 `json:"buyer_lng"`
+		StockID         string  `json:"stock_id" binding:"required"`
+		QuantityKg      float64 `json:"quantity_kg" binding:"required,gt=0"`
+		BidPricePerKg   int64   `json:"bid_price_per_kg"`
+		DeliveryDate    string  `json:"delivery_date"`
+		DeliverySlot    string  `json:"delivery_slot"`
+		DeliveryAddress string  `json:"delivery_address"`
+		DeliveryNote    string  `json:"delivery_note"`
+		BuyerArea       string  `json:"buyer_area"`
+		BuyerLat        float64 `json:"buyer_lat"`
+		BuyerLng        float64 `json:"buyer_lng"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -152,16 +161,18 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 	}
 
 	order, err := h.svc.DirectCheckout(c.Request.Context(), service.DirectCheckoutInput{
-		BuyerID:        buyerID,
-		StockID:        req.StockID,
-		QuantityKg:     req.QuantityKg,
-		BidPricePerKg:  req.BidPricePerKg,
-		DeliveryDate:   deliveryDate,
-		DeliverySlot:   req.DeliverySlot,
-		BuyerArea:      req.BuyerArea,
-		BuyerLat:       req.BuyerLat,
-		BuyerLng:       req.BuyerLng,
-		IdempotencyKey: c.GetHeader("Idempotency-Key"),
+		BuyerID:         buyerID,
+		StockID:         req.StockID,
+		QuantityKg:      req.QuantityKg,
+		BidPricePerKg:   req.BidPricePerKg,
+		DeliveryDate:    deliveryDate,
+		DeliverySlot:    req.DeliverySlot,
+		DeliveryAddress: req.DeliveryAddress,
+		DeliveryNote:    req.DeliveryNote,
+		BuyerArea:       req.BuyerArea,
+		BuyerLat:        req.BuyerLat,
+		BuyerLng:        req.BuyerLng,
+		IdempotencyKey:  c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
 		handleCartError(c, err)
@@ -175,6 +186,8 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		"agreed_price_per_kg": order.AgreedPricePerKg,
 		"total_amount":        order.TotalAmount,
 		"delivery_slot":       order.DeliverySlot,
+		"delivery_address":    order.DeliveryAddress,
+		"delivery_note":       order.DeliveryNote,
 	})
 }
 

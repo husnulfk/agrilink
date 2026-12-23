@@ -82,6 +82,8 @@ func New(deps Dependencies) *gin.Engine {
 		}
 
 		farmer.GET("/dashboard", deps.Modul1Handler.GetFarmerDashboard)
+		farmer.GET("/payouts", deps.Modul1Handler.GetFarmerPayouts)
+		farmer.PATCH("/bank-account", deps.Modul1Handler.UpdateFarmerBankAccount)
 		farmer.POST("/stocks", deps.Modul1Handler.CreateFarmerStock)
 		farmer.GET("/stocks", deps.Modul1Handler.ListFarmerStocks)
 		farmer.PATCH("/stocks/:stock_id", deps.Modul1Handler.UpdateFarmerStock)

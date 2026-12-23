@@ -170,6 +170,8 @@ type Order struct {
 	EstimatedHarvestDate time.Time         `gorm:"type:date;not null"`
 	DeliveryDate         time.Time         `gorm:"type:date;not null"`
 	DeliverySlot         string            `gorm:"size:40;not null;default:'05.00 - 07.00 WIB'"`
+	DeliveryAddress      string            `gorm:"size:300;not null;default:''"`
+	DeliveryNote         string            `gorm:"size:300;not null;default:''"`
 	ArrivalFreshnessDays int               `gorm:"not null"`
 	OrderStatus          string            `gorm:"size:40;index;not null"`
 	Allocations          []OrderAllocation `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE"`
