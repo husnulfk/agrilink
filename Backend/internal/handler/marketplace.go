@@ -30,6 +30,7 @@ func (h *MarketplaceHandler) ListProducts(c *gin.Context) {
 	items, total, err := h.svc.ListProducts(c.Request.Context(), service.ProductFilter{
 		Query:      c.Query("q"),
 		Category:   c.Query("category"),
+		Grade:      c.Query("grade"),
 		Harvest:    c.Query("harvest"),
 		PriceRange: c.Query("price_range"),
 		MaxDistKm:  maxDist,

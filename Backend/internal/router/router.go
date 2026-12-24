@@ -90,11 +90,16 @@ func New(deps Dependencies) *gin.Engine {
 		farmer.PATCH("/stocks/:stock_id", deps.Modul1Handler.UpdateFarmerStock)
 		farmer.GET("/allocations", deps.Modul1Handler.ListFarmerAllocations)
 		farmer.PATCH("/allocations/:allocation_id/respond", deps.Modul1Handler.RespondAllocation)
+		farmer.GET("/whatsapp-logs", deps.Modul1Handler.ListFarmerWhatsAppLogs)
+		farmer.POST("/whatsapp-logs/:log_id/reply", deps.Modul1Handler.ReplyWhatsAppLog)
 
 		buyer.POST("/smart-pool-search", deps.Modul1Handler.SmartPoolSearch)
 		buyer.POST("/orders", deps.Modul1Handler.CheckoutOrder)
 		buyer.GET("/orders", deps.Modul1Handler.ListBuyerOrders)
 		buyer.GET("/orders/:order_id", deps.Modul1Handler.GetBuyerOrder)
+		buyer.POST("/orders/:order_id/cancel", deps.Modul1Handler.CancelOrder)
+		buyer.POST("/orders/:order_id/escrow/pay", deps.Modul1Handler.PayEscrow)
+		buyer.POST("/orders/:order_id/complaints", deps.Modul1Handler.CreateOrderComplaint)
 		buyer.GET("/orders/:order_id/export.csv", deps.Modul1Handler.ExportOrderCSV)
 
 		orders.POST("/:order_id/handover", deps.Modul1Handler.CompleteHandover)

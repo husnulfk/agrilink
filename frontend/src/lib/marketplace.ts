@@ -1,4 +1,4 @@
-import type { Commodity, LatestBenchmarkSummary } from "@/types/api";
+import type { Commodity, LatestBenchmarkSummary, QualityGrade } from "@/types/api";
 
 export type CategoryFilter = "ALL" | "CABAI" | "SAYUR" | "UMBI";
 export type HarvestFilter = "ALL" | "TODAY" | "TOMORROW" | "NEXT3";
@@ -56,6 +56,7 @@ export interface MarketplaceProduct {
   harvestLabel: string;
   harvestDateText: string;
   storage: string;
+  qualityGrade?: QualityGrade;
   price: number;
   market: number;
   minOrder: number;
@@ -270,7 +271,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Tomat keras dan segar, tahan simpan di chiller sampai seminggu.",
       },
     ],
-    img: "/images/produce-crates.jpg",
+    img: "/images/tomat-merah.jpg",
     bg: "#FCE9E3",
     bgDark: "#33201B",
   },
@@ -306,7 +307,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Kering dan tidak kopong, rendemen gorengnya tinggi.",
       },
     ],
-    img: "/images/aerial-plots.jpg",
+    img: "/images/bawang-merah.jpg",
     bg: "#F3E6F0",
     bgDark: "#2C1E2B",
   },
@@ -342,7 +343,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Ukuran rata dan minim cacat, sangat hemat waktu kupas di dapur.",
       },
     ],
-    img: "/images/hero-lembang.jpg",
+    img: "/images/kentang-granola.jpg",
     bg: "#F5ECD8",
     bgDark: "#2D271C",
   },
@@ -378,7 +379,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Rawitnya segar dan pedas mantap, harga jauh lebih stabil dari pasar induk.",
       },
     ],
-    img: "/images/chili-harvest.jpg",
+    img: "/images/cabai-rawit-merah.jpg",
     bg: "#FCE6DC",
     bgDark: "#332018",
   },
@@ -545,8 +546,18 @@ export function buildCatalogProducts(
               text: "Mutu segar dan pengiriman tepat waktu dari sentra Jawa Barat.",
             },
           ],
-          img: slug.includes("cabai")
+          img: slug.includes("rawit")
+            ? "/images/cabai-rawit-merah.jpg"
+            : slug.includes("cabai")
             ? "/images/chili-harvest.jpg"
+            : slug.includes("tomat")
+            ? "/images/tomat-merah.jpg"
+            : slug.includes("bawang")
+            ? "/images/bawang-merah.jpg"
+            : slug.includes("kentang")
+            ? "/images/kentang-granola.jpg"
+            : slug.includes("kubis")
+            ? "/images/kubis-hijau.jpg"
             : "/images/produce-crates.jpg",
           bg: "#E4F3E7",
           bgDark: "#1B2E20",

@@ -23,13 +23,30 @@ const (
 	PriceStatusRed    = "RED"
 )
 
-// Order statuses (including H-3 re-pooling fallback states per audit 2.3).
+// Quality grade standards (Feature #7).
+const (
+	GradeA     = "GRADE_A"
+	GradeB     = "GRADE_B"
+	GradeCurah = "GRADE_CURAH"
+)
+
+// Order statuses (including H-3 re-pooling fallback states per audit 2.3 and buyer cancel cutoff).
 const (
 	OrderStatusWaitingFarmer   = "WAITING_FARMER_CONFIRMATION"
 	OrderStatusConfirmed       = "CONFIRMED_FOR_HARVEST"
 	OrderStatusPartialOffered  = "PARTIAL_FULFILLMENT_OFFERED"
 	OrderStatusRepoolingFailed = "REPOOLING_FAILED"
 	OrderStatusCompleted       = "COMPLETED"
+	OrderStatusCancelled       = "CANCELLED"
+)
+
+// Escrow payment statuses (simulated local ledger for demo).
+const (
+	EscrowPendingDP     = "PENDING_DP"
+	EscrowLocked        = "ESCROW_LOCKED"
+	EscrowReleased      = "RELEASED"
+	EscrowPartialRefund = "PARTIAL_REFUNDED"
+	EscrowRefunded      = "REFUNDED"
 )
 
 // Allocation statuses.
@@ -99,6 +116,7 @@ type FarmerStock struct {
 	AvailableVolumeKg float64   `gorm:"not null"`
 	HarvestDate       time.Time `gorm:"type:date;index:idx_fs_pool_lookup,priority:3;not null"`
 	StorageMethod     string    `gorm:"size:32;not null"`
+	QualityGrade      string    `gorm:"size:24;index;not null;default:'GRADE_A'"`
 	BaseShelfLifeDays int       `gorm:"not null"`
 	District          string    `gorm:"size:100;index:idx_fs_location,priority:2;not null"`
 	Regency           string    `gorm:"size:120;index:idx_fs_location,priority:1;not null"`
@@ -174,8 +192,24 @@ type Order struct {
 	DeliveryNote         string            `gorm:"size:300;not null;default:''"`
 	ArrivalFreshnessDays int               `gorm:"not null"`
 	OrderStatus          string            `gorm:"size:40;index;not null"`
+	EscrowStatus         string            `gorm:"size:32;not null;default:'ESCROW_LOCKED'"`
+	EscrowPaymentMethod  string            `gorm:"size:24;not null;default:'QRIS'"`
+	EscrowDPPercent      int               `gorm:"not null;default:30"`
+	EscrowDPAmount       int64             `gorm:"not null;default:0"`
+	EscrowLockedAmount   int64             `gorm:"not null;default:0"`
+	EscrowRefCode        string            `gorm:"size:64;not null;default:''"`
+	DistanceKm           float64           `gorm:"not null;default:0"`
+	FleetType            string            `gorm:"size:24;not null;default:''"`
+	ShippingCost         int64             `gorm:"not null;default:0"`
+	CollectionHub        string            `gorm:"size:160;not null;default:''"`
+	HandoverOTP          string            `gorm:"size:12;not null;default:''"`
+	HandoverPhotoURL     string            `gorm:"type:text;not null;default:''"`
+	HandoverVerifiedAt   *time.Time
+	CancelReason         string            `gorm:"size:300;not null;default:''"`
+	CancelledAt          *time.Time
 	Allocations          []OrderAllocation `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE"`
 	RepoolingEvents      []RepoolingEvent  `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE"`
+	Complaints           []OrderComplaint  `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE"`
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 }
@@ -211,4 +245,35 @@ type RepoolingEvent struct {
 	FilledKg                float64   `gorm:"not null"`
 	Note                    string    `gorm:"size:500;not null"`
 	CreatedAt               time.Time
+}
+
+// OrderComplaint records freshness/shrinkage disputes with a 12-hour resolution SLA.
+type OrderComplaint struct {
+	ID          string    `gorm:"primaryKey;size:64" json:"complaint_id"`
+	OrderID     string    `gorm:"size:64;index;not null" json:"order_id"`
+	BuyerID     string    `gorm:"size:64;index;not null" json:"buyer_id"`
+	Category    string    `gorm:"size:32;not null" json:"category"`
+	DamagedKg   float64   `gorm:"not null" json:"damaged_kg"`
+	ClaimAmount int64     `gorm:"not null" json:"claim_amount"`
+	Description string    `gorm:"size:500;not null" json:"description"`
+	PhotoURL    string    `gorm:"type:text;not null;default:''" json:"photo_url,omitempty"`
+	Status      string    `gorm:"size:24;not null;default:'OPEN'" json:"status"`
+	SLADeadline time.Time `json:"sla_deadline"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// WhatsAppLog stores simulated WhatsApp SLA 24h bot notifications and farmer quick replies.
+type WhatsAppLog struct {
+	ID           string    `gorm:"primaryKey;size:64" json:"log_id"`
+	FarmerID     string    `gorm:"size:64;index;not null" json:"farmer_id"`
+	OrderID      string    `gorm:"size:64;index;not null" json:"order_id"`
+	AllocationID string    `gorm:"size:64;index;not null" json:"allocation_id"`
+	Phone        string    `gorm:"size:32;not null" json:"phone"`
+	Direction    string    `gorm:"size:16;not null" json:"direction"` // OUTBOUND | INBOUND
+	Message      string    `gorm:"size:600;not null" json:"message"`
+	Status       string    `gorm:"size:24;not null" json:"status"` // SENT | REPLIED
+	ActionTaken  string    `gorm:"size:32;not null;default:''" json:"action_taken,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }

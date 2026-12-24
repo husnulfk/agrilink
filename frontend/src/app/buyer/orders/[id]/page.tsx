@@ -18,7 +18,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ReviewDialog } from "@/components/ReviewDialog";
-import { StatusBadge, formatDateIndo } from "@/components/StatusBadges";
+import { StatusBadge, fleetLabel, formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -55,6 +55,37 @@ function BuyerOrderDetailContent() {
 
   const [yieldPct, setYieldPct] = useState<number>(85);
   const [gramsPerPortion, setGramsPerPortion] = useState<number>(25);
+
+  // Dual-signoff, Escrow, Cancel, & Complaint states (Section 3.2)
+  const [handoverOtp, setHandoverOtp] = useState("");
+  const [handoverPhoto, setHandoverPhoto] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("Perubahan jadwal operasional dapur");
+  const [cancelling, setCancelling] = useState(false);
+  const [payingEscrow, setPayingEscrow] = useState(false);
+  const [cmpOpen, setCmpOpen] = useState(false);
+  const [cmpCategory, setCmpCategory] = useState<"BUSUK" | "SUSUT_BERAT" | "MUTU_TIDAK_SESUAI">("BUSUK");
+  const [cmpKg, setCmpKg] = useState<number>(2);
+  const [cmpDesc, setCmpDesc] = useState("");
+  const [cmpPhoto, setCmpPhoto] = useState("");
+  const [cmpSubmitting, setCmpSubmitting] = useState(false);
+
+  const compressEvidencePhoto = (file: File, onDone: (dataUrl: string) => void) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const scale = Math.min(1, 640 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        onDone(canvas.toDataURL("image/jpeg", 0.65));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const loadOrder = useCallback(async () => {
     if (!orderId) return;
@@ -108,7 +139,12 @@ function BuyerOrderDetailContent() {
         allocation_id: al.allocation_id,
         actual_weight_kg: Number(weights[al.allocation_id] ?? al.allocated_kg),
       }));
-      const res = await buyerApi.completeHandover(order.order_id, deliveries);
+      const res = await buyerApi.completeHandover(
+        order.order_id,
+        deliveries,
+        handoverPhoto || undefined,
+        handoverOtp.trim() || undefined
+      );
       setHandoverRes(res.data);
       setConfirmHandoverOpen(false);
       showSnack("Serah terima dan nota resmi berhasil dikunci");
@@ -125,12 +161,83 @@ function BuyerOrderDetailContent() {
     }
   };
 
+  const executeCancel = async () => {
+    if (!order) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      await buyerApi.cancelOrder(order.order_id, cancelReason);
+      setCancelOpen(false);
+      showSnack("Pesanan dibatalkan dan dana Escrow dikembalikan (simulasi)");
+      await loadOrder();
+    } catch (err) {
+      setCancelOpen(false);
+      setError(err instanceof Error ? err.message : "Gagal membatalkan pesanan.");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const handlePayFullEscrow = async () => {
+    if (!order) return;
+    setPayingEscrow(true);
+    setError(null);
+    try {
+      await buyerApi.payEscrow(
+        order.order_id,
+        order.escrow_payment_method || "QRIS",
+        100
+      );
+      showSnack("Pelunasan Escrow 100% berhasil dikunci (simulasi)");
+      await loadOrder();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memperbarui Escrow.");
+    } finally {
+      setPayingEscrow(false);
+    }
+  };
+
+  const handleSubmitComplaint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order) return;
+    setCmpSubmitting(true);
+    setError(null);
+    try {
+      await buyerApi.createComplaint(order.order_id, {
+        category: cmpCategory,
+        damaged_kg: cmpKg,
+        description: cmpDesc,
+        photo_url: cmpPhoto || undefined,
+      });
+      setCmpDesc("");
+      setCmpPhoto("");
+      showSnack("Komplain barang segar dikirim (SLA < 12 jam)");
+      await loadOrder();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengirim komplain.");
+    } finally {
+      setCmpSubmitting(false);
+    }
+  };
+
   const liveTotalWeight = order
     ? order.allocations.reduce(
         (sum, al) => sum + Number(weights[al.allocation_id] ?? al.allocated_kg),
         0
       )
     : 0;
+  const shrinkagePct =
+    order && order.total_volume_kg > 0
+      ? Math.max(0, ((order.total_volume_kg - liveTotalWeight) / order.total_volume_kg) * 100)
+      : 0;
+  const needsDualSignoff = shrinkagePct > 3;
+  const canCancelOrder =
+    order &&
+    ["WAITING_FARMER_CONFIRMATION", "PARTIAL_FULFILLMENT_OFFERED", "REPOOLING_FAILED"].includes(
+      order.order_status
+    );
+  const canComplain =
+    order && ["CONFIRMED_FOR_HARVEST", "COMPLETED"].includes(order.order_status);
   const liveTotalValue = order ? liveTotalWeight * order.agreed_price_per_kg : 0;
 
   const prod = order
@@ -317,13 +424,63 @@ function BuyerOrderDetailContent() {
             Rp0
           </span>
         </div>
-        <div className="flex justify-between">
-          <span style={{ color: "var(--m3-ink-sub)" }}>Ongkos Kirim</span>
-          <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-            Konfirmasi armada
+        <div className="flex justify-between gap-2">
+          <span style={{ color: "var(--m3-ink-sub)" }}>
+            Ongkir ({fleetLabel(order.fleet_type)})
+          </span>
+          <span className="num font-medium">
+            {order.shipping_cost ? formatRupiah(order.shipping_cost) : "Rp0"}
           </span>
         </div>
+        {order.collection_hub ? (
+          <div className="flex justify-between gap-2 text-xs">
+            <span style={{ color: "var(--m3-ink-sub)" }}>Titik Kumpul</span>
+            <span className="text-right font-medium">{order.collection_hub}</span>
+          </div>
+        ) : null}
+        <div
+          className="pt-2 mt-2 space-y-1.5 text-sm"
+          style={{ borderTop: "1px solid var(--m3-divider)" }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span style={{ color: "var(--m3-ink-sub)" }}>Status Escrow</span>
+            <StatusBadge status={order.escrow_status || "ESCROW_LOCKED"} mode="hilir" />
+          </div>
+          <div className="flex justify-between gap-2">
+            <span style={{ color: "var(--m3-ink-sub)" }}>
+              DP ({order.escrow_dp_percent || 30}% • {(order.escrow_payment_method || "QRIS").replace("_", " ")})
+            </span>
+            <span className="num font-medium">
+              {formatRupiah(order.escrow_dp_amount || 0)}
+            </span>
+          </div>
+          {order.escrow_ref_code ? (
+            <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
+              Ref: {order.escrow_ref_code}
+            </div>
+          ) : null}
+        </div>
       </div>
+      {order.escrow_status === "ESCROW_LOCKED" && (order.escrow_dp_percent || 30) < 100 && order.order_status !== "CANCELLED" && order.order_status !== "COMPLETED" ? (
+        <button
+          type="button"
+          disabled={payingEscrow}
+          onClick={() => void handlePayFullEscrow()}
+          className="m3-btn m3-btn-tonal w-full"
+        >
+          <span>{payingEscrow ? "Memproses..." : "Lunasi Escrow 100% (Simulasi)"}</span>
+        </button>
+      ) : null}
+      {canCancelOrder ? (
+        <button
+          type="button"
+          onClick={() => setCancelOpen(true)}
+          className="m3-btn w-full"
+          style={{ backgroundColor: "var(--m3-red-bg)", color: "var(--m3-red-ink)" }}
+        >
+          Batalkan Pesanan
+        </button>
+      ) : null}
       <div className="grid grid-cols-2 gap-2.5 pt-2">
         <button
           type="button"
@@ -541,14 +698,76 @@ function BuyerOrderDetailContent() {
             </div>
 
             {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="m3-btn m3-btn-filled w-full"
-              >
-                <Check className="w-4 h-4" aria-hidden="true" />
-                <span>Kunci Serah Terima dan Bagi Hasil</span>
-              </button>
+              <div className="space-y-3">
+                <div
+                  className="p-4 rounded-[20px] space-y-3"
+                  style={{
+                    backgroundColor: needsDualSignoff
+                      ? "var(--m3-yellow-bg)"
+                      : "var(--m3-surface-low)",
+                    color: needsDualSignoff ? "var(--m3-yellow-ink)" : "var(--m3-ink)",
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      Verifikasi Dua Pihak (Foto Timbangan &amp; OTP Kurir)
+                    </span>
+                    <span className="text-xs num font-medium">
+                      Susut saat ini: {shrinkagePct.toFixed(1)}%
+                      {needsDualSignoff ? " (Wajib Foto + OTP)" : " (Batas normal ≤3%)"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="otpIn" className="text-xs font-medium block">
+                        Kode OTP Kurir {order.handover_otp ? `(Demo: ${order.handover_otp})` : ""}
+                      </label>
+                      <input
+                        id="otpIn"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="6 digit OTP"
+                        value={handoverOtp}
+                        onChange={(e) => setHandoverOtp(e.target.value)}
+                        className="m3-input num w-full"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="scalePhoto" className="text-xs font-medium block">
+                        Foto Indikator Timbangan {needsDualSignoff ? "(Wajib)" : "(Opsional)"}
+                      </label>
+                      <input
+                        id="scalePhoto"
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) compressEvidencePhoto(f, setHandoverPhoto);
+                        }}
+                        className="block w-full text-xs"
+                      />
+                      {handoverPhoto ? (
+                        <span className="text-xs font-medium" style={{ color: "var(--m3-green-ink)" }}>
+                          Foto bukti siap dikirim
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="m3-btn m3-btn-filled w-full"
+                >
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>Kunci Serah Terima dan Bagi Hasil</span>
+                </button>
+              </div>
+            ) : order.order_status === "CANCELLED" ? (
+              <div className="p-4 rounded-[20px] m3-guard-red text-base">
+                Pesanan dibatalkan: {order.cancel_reason || "sebelum konfirmasi panen"}. Dana Escrow telah dikembalikan.
+              </div>
             ) : order.order_status === "COMPLETED" ? (
               <div className="p-4 rounded-[20px] m3-guard-green flex flex-wrap items-center justify-between gap-3">
                 <span className="text-base font-medium">
@@ -706,8 +925,169 @@ function BuyerOrderDetailContent() {
               </div>
             ) : null}
           </section>
+
+          {/* Pusat Resolusi Komplain Barang Segar (SLA < 12 Jam) */}
+          {canComplain || (order.complaints && order.complaints.length > 0) ? (
+            <section
+              className="rounded-[24px] overflow-hidden"
+              style={{
+                backgroundColor: "var(--m3-surface)",
+                boxShadow: "var(--m3-elev-1)",
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={cmpOpen}
+                onClick={() => setCmpOpen((v) => !v)}
+                className="w-full p-5 flex items-center justify-between gap-3 bg-transparent border-none text-left cursor-pointer"
+                style={{ color: "var(--m3-ink)" }}
+              >
+                <div>
+                  <div className="text-base font-medium">
+                    Pusat Resolusi Komplain Barang Segar (SLA &lt; 12 Jam)
+                  </div>
+                  <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    {order.complaints?.length
+                      ? `${order.complaints.length} laporan klaim tercatat`
+                      : "Laporkan barang busuk, susut, atau tidak sesuai mutu"}
+                  </div>
+                </div>
+                <ChevronDown
+                  className="w-5 h-5 shrink-0 transition-transform"
+                  style={{
+                    transform: cmpOpen ? "rotate(180deg)" : "rotate(0deg)",
+                    color: "var(--m3-ink-sub)",
+                  }}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {cmpOpen ? (
+                <div
+                  className="px-5 pb-5 pt-3 space-y-4"
+                  style={{ borderTop: "1px solid var(--m3-divider)" }}
+                >
+                  {canComplain ? (
+                    <form onSubmit={handleSubmitComplaint} className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label htmlFor="cmpCat" className="text-xs font-medium block">
+                            Jenis Kendala
+                          </label>
+                          <select
+                            id="cmpCat"
+                            value={cmpCategory}
+                            onChange={(e) =>
+                              setCmpCategory(
+                                e.target.value as "BUSUK" | "SUSUT_BERAT" | "MUTU_TIDAK_SESUAI"
+                              )
+                            }
+                            className="m3-input w-full"
+                          >
+                            <option value="BUSUK">Barang Busuk / Rusak</option>
+                            <option value="SUSUT_BERAT">Susut Berat Berlebih</option>
+                            <option value="MUTU_TIDAK_SESUAI">Mutu Tidak Sesuai Grade</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label htmlFor="cmpKg" className="text-xs font-medium block">
+                            Estimasi Berat Terdampak (kg)
+                          </label>
+                          <input
+                            id="cmpKg"
+                            type="number"
+                            min={0.5}
+                            step="0.5"
+                            required
+                            value={cmpKg}
+                            onChange={(e) => setCmpKg(Math.max(0.5, Number(e.target.value) || 0.5))}
+                            className="m3-input num w-full"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="cmpDesc" className="text-xs font-medium block">
+                          Kronologi Singkat
+                        </label>
+                        <textarea
+                          id="cmpDesc"
+                          rows={2}
+                          required
+                          minLength={5}
+                          value={cmpDesc}
+                          onChange={(e) => setCmpDesc(e.target.value)}
+                          placeholder="Contoh: 4 kg cabai bagian bawah karung lembek saat tiba"
+                          className="m3-input w-full py-2"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          aria-label="Foto bukti komplain"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) compressEvidencePhoto(f, setCmpPhoto);
+                          }}
+                          className="text-xs"
+                        />
+                        <button
+                          type="submit"
+                          disabled={cmpSubmitting}
+                          className="m3-btn m3-btn-filled"
+                        >
+                          {cmpSubmitting ? "Mengirim..." : "Kirim Klaim Komplain"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+
+                  {order.complaints && order.complaints.length > 0 ? (
+                    <div className="m3-group">
+                      {order.complaints.map((cm) => (
+                        <div key={cm.complaint_id} className="m3-group-item space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm font-medium">
+                              {cm.category.replaceAll("_", " ")} • {cm.damaged_kg} kg
+                            </span>
+                            <StatusBadge status={cm.status} mode="hilir" />
+                          </div>
+                          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                            {cm.description}
+                          </div>
+                          <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
+                            Estimasi klaim: {formatRupiah(cm.claim_amount)} • Batas SLA:{" "}
+                            {formatDateIndo(cm.sla_deadline)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
         </div>
       )}
+
+      <ConfirmDialog
+        open={cancelOpen}
+        title="Batalkan Pesanan?"
+        description="Stok petani akan dikembalikan dan dana Escrow yang terkunci akan direfund penuh (simulasi)."
+        items={[
+          { label: "Alasan", value: cancelReason || "-" },
+          {
+            label: "Refund Escrow",
+            value: formatRupiah(order?.escrow_locked_amount || order?.escrow_dp_amount || 0),
+            highlight: true,
+          },
+        ]}
+        confirmLabel="Ya, Batalkan"
+        tone="danger"
+        busy={cancelling}
+        onConfirm={executeCancel}
+        onCancel={() => setCancelOpen(false)}
+      />
 
       <ConfirmDialog
         open={confirmHandoverOpen}

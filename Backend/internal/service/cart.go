@@ -269,6 +269,8 @@ type DirectCheckoutInput struct {
 	BuyerArea       string
 	BuyerLat        float64
 	BuyerLng        float64
+	PaymentMethod   string
+	DPPercent       int
 	IdempotencyKey  string
 }
 
@@ -282,6 +284,8 @@ type CheckoutCartInput struct {
 	BuyerArea       string
 	BuyerLat        float64
 	BuyerLng        float64
+	PaymentMethod   string
+	DPPercent       int
 }
 
 type CartCheckoutResult struct {
@@ -328,6 +332,8 @@ func (s *CartService) DirectCheckout(ctx context.Context, in DirectCheckoutInput
 			DeliverySlot:    slot,
 			DeliveryAddress: addr,
 			DeliveryNote:    note,
+			PaymentMethod:   in.PaymentMethod,
+			DPPercent:       in.DPPercent,
 			IdempotencyKey:  in.IdempotencyKey,
 		})
 		if err != nil {
@@ -392,6 +398,8 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 				DeliverySlot:    slot,
 				DeliveryAddress: addr,
 				DeliveryNote:    note,
+				PaymentMethod:   in.PaymentMethod,
+				DPPercent:       in.DPPercent,
 			})
 			if err != nil {
 				return err
@@ -422,6 +430,8 @@ type stockOrderLine struct {
 	DeliverySlot    string
 	DeliveryAddress string
 	DeliveryNote    string
+	PaymentMethod   string
+	DPPercent       int
 	IdempotencyKey  string
 }
 
@@ -482,7 +492,13 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 	invoiceNo := fmt.Sprintf("INV/AGR/%s/%s", now.In(WIBZone).Format("20060102"), strings.ToUpper(seq))
 	allocID := "alc_" + shortID()
 	origin := formatDistrictRegency(st.District, st.Regency)
-	freshness := CalculateArrivalFreshnessDays([]model.FarmerStock{st}, line.DeliveryDate, HaversineKm(line.BuyerLat, line.BuyerLng, st.Lat, st.Lng))
+	distKm := HaversineKm(line.BuyerLat, line.BuyerLng, st.Lat, st.Lng)
+	freshness := CalculateArrivalFreshnessDays([]model.FarmerStock{st}, line.DeliveryDate, distKm)
+	logistics := CalculateLogistics(distKm, line.QuantityKg, st.District)
+	subtotal := int64(math.Round(line.QuantityKg * float64(bid)))
+	dpPct, dpAmount, _ := CalculateEscrowDP(subtotal, logistics.ShippingCost, line.DPPercent)
+	payMethod := NormalizePaymentMethod(line.PaymentMethod)
+	handoverOTP := GenerateHandoverOTP()
 
 	pkg := &model.PoolingPackage{
 		ID:                   pkgID,
@@ -545,7 +561,7 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 		AgreedPricePerKg:     bid,
 		ReferencePricePerKg:  ref.ProducerPricePerKg,
 		PriceStatus:          bench.PriceStatus,
-		TotalAmount:          int64(math.Round(line.QuantityKg * float64(bid))),
+		TotalAmount:          subtotal,
 		EstimatedHarvestDate: st.HarvestDate,
 		DeliveryDate:         line.DeliveryDate,
 		DeliverySlot:         line.DeliverySlot,
@@ -553,11 +569,36 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 		DeliveryNote:         line.DeliveryNote,
 		ArrivalFreshnessDays: freshness,
 		OrderStatus:          model.OrderStatusWaitingFarmer,
+		EscrowStatus:         model.EscrowLocked,
+		EscrowPaymentMethod:  payMethod,
+		EscrowDPPercent:      dpPct,
+		EscrowDPAmount:       dpAmount,
+		EscrowLockedAmount:   dpAmount,
+		EscrowRefCode:        "ESC-" + strings.ToUpper(seq),
+		DistanceKm:           logistics.DistanceKm,
+		FleetType:            logistics.FleetType,
+		ShippingCost:         logistics.ShippingCost,
+		CollectionHub:        logistics.CollectionHub,
+		HandoverOTP:          handoverOTP,
 		Allocations:          []model.OrderAllocation{alloc},
 	}
 	if err := tx.Create(order).Error; err != nil {
 		return nil, err
 	}
+	waPhone := farmer.Phone
+	if waPhone == "" {
+		waPhone = "081200000000"
+	}
+	_ = tx.Create(&model.WhatsAppLog{
+		ID:           "wa_" + shortID(),
+		FarmerID:     st.FarmerID,
+		OrderID:      order.ID,
+		AllocationID: alloc.ID,
+		Phone:        waPhone,
+		Direction:    "OUTBOUND",
+		Message:      fmt.Sprintf("[AgriLink SLA 24 Jam] Pesanan %s: %.0f kg %s @ Rp%d/kg ke %s (DP Escrow Rp%d terkunci). Balas TERIMA atau KURANG.", order.InvoiceNumber, line.QuantityKg, st.Commodity, bid, line.BuyerArea, dpAmount),
+		Status:       "SENT",
+	}).Error
 
 	if err := s.activity.RecordAudit(ctx, tx, AuditInput{
 		ActorID:    order.BuyerID,

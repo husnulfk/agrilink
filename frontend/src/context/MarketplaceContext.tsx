@@ -352,47 +352,77 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     Object.entries(FARMERS_MAP).forEach(([id, info]) => {
       merged[id] = { ...info, ...farmOverrides[id] };
     });
+    liveProducts.forEach((lp) => {
+      if (!lp.farmer_id) return;
+      if (!merged[lp.farmer_id]) {
+        merged[lp.farmer_id] = {
+          id: lp.farmer_id,
+          name: lp.farmer_name || "Kelompok Tani Mitra",
+          area: lp.origin || "Jawa Barat",
+          distKm: lp.dist_km || 0,
+          rating: lp.farmer_rating || 4.9,
+          deals: lp.farmer_deals || 0,
+          joined: "Mitra Terverifikasi",
+          responseTime: "Rata-rata balas 20 menit",
+          harvestWindow: "Petik pagi jam 04.00 - 06.00 WIB",
+          facility: "Sortir mutu kelompok tani",
+          bio: `Pemasok langsung ${lp.commodity} dari ${lp.origin}.`,
+          img: "/images/farmer-portrait.jpg",
+          ...farmOverrides[lp.farmer_id],
+        };
+      }
+    });
     return merged;
-  }, [farmOverrides]);
+  }, [farmOverrides, liveProducts]);
 
   const products = useMemo(() => {
     const baseList = buildCatalogProducts(commodities, benchmarks, productOverrides);
+    const baseBySlug = new Map(baseList.map((p) => [p.slug, p]));
 
-    // Attach live backend stockId, price, volume, and description when available
-    const liveBySlug = new Map<string, MarketplaceProductAPI>();
-    liveProducts.forEach((lp) => {
-      const slug = normalizeSlug(lp.commodity_slug);
-      if (!liveBySlug.has(slug)) liveBySlug.set(slug, lp);
-    });
-
-    const mergedList = baseList.map((p) => {
-      const lp = liveBySlug.get(p.slug);
-      const ov = productOverrides[p.slug];
-      if (!lp) return p;
-      return {
-        ...p,
-        stockId: lp.stock_id,
-        name: ov?.name || lp.name || p.name,
-        price: typeof ov?.price === "number" ? ov.price : lp.price_per_kg || p.price,
-        market: lp.market_price_per_kg || p.market,
-        stockKg:
-          typeof ov?.stockKg === "number"
-            ? ov.stockKg
-            : lp.available_volume_kg || p.stockKg,
-        minOrder:
-          typeof ov?.minOrder === "number"
-            ? ov.minOrder
-            : lp.min_order_kg || p.minOrder,
-        origin: ov?.origin || lp.origin || p.origin,
-        harvestLabel: lp.harvest_label || p.harvestLabel,
-        description: ov?.description || lp.description || p.description,
-        img: ov?.img || lp.image_url || p.img,
-        farmerId: lp.farmer_id || p.farmerId,
-        farmerName: lp.farmer_name || p.farmerName,
-        farmerRating: lp.farmer_rating || p.farmerRating,
-        farmerDeals: lp.farmer_deals || p.farmerDeals,
-      };
-    });
+    // Map every live stock listing independently so multi-farmer offers never collide by slug.
+    const mergedList =
+      liveProducts.length > 0
+        ? liveProducts.map((lp) => {
+            const slug = normalizeSlug(lp.commodity_slug);
+            const fallback = baseBySlug.get(slug) || baseList[0];
+            const ov = productOverrides[slug];
+            return {
+              ...fallback,
+              stockId: lp.stock_id,
+              slug,
+              name: lp.name || ov?.name || fallback?.name || lp.commodity,
+              short: lp.short_name || fallback?.short || lp.commodity,
+              promptName: lp.commodity || fallback?.promptName || lp.name,
+              cat: (lp.category || fallback?.cat || "SAYUR") as "CABAI" | "SAYUR" | "UMBI",
+              harvestKey: (lp.harvest_key || fallback?.harvestKey || "TODAY") as
+                | "TODAY"
+                | "TOMORROW"
+                | "NEXT3",
+              harvestLabel: lp.harvest_label || fallback?.harvestLabel || "Panen Hari Ini",
+              harvestDateText: lp.harvest_date || fallback?.harvestDateText || "",
+              storage:
+                lp.storage_method === "COLD_STORAGE"
+                  ? "Ruang Pendingin"
+                  : lp.storage_method === "VENTILATED_SHADE"
+                  ? "Teduh Berventilasi"
+                  : "Suhu Ruang",
+              qualityGrade: lp.quality_grade || "GRADE_A",
+              price: lp.price_per_kg || ov?.price || fallback?.price || 0,
+              market: lp.market_price_per_kg || fallback?.market || 0,
+              stockKg: lp.available_volume_kg,
+              minOrder: lp.min_order_kg || fallback?.minOrder || 10,
+              origin: lp.origin || fallback?.origin || "Jawa Barat",
+              distKm: typeof lp.dist_km === "number" && lp.dist_km > 0 ? lp.dist_km : fallback?.distKm || 12,
+              description: lp.description || ov?.description || fallback?.description || "",
+              img: lp.image_url || ov?.img || fallback?.img || "/images/produce-crates.jpg",
+              farmerId: lp.farmer_id || fallback?.farmerId || "frm_kbb_014",
+              farmerName: lp.farmer_name || fallback?.farmerName || "Petani Mitra",
+              farmerRating: lp.farmer_rating || fallback?.farmerRating || 4.9,
+              farmerDeals: lp.farmer_deals || fallback?.farmerDeals || 0,
+              shelfLifeDays: lp.base_shelf_life_days || fallback?.shelfLifeDays || 7,
+            };
+          })
+        : baseList;
 
     return mergedList.map((p) => {
       const added = extraReviews[p.slug] || [];

@@ -5,6 +5,7 @@ import { Calendar, Check, MapPin } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { formatRupiah } from "@/lib/api";
 import { calcSavePct, type MarketplaceProduct } from "@/lib/marketplace";
+import { gradeLabel } from "@/components/StatusBadges";
 
 interface ProductCardProps {
   product: MarketplaceProduct;
@@ -75,7 +76,21 @@ export function ProductCard({
 
       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div className="space-y-1.5">
-          <div className="text-base font-medium leading-snug">{product.name}</div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-base font-medium leading-snug">{product.name}</div>
+            <span
+              className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+              style={{
+                backgroundColor: "var(--m3-surface-low)",
+                color: "var(--m3-ink-sub)",
+              }}
+            >
+              {gradeLabel(product.qualityGrade)}
+            </span>
+          </div>
+          <div className="text-xs font-medium truncate" style={{ color: "var(--m3-primary)" }}>
+            {product.farmerName}
+          </div>
           <div
             className="flex flex-wrap items-center justify-between gap-2 text-sm"
             style={{ color: "var(--m3-ink-sub)" }}

@@ -1,6 +1,7 @@
 export type UserRole = "FARMER" | "BUYER";
 export type PriceStatus = "GREEN" | "YELLOW" | "RED";
 export type StorageMethod = "ROOM_TEMP" | "VENTILATED_SHADE" | "COLD_STORAGE";
+export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_CURAH";
 
 export interface ApiMeta {
   page: number;
@@ -125,6 +126,7 @@ export interface FarmerStock {
   available_volume_kg: number;
   harvest_date: string;
   storage_method: StorageMethod;
+  quality_grade?: QualityGrade;
   pool_status: string;
 }
 
@@ -137,6 +139,7 @@ export interface UpdateStockPayload {
   regency?: string;
   harvest_date?: string;
   storage_method?: StorageMethod;
+  quality_grade?: QualityGrade;
   description?: string;
   image_url?: string;
 }
@@ -227,6 +230,7 @@ export interface MarketplaceProductAPI {
   harvest_key: "TODAY" | "TOMORROW" | "NEXT3" | string;
   harvest_label: string;
   storage_method: StorageMethod;
+  quality_grade?: QualityGrade;
   base_shelf_life_days: number;
   origin: string;
   district: string;
@@ -397,7 +401,37 @@ export interface BuyerOrderSummary {
   delivery_address?: string;
   delivery_note?: string;
   order_status: string;
+  escrow_status?: string;
+  escrow_dp_amount?: number;
+  shipping_cost?: number;
+  fleet_type?: string;
+  collection_hub?: string;
   reviewed?: boolean;
+  created_at: string;
+}
+
+export interface OrderComplaintAPI {
+  complaint_id: string;
+  category: string;
+  damaged_kg: number;
+  claim_amount: number;
+  description: string;
+  photo_url?: string;
+  status: string;
+  sla_deadline: string;
+  created_at: string;
+}
+
+export interface WhatsAppLogAPI {
+  log_id: string;
+  farmer_id: string;
+  order_id: string;
+  allocation_id: string;
+  phone: string;
+  direction: "OUTBOUND" | "INBOUND";
+  message: string;
+  status: string;
+  action_taken?: string;
   created_at: string;
 }
 
@@ -405,6 +439,21 @@ export interface BuyerOrderDetail {
   order_id: string;
   invoice_number: string;
   order_status: string;
+  escrow_status?: string;
+  escrow_payment_method?: string;
+  escrow_dp_percent?: number;
+  escrow_dp_amount?: number;
+  escrow_locked_amount?: number;
+  escrow_ref_code?: string;
+  distance_km?: number;
+  fleet_type?: string;
+  shipping_cost?: number;
+  collection_hub?: string;
+  handover_otp?: string;
+  handover_photo_url?: string;
+  handover_verified_at?: string | null;
+  cancel_reason?: string;
+  cancelled_at?: string | null;
   commodity: string;
   commodity_slug?: string;
   total_volume_kg: number;
@@ -435,6 +484,7 @@ export interface BuyerOrderDetail {
     timestamp: string;
     note: string;
   }[];
+  complaints?: OrderComplaintAPI[];
 }
 
 export interface HandoverResult {

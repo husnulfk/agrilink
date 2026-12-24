@@ -12,7 +12,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah } from "@/lib/api";
 import { normalizeSlug } from "@/lib/marketplace";
-import type { FarmerAllocation } from "@/types/api";
+import type { FarmerAllocation, WhatsAppLogAPI } from "@/types/api";
 
 const QUICK_REASONS = [
   "Curah hujan tinggi",
@@ -28,6 +28,8 @@ export default function FarmerAllocationsPage() {
   const router = useRouter();
 
   const [allocations, setAllocations] = useState<FarmerAllocation[]>([]);
+  const [waLogs, setWaLogs] = useState<WhatsAppLogAPI[]>([]);
+  const [waBusyId, setWaBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"ALL" | "WAITING" | "CONFIRMED" | "COMPLETED">("ALL");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,8 +45,12 @@ export default function FarmerAllocationsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await farmerApi.listAllocations(1, 50);
+      const [res, waRes] = await Promise.all([
+        farmerApi.listAllocations(1, 50),
+        farmerApi.listWhatsAppLogs().catch(() => ({ data: [] as WhatsAppLogAPI[] })),
+      ]);
       setAllocations(res.data || []);
+      setWaLogs(waRes.data || []);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -121,6 +127,31 @@ export default function FarmerAllocationsPage() {
       farmerArea: `${user?.district || "Lembang"}, ${user?.regency || "Kab. Bandung Barat"}`,
     });
     router.push("/chat");
+  };
+
+  const handleQuickWaReply = async (
+    log: WhatsAppLogAPI,
+    action: "ACCEPT" | "PARTIAL_OR_REJECT"
+  ) => {
+    const matched = allocations.find((a) => a.allocation_id === log.allocation_id);
+    const quota = matched?.my_quota_kg || 100;
+    const confirmedKg = action === "ACCEPT" ? quota : Math.max(10, Math.round(quota * 0.5));
+    setWaBusyId(log.log_id);
+    try {
+      const res = await farmerApi.replyWhatsAppLog(log.log_id, {
+        action,
+        confirmed_volume_kg: confirmedKg,
+        reason: action === "PARTIAL_OR_REJECT" ? "Stok kebun berkurang (balas cepat WA)" : undefined,
+      });
+      showSnack(res.data.message || "Balasan WhatsApp SLA berhasil diproses");
+      await loadAllocations();
+    } catch (err) {
+      showSnack(
+        err instanceof Error ? err.message : "Gagal memproses balasan WhatsApp."
+      );
+    } finally {
+      setWaBusyId(null);
+    }
   };
 
   const waitingCount = allocations.filter(
@@ -372,6 +403,87 @@ export default function FarmerAllocationsPage() {
           })}
         </div>
       )}
+
+      <section className="m3-section-rule space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-medium m-0">
+              Simulasi Bot WhatsApp SLA 24 Jam
+            </h2>
+            <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
+              Konfirmasi kuota langsung dari pesan WhatsApp tanpa perlu membuka dasbor
+            </div>
+          </div>
+          <span
+            className="px-3 py-1 rounded-full text-xs font-medium"
+            style={{
+              backgroundColor: "var(--m3-primary-container)",
+              color: "var(--m3-on-primary-container)",
+            }}
+          >
+            {waLogs.length} log pesan
+          </span>
+        </div>
+
+        {waLogs.length === 0 ? (
+          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+            Belum ada notifikasi WhatsApp SLA.
+          </div>
+        ) : (
+          <div className="m3-group">
+            {waLogs.map((log) => {
+              const canReply =
+                log.direction === "OUTBOUND" &&
+                log.status === "SENT" &&
+                allocations.some(
+                  (a) =>
+                    a.allocation_id === log.allocation_id &&
+                    a.allocation_status === "WAITING_CONFIRMATION"
+                );
+              return (
+                <div key={log.log_id} className="m3-group-item space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        log.direction === "OUTBOUND" ? "m3-guard-green" : "m3-btn-primary-tonal"
+                      }`}
+                    >
+                      {log.direction === "OUTBOUND" ? "Bot → Petani" : "Balasan Petani"}
+                    </span>
+                    <span className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
+                      {log.phone} • {log.status}
+                    </span>
+                  </div>
+                  <div className="text-sm leading-relaxed">{log.message}</div>
+                  {canReply ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={waBusyId === log.log_id}
+                        onClick={() => void handleQuickWaReply(log, "ACCEPT")}
+                        className="m3-btn m3-btn-filled"
+                        style={{ minHeight: 40, padding: "0 16px", fontSize: 13 }}
+                      >
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        <span>Terima Kuota via WA</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={waBusyId === log.log_id}
+                        onClick={() => void handleQuickWaReply(log, "PARTIAL_OR_REJECT")}
+                        className="m3-btn m3-btn-tonal"
+                        style={{ minHeight: 40, padding: "0 16px", fontSize: 13 }}
+                      >
+                        Lapor Stok Kurang 50%
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <ConfirmDialog
         open={Boolean(acceptTarget)}

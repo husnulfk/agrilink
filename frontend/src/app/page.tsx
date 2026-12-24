@@ -204,7 +204,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredProducts.map((p) => (
               <ProductCard
-                key={p.slug}
+                key={p.stockId || p.slug}
                 product={p}
                 onSelect={handleSelectProduct}
               />

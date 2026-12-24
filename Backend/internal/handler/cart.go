@@ -96,6 +96,8 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 		BuyerArea       string   `json:"buyer_area"`
 		BuyerLat        float64  `json:"buyer_lat"`
 		BuyerLng        float64  `json:"buyer_lng"`
+		PaymentMethod   string   `json:"payment_method"`
+		DPPercent       int      `json:"dp_percent"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil && err.Error() != "EOF" {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -122,6 +124,8 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 		BuyerArea:       req.BuyerArea,
 		BuyerLat:        req.BuyerLat,
 		BuyerLng:        req.BuyerLng,
+		PaymentMethod:   req.PaymentMethod,
+		DPPercent:       req.DPPercent,
 	})
 	if err != nil {
 		handleCartError(c, err)
@@ -144,6 +148,8 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		BuyerArea       string  `json:"buyer_area"`
 		BuyerLat        float64 `json:"buyer_lat"`
 		BuyerLng        float64 `json:"buyer_lng"`
+		PaymentMethod   string  `json:"payment_method"`
+		DPPercent       int     `json:"dp_percent"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -172,6 +178,8 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		BuyerArea:       req.BuyerArea,
 		BuyerLat:        req.BuyerLat,
 		BuyerLng:        req.BuyerLng,
+		PaymentMethod:   req.PaymentMethod,
+		DPPercent:       req.DPPercent,
 		IdempotencyKey:  c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
@@ -185,9 +193,17 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		"total_volume_kg":     order.TotalVolumeKg,
 		"agreed_price_per_kg": order.AgreedPricePerKg,
 		"total_amount":        order.TotalAmount,
-		"delivery_slot":       order.DeliverySlot,
-		"delivery_address":    order.DeliveryAddress,
-		"delivery_note":       order.DeliveryNote,
+		"delivery_slot":         order.DeliverySlot,
+		"delivery_address":      order.DeliveryAddress,
+		"delivery_note":         order.DeliveryNote,
+		"escrow_status":         order.EscrowStatus,
+		"escrow_payment_method": order.EscrowPaymentMethod,
+		"escrow_dp_percent":     order.EscrowDPPercent,
+		"escrow_dp_amount":      order.EscrowDPAmount,
+		"shipping_cost":         order.ShippingCost,
+		"fleet_type":            order.FleetType,
+		"collection_hub":        order.CollectionHub,
+		"handover_otp":          order.HandoverOTP,
 	})
 }
 

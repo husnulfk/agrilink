@@ -105,6 +105,7 @@ type CreateStockInput struct {
 	EstimatedVolumeKg float64
 	HarvestDate       time.Time
 	StorageMethod     string
+	QualityGrade      string
 	District          string
 	Regency           string
 	Lat               float64
@@ -168,6 +169,7 @@ func (s *Modul1Service) CreateFarmerStock(ctx context.Context, in CreateStockInp
 		AvailableVolumeKg: in.EstimatedVolumeKg,
 		HarvestDate:       in.HarvestDate,
 		StorageMethod:     in.StorageMethod,
+		QualityGrade:      NormalizeQualityGrade(in.QualityGrade),
 		BaseShelfLifeDays: shelfLifeFromCatalog(*cat, in.StorageMethod),
 		District:          in.District,
 		Regency:           in.Regency,
@@ -203,6 +205,7 @@ type UpdateStockInput struct {
 	Regency           *string
 	HarvestDate       *time.Time
 	StorageMethod     *string
+	QualityGrade      *string
 	Description       *string
 	ImageURL          *string
 }
@@ -260,6 +263,9 @@ func (s *Modul1Service) UpdateFarmerStock(ctx context.Context, farmerID, stockID
 		default:
 			return nil, ErrInvalidInput
 		}
+	}
+	if in.QualityGrade != nil && strings.TrimSpace(*in.QualityGrade) != "" {
+		stock.QualityGrade = NormalizeQualityGrade(*in.QualityGrade)
 	}
 	if in.Description != nil {
 		stock.Description = strings.TrimSpace(*in.Description)
@@ -847,6 +853,8 @@ type CheckoutOrderInput struct {
 	DeliverySlot    string
 	DeliveryAddress string
 	DeliveryNote    string
+	PaymentMethod   string
+	DPPercent       int
 	IdempotencyKey  string
 }
 
@@ -984,6 +992,23 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			note = buyer.DefaultDeliveryNote
 		}
 
+		var maxDist float64
+		primaryDistrict := ""
+		for _, item := range pkg.Items {
+			st := stockByID[item.StockID]
+			if d := HaversineKm(pkg.BuyerLat, pkg.BuyerLng, st.Lat, st.Lng); d > maxDist {
+				maxDist = d
+			}
+			if primaryDistrict == "" {
+				primaryDistrict = st.District
+			}
+		}
+		logistics := CalculateLogistics(maxDist, pkg.RequestedVolumeKg, primaryDistrict)
+		subtotal := int64(math.Round(pkg.RequestedVolumeKg * float64(price)))
+		dpPct, dpAmount, _ := CalculateEscrowDP(subtotal, logistics.ShippingCost, in.DPPercent)
+		payMethod := NormalizePaymentMethod(in.PaymentMethod)
+		handoverOTP := GenerateHandoverOTP()
+
 		order := &model.Order{
 			ID:                   orderID,
 			InvoiceNumber:        invoiceNo,
@@ -1001,7 +1026,7 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			AgreedPricePerKg:     price,
 			ReferencePricePerKg:  pkg.ReferencePricePerKg,
 			PriceStatus:          pkg.PriceStatus,
-			TotalAmount:          int64(math.Round(pkg.RequestedVolumeKg * float64(price))),
+			TotalAmount:          subtotal,
 			EstimatedHarvestDate: pkg.EstimatedHarvestDate,
 			DeliveryDate:         delivery,
 			DeliverySlot:         slot,
@@ -1009,6 +1034,17 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			DeliveryNote:         note,
 			ArrivalFreshnessDays: pkg.ArrivalFreshnessDays,
 			OrderStatus:          model.OrderStatusWaitingFarmer,
+			EscrowStatus:         model.EscrowLocked,
+			EscrowPaymentMethod:  payMethod,
+			EscrowDPPercent:      dpPct,
+			EscrowDPAmount:       dpAmount,
+			EscrowLockedAmount:   dpAmount,
+			EscrowRefCode:        "ESC-" + strings.ToUpper(seq),
+			DistanceKm:           logistics.DistanceKm,
+			FleetType:            logistics.FleetType,
+			ShippingCost:         logistics.ShippingCost,
+			CollectionHub:        logistics.CollectionHub,
+			HandoverOTP:          handoverOTP,
 			Allocations:          allocs,
 		}
 		if err := tx.Create(order).Error; err != nil {
@@ -1048,6 +1084,22 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			}); err != nil {
 				return err
 			}
+			var fUser model.User
+			_ = tx.Select("phone").First(&fUser, "id = ?", a.FarmerID).Error
+			waPhone := fUser.Phone
+			if waPhone == "" {
+				waPhone = "081200000000"
+			}
+			_ = tx.Create(&model.WhatsAppLog{
+				ID:           "wa_" + shortID(),
+				FarmerID:     a.FarmerID,
+				OrderID:      order.ID,
+				AllocationID: a.ID,
+				Phone:        waPhone,
+				Direction:    "OUTBOUND",
+				Message:      fmt.Sprintf("[AgriLink SLA 24 Jam] Pesanan %s: %.0f kg %s @ Rp%d/kg ke %s (DP Escrow Rp%d terkunci). Balas TERIMA atau KURANG.", order.InvoiceNumber, a.AllocatedKg, order.Commodity, order.AgreedPricePerKg, order.BuyerArea, order.EscrowDPAmount),
+				Status:       "SENT",
+			}).Error
 		}
 
 		createdOrder = order
@@ -1111,6 +1163,7 @@ func (s *Modul1Service) GetBuyerOrder(ctx context.Context, orderID, buyerID stri
 	err := s.db.WithContext(ctx).
 		Preload("Allocations", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
 		Preload("RepoolingEvents", func(db *gorm.DB) *gorm.DB { return db.Order("created_at ASC") }).
+		Preload("Complaints", func(db *gorm.DB) *gorm.DB { return db.Order("created_at DESC") }).
 		First(&order, "id = ?", orderID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
@@ -1552,8 +1605,8 @@ type HandoverOutput struct {
 }
 
 // CompleteHandover verifies buyer ownership, enforces CONFIRMED_FOR_HARVEST state guard,
-// uses allocation_id (no farmer_id exposure), and computes exact BIGINT payouts (Audit 1.3, 3.1 & Runtime 1, 4.1).
-func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID string, deliveries []ActualDeliveryInput) (*HandoverOutput, error) {
+// dual-signoff photo+OTP when shrinkage > 3%, and computes exact BIGINT payouts (Audit 1.3, 3.1 & Runtime 1, 4.1).
+func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID string, deliveries []ActualDeliveryInput, handoverPhotoURL, handoverOTP string) (*HandoverOutput, error) {
 	if len(deliveries) == 0 {
 		return nil, ErrInvalidInput
 	}
@@ -1604,16 +1657,37 @@ func (s *Modul1Service) CompleteHandover(ctx context.Context, orderID, buyerID s
 
 		totalWeight, totalValue, shares := CalculateActualPayouts(calcInput, order.AgreedPricePerKg)
 		priceAdjustment := totalValue - order.TotalAmount
+		photo := strings.TrimSpace(handoverPhotoURL)
+		otp := strings.TrimSpace(handoverOTP)
+		if len(photo) > 250000 {
+			return fmt.Errorf("%w: ukuran foto timbangan terlalu besar (maksimal 250 KB)", ErrInvalidInput)
+		}
+		if NeedsDualSignoffOTP(order.TotalVolumeKg, totalWeight) {
+			if photo == "" {
+				return fmt.Errorf("%w: susut berat > 3%% wajib mengunggah foto timbangan", ErrInvalidInput)
+			}
+			if order.HandoverOTP != "" && otp != order.HandoverOTP {
+				return fmt.Errorf("%w: kode OTP serah terima kurir tidak cocok untuk susut berat > 3%%", ErrInvalidInput)
+			}
+		}
+		nowVerified := time.Now().UTC()
 
 		// Runtime Audit 1: State guard on order status transition to COMPLETED.
+		updates := map[string]any{
+			"order_status":           model.OrderStatusCompleted,
+			"escrow_status":          model.EscrowReleased,
+			"escrow_locked_amount":   int64(0),
+			"total_actual_weight_kg": totalWeight,
+			"total_amount":           totalValue,
+			"price_adjustment":       priceAdjustment,
+			"handover_verified_at":   nowVerified,
+		}
+		if photo != "" {
+			updates["handover_photo_url"] = photo
+		}
 		res := tx.Model(&model.Order{}).
 			Where("id = ? AND buyer_id = ? AND order_status = ?", order.ID, buyerID, model.OrderStatusConfirmed).
-			Updates(map[string]any{
-				"order_status":           model.OrderStatusCompleted,
-				"total_actual_weight_kg": totalWeight,
-				"total_amount":           totalValue,
-				"price_adjustment":       priceAdjustment,
-			})
+			Updates(updates)
 		if res.Error != nil {
 			return res.Error
 		}

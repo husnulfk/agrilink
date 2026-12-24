@@ -15,7 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
 import { addActivityLog, saveStockPhotoLocal } from "@/lib/activity";
-import type { Commodity, StorageMethod } from "@/types/api";
+import type { Commodity, QualityGrade, StorageMethod } from "@/types/api";
 
 const FALLBACK_COMMODITIES: Commodity[] = [
   { commodity_id: "1", commodity_slug: "cabai_merah_keriting", display_name: "Cabai Merah Keriting", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
@@ -91,6 +91,7 @@ export default function NewFarmerStockPage() {
   const [harvestPreset, setHarvestPreset] = useState<"TODAY" | "TOMORROW" | "3DAYS" | "CUSTOM">("TOMORROW");
   const [harvestDate, setHarvestDate] = useState<string>("");
   const [storageMethod, setStorageMethod] = useState<StorageMethod>("VENTILATED_SHADE");
+  const [qualityGrade, setQualityGrade] = useState<QualityGrade>("GRADE_A");
 
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoSizeKb, setPhotoSizeKb] = useState<number | null>(null);
@@ -165,6 +166,7 @@ export default function NewFarmerStockPage() {
         estimated_volume_kg: totalVolumeKg,
         harvest_date: harvestDate,
         storage_method: storageMethod,
+        quality_grade: qualityGrade,
         farm_location: {
           district: user?.district || "Lembang",
           regency: user?.regency || "Kab. Bandung Barat",
@@ -400,6 +402,32 @@ export default function NewFarmerStockPage() {
                   aria-label="Pilih tanggal panen lain"
                   className="m3-input"
                 />
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="text-base font-medium">Standar Mutu / Grade</div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["GRADE_A", "Grade A Resto (Seragam)"],
+                    ["GRADE_B", "Grade B Katering"],
+                    ["GRADE_CURAH", "Grade Curah Sambal"],
+                  ] as [QualityGrade, string][]
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={qualityGrade === key}
+                    onClick={() => setQualityGrade(key)}
+                    className={`m3-chip ${qualityGrade === key ? "active" : ""}`}
+                  >
+                    {qualityGrade === key ? (
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                    ) : null}
+                    <span>{label}</span>
+                  </button>
+                ))}
               </div>
             </div>
 

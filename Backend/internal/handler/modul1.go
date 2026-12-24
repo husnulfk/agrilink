@@ -57,6 +57,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		Unit              string  `json:"unit"` // KG | KARUNG (50kg) | KUINTAL (100kg)
 		HarvestDate       string  `json:"harvest_date" binding:"required"`
 		StorageMethod     string  `json:"storage_method" binding:"required,oneof=ROOM_TEMP VENTILATED_SHADE COLD_STORAGE"`
+		QualityGrade      string  `json:"quality_grade"`
 		FarmLocation      *struct {
 			District string  `json:"district"`
 			Regency  string  `json:"regency"`
@@ -107,6 +108,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		EstimatedVolumeKg: volumeKg,
 		HarvestDate:       harvestDate,
 		StorageMethod:     req.StorageMethod,
+		QualityGrade:      req.QualityGrade,
 	}
 	if req.FarmLocation != nil {
 		stockIn.District = req.FarmLocation.District
@@ -126,6 +128,7 @@ func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
 		"commodity_slug":       stock.CommoditySlug,
 		"available_volume_kg":  stock.AvailableVolumeKg,
 		"harvest_date":         stock.HarvestDate.Format("2006-01-02"),
+		"quality_grade":        stock.QualityGrade,
 		"base_shelf_life_days": stock.BaseShelfLifeDays,
 		"pool_status":          stock.PoolStatus,
 	})
@@ -183,6 +186,7 @@ func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
 		Regency           *string  `json:"regency"`
 		HarvestDate       *string  `json:"harvest_date"`
 		StorageMethod     *string  `json:"storage_method"`
+		QualityGrade      *string  `json:"quality_grade"`
 		Description       *string  `json:"description"`
 		ImageURL          *string  `json:"image_url"`
 	}
@@ -210,6 +214,7 @@ func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
 		Regency:           req.Regency,
 		HarvestDate:       parsedDate,
 		StorageMethod:     req.StorageMethod,
+		QualityGrade:      req.QualityGrade,
 		Description:       req.Description,
 		ImageURL:          req.ImageURL,
 	})
@@ -228,6 +233,7 @@ func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
 		"estimated_volume_kg": stock.EstimatedVolumeKg,
 		"harvest_date":        stock.HarvestDate.Format("2006-01-02"),
 		"storage_method":      stock.StorageMethod,
+		"quality_grade":       stock.QualityGrade,
 		"district":            stock.District,
 		"regency":             stock.Regency,
 		"description":         stock.Description,
@@ -265,6 +271,7 @@ func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 			"available_volume_kg": st.AvailableVolumeKg,
 			"harvest_date":        st.HarvestDate.Format("2006-01-02"),
 			"storage_method":      st.StorageMethod,
+			"quality_grade":       service.NormalizeQualityGrade(st.QualityGrade),
 			"pool_status":         st.PoolStatus,
 		})
 	}
@@ -336,6 +343,8 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		DeliverySlot    string `json:"delivery_slot"`
 		DeliveryAddress string `json:"delivery_address"`
 		DeliveryNote    string `json:"delivery_note"`
+		PaymentMethod   string `json:"payment_method"`
+		DPPercent       int    `json:"dp_percent"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
@@ -359,6 +368,8 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		DeliverySlot:    req.DeliverySlot,
 		DeliveryAddress: req.DeliveryAddress,
 		DeliveryNote:    req.DeliveryNote,
+		PaymentMethod:   req.PaymentMethod,
+		DPPercent:       req.DPPercent,
 		IdempotencyKey:  c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
@@ -372,7 +383,16 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		"order_status":        order.OrderStatus,
 		"total_volume_kg":     order.TotalVolumeKg,
 		"agreed_price_per_kg": order.AgreedPricePerKg,
-		"total_amount":        order.TotalAmount,
+		"total_amount":          order.TotalAmount,
+		"escrow_status":         order.EscrowStatus,
+		"escrow_payment_method": order.EscrowPaymentMethod,
+		"escrow_dp_percent":     order.EscrowDPPercent,
+		"escrow_dp_amount":      order.EscrowDPAmount,
+		"escrow_ref_code":       order.EscrowRefCode,
+		"shipping_cost":         order.ShippingCost,
+		"fleet_type":            order.FleetType,
+		"collection_hub":        order.CollectionHub,
+		"handover_otp":          order.HandoverOTP,
 	})
 }
 
@@ -410,6 +430,11 @@ func (h *Modul1Handler) ListBuyerOrders(c *gin.Context) {
 			"delivery_address":    o.DeliveryAddress,
 			"delivery_note":       o.DeliveryNote,
 			"order_status":        o.OrderStatus,
+			"escrow_status":       o.EscrowStatus,
+			"escrow_dp_amount":    o.EscrowDPAmount,
+			"shipping_cost":       o.ShippingCost,
+			"fleet_type":          o.FleetType,
+			"collection_hub":      o.CollectionHub,
 			"reviewed":            reviewed[o.ID],
 			"created_at":          o.CreatedAt.UTC().Format(time.RFC3339),
 		})
@@ -455,10 +480,49 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 	reviewed := h.svc.ReviewedOrderIDs(c.Request.Context(), buyerID, []string{order.ID})
 	marketPrice := h.svc.LookupConsumerPrice(c.Request.Context(), order.CommoditySlug)
 
+	complaints := make([]gin.H, 0, len(order.Complaints))
+	for _, cm := range order.Complaints {
+		complaints = append(complaints, gin.H{
+			"complaint_id": cm.ID,
+			"category":     cm.Category,
+			"damaged_kg":   cm.DamagedKg,
+			"claim_amount": cm.ClaimAmount,
+			"description":  cm.Description,
+			"photo_url":    cm.PhotoURL,
+			"status":       cm.Status,
+			"sla_deadline": cm.SLADeadline.UTC().Format(time.RFC3339),
+			"created_at":   cm.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+
+	var verifiedAt any
+	if order.HandoverVerifiedAt != nil {
+		verifiedAt = order.HandoverVerifiedAt.UTC().Format(time.RFC3339)
+	}
+	var cancelledAt any
+	if order.CancelledAt != nil {
+		cancelledAt = order.CancelledAt.UTC().Format(time.RFC3339)
+	}
+
 	response.OK(c, gin.H{
 		"order_id":               order.ID,
 		"invoice_number":         order.InvoiceNumber,
 		"order_status":           order.OrderStatus,
+		"escrow_status":          order.EscrowStatus,
+		"escrow_payment_method":  order.EscrowPaymentMethod,
+		"escrow_dp_percent":      order.EscrowDPPercent,
+		"escrow_dp_amount":       order.EscrowDPAmount,
+		"escrow_locked_amount":   order.EscrowLockedAmount,
+		"escrow_ref_code":        order.EscrowRefCode,
+		"distance_km":            order.DistanceKm,
+		"fleet_type":             order.FleetType,
+		"shipping_cost":          order.ShippingCost,
+		"collection_hub":         order.CollectionHub,
+		"handover_otp":           order.HandoverOTP,
+		"handover_photo_url":     order.HandoverPhotoURL,
+		"handover_verified_at":   verifiedAt,
+		"cancel_reason":          order.CancelReason,
+		"cancelled_at":           cancelledAt,
 		"commodity":              order.Commodity,
 		"commodity_slug":         order.CommoditySlug,
 		"total_volume_kg":        order.TotalVolumeKg,
@@ -478,6 +542,7 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		"farmer_count":           order.FarmerCount,
 		"allocations":            allocs,
 		"repooling_history":      history,
+		"complaints":             complaints,
 	})
 }
 
@@ -513,13 +578,122 @@ func (h *Modul1Handler) CompleteHandover(c *gin.Context) {
 	buyerID := c.GetString(middleware.ContextUserIDKey)
 	var req struct {
 		ActualDeliveries []service.ActualDeliveryInput `json:"actual_deliveries" binding:"required,min=1,dive"`
+		HandoverPhotoURL string                        `json:"handover_photo_url"`
+		HandoverOTP      string                        `json:"handover_otp"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
 
-	res, err := h.svc.CompleteHandover(c.Request.Context(), c.Param("order_id"), buyerID, req.ActualDeliveries)
+	res, err := h.svc.CompleteHandover(c.Request.Context(), c.Param("order_id"), buyerID, req.ActualDeliveries, req.HandoverPhotoURL, req.HandoverOTP)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// POST /v1/buyer/orders/:order_id/cancel
+func (h *Modul1Handler) CancelOrder(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	order, err := h.svc.CancelOrder(c.Request.Context(), c.Param("order_id"), buyerID, req.Reason)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"order_id":      order.ID,
+		"order_status":  order.OrderStatus,
+		"escrow_status": order.EscrowStatus,
+		"cancel_reason": order.CancelReason,
+	})
+}
+
+// POST /v1/buyer/orders/:order_id/escrow/pay
+func (h *Modul1Handler) PayEscrow(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		PaymentMethod string `json:"payment_method"`
+		DPPercent     int    `json:"dp_percent"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	order, err := h.svc.PayEscrow(c.Request.Context(), c.Param("order_id"), buyerID, req.PaymentMethod, req.DPPercent)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"order_id":              order.ID,
+		"escrow_status":         order.EscrowStatus,
+		"escrow_payment_method": order.EscrowPaymentMethod,
+		"escrow_dp_percent":     order.EscrowDPPercent,
+		"escrow_dp_amount":      order.EscrowDPAmount,
+		"escrow_locked_amount":  order.EscrowLockedAmount,
+		"escrow_ref_code":       order.EscrowRefCode,
+	})
+}
+
+// POST /v1/buyer/orders/:order_id/complaints
+func (h *Modul1Handler) CreateOrderComplaint(c *gin.Context) {
+	buyerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		Category    string  `json:"category" binding:"required"`
+		DamagedKg   float64 `json:"damaged_kg" binding:"required,gt=0"`
+		Description string  `json:"description" binding:"required,min=5"`
+		PhotoURL    string  `json:"photo_url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	cm, err := h.svc.CreateOrderComplaint(c.Request.Context(), service.CreateOrderComplaintInput{
+		OrderID:     c.Param("order_id"),
+		BuyerID:     buyerID,
+		Category:    req.Category,
+		DamagedKg:   req.DamagedKg,
+		Description: req.Description,
+		PhotoURL:    req.PhotoURL,
+	})
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.Created(c, cm)
+}
+
+// GET /v1/farmer/whatsapp-logs
+func (h *Modul1Handler) ListFarmerWhatsAppLogs(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	logs, err := h.svc.ListFarmerWhatsAppLogs(c.Request.Context(), farmerID)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, logs)
+}
+
+// POST /v1/farmer/whatsapp-logs/:log_id/reply
+func (h *Modul1Handler) ReplyWhatsAppLog(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	var req struct {
+		Action            string  `json:"action" binding:"required,oneof=ACCEPT PARTIAL_OR_REJECT"`
+		ConfirmedVolumeKg float64 `json:"confirmed_volume_kg"`
+		Reason            string  `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	res, err := h.svc.ReplyWhatsAppLog(c.Request.Context(), farmerID, c.Param("log_id"), req.Action, req.ConfirmedVolumeKg, req.Reason)
 	if err != nil {
 		handleServiceError(c, err)
 		return

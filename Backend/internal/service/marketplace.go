@@ -29,6 +29,7 @@ func NewMarketplaceService(db *gorm.DB) *MarketplaceService {
 type ProductFilter struct {
 	Query      string
 	Category   string  // ALL | CABAI | SAYUR | UMBI
+	Grade      string  // ALL | GRADE_A | GRADE_B | GRADE_CURAH
 	Harvest    string  // ALL | TODAY | TOMORROW | NEXT3
 	PriceRange string  // ALL | UNDER15 | MID15_25 | OVER25
 	MaxDistKm  float64 // default 30 when Lat/Lng provided
@@ -56,6 +57,7 @@ type ProductCardView struct {
 	HarvestKey        string  `json:"harvest_key"`
 	HarvestLabel      string  `json:"harvest_label"`
 	StorageMethod     string  `json:"storage_method"`
+	QualityGrade      string  `json:"quality_grade"`
 	BaseShelfLifeDays int     `json:"base_shelf_life_days"`
 	Origin            string  `json:"origin"`
 	District          string  `json:"district"`
@@ -475,6 +477,7 @@ func (s *MarketplaceService) hydrateProductCards(ctx context.Context, stocks []m
 			HarvestKey:        hKey,
 			HarvestLabel:      hLabel,
 			StorageMethod:     st.StorageMethod,
+			QualityGrade:      NormalizeQualityGrade(st.QualityGrade),
 			BaseShelfLifeDays: st.BaseShelfLifeDays,
 			Origin:            formatDistrictRegency(st.District, st.Regency),
 			District:          st.District,
@@ -547,6 +550,7 @@ func ClassifyHarvestWindow(harvestDate time.Time, nowWIB time.Time) (string, str
 func FilterAndSortProducts(cards []ProductCardView, f ProductFilter) []ProductCardView {
 	q := strings.ToLower(strings.TrimSpace(f.Query))
 	cat := strings.ToUpper(strings.TrimSpace(f.Category))
+	grade := strings.ToUpper(strings.TrimSpace(f.Grade))
 	harv := strings.ToUpper(strings.TrimSpace(f.Harvest))
 	priceRange := strings.ToUpper(strings.TrimSpace(f.PriceRange))
 	sortBy := strings.ToUpper(strings.TrimSpace(f.Sort))
@@ -566,6 +570,9 @@ func FilterAndSortProducts(cards []ProductCardView, f ProductFilter) []ProductCa
 			}
 		}
 		if cat != "" && cat != "ALL" && p.Category != cat {
+			continue
+		}
+		if grade != "" && grade != "ALL" && p.QualityGrade != grade {
 			continue
 		}
 		if harv != "" && harv != "ALL" && p.HarvestKey != harv {

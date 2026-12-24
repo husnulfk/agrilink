@@ -23,6 +23,7 @@ import type {
   NotificationItem,
   NotificationListResult,
   ProductDetailAPI,
+  QualityGrade,
   RespondAllocationResult,
   ReviewAPI,
   SmartPoolSearchResult,
@@ -31,6 +32,7 @@ import type {
   UpdateStockPayload,
   User,
   UserRole,
+  WhatsAppLogAPI,
 } from "@/types/api";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
@@ -202,6 +204,7 @@ export const publicApi = {
   products: (params: {
     q?: string;
     category?: string;
+    grade?: string;
     harvest?: string;
     price_range?: string;
     max_dist_km?: number;
@@ -275,6 +278,7 @@ export const farmerApi = {
     unit?: "KG" | "KARUNG" | "KUINTAL";
     harvest_date: string;
     storage_method: StorageMethod;
+    quality_grade?: QualityGrade;
     farm_location: {
       district: string;
       regency: string;
@@ -312,6 +316,24 @@ export const farmerApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+
+  listWhatsAppLogs: () => apiFetch<WhatsAppLogAPI[]>("/v1/farmer/whatsapp-logs"),
+
+  replyWhatsAppLog: (
+    logId: string,
+    payload: {
+      action: "ACCEPT" | "PARTIAL_OR_REJECT";
+      confirmed_volume_kg: number;
+      reason?: string;
+    }
+  ) =>
+    apiFetch<RespondAllocationResult>(
+      `/v1/farmer/whatsapp-logs/${encodeURIComponent(logId)}/reply`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
 };
 
 export const buyerApi = {
@@ -332,6 +354,8 @@ export const buyerApi = {
       delivery_slot?: string;
       delivery_address?: string;
       delivery_note?: string;
+      payment_method?: string;
+      dp_percent?: number;
     },
     idempotencyKey = generateIdempotencyKey()
   ) =>
@@ -396,11 +420,54 @@ export const buyerApi = {
 
   completeHandover: (
     orderId: string,
-    actualDeliveries: { allocation_id: string; actual_weight_kg: number }[]
+    actualDeliveries: { allocation_id: string; actual_weight_kg: number }[],
+    handoverPhotoUrl?: string,
+    handoverOtp?: string
   ) =>
     apiFetch<HandoverResult>(`/v1/orders/${orderId}/handover`, {
       method: "POST",
-      body: JSON.stringify({ actual_deliveries: actualDeliveries }),
+      body: JSON.stringify({
+        actual_deliveries: actualDeliveries,
+        handover_photo_url: handoverPhotoUrl || undefined,
+        handover_otp: handoverOtp || undefined,
+      }),
+    }),
+
+  cancelOrder: (orderId: string, reason: string) =>
+    apiFetch<{ order_id: string; order_status: string; escrow_status: string }>(
+      `/v1/buyer/orders/${encodeURIComponent(orderId)}/cancel`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }
+    ),
+
+  payEscrow: (orderId: string, payment_method: string, dp_percent: number) =>
+    apiFetch<{
+      order_id: string;
+      escrow_status: string;
+      escrow_payment_method: string;
+      escrow_dp_percent: number;
+      escrow_dp_amount: number;
+      escrow_locked_amount: number;
+      escrow_ref_code: string;
+    }>(`/v1/buyer/orders/${encodeURIComponent(orderId)}/escrow/pay`, {
+      method: "POST",
+      body: JSON.stringify({ payment_method, dp_percent }),
+    }),
+
+  createComplaint: (
+    orderId: string,
+    payload: {
+      category: "BUSUK" | "SUSUT_BERAT" | "MUTU_TIDAK_SESUAI";
+      damaged_kg: number;
+      description: string;
+      photo_url?: string;
+    }
+  ) =>
+    apiFetch(`/v1/buyer/orders/${encodeURIComponent(orderId)}/complaints`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 
   getCart: () => apiFetch<CartSummaryAPI>("/v1/buyer/cart"),

@@ -16,7 +16,8 @@ import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterSheet } from "@/components/FilterSheet";
 import { ProductCard } from "@/components/ProductCard";
-import { addDaysISO, formatDateIndo } from "@/components/StatusBadges";
+import { PriceBarChart } from "@/components/PriceBarChart";
+import { addDaysISO, fleetLabel, formatDateIndo, gradeLabel } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -71,6 +72,10 @@ function BuyerMarketplaceContent() {
 
   const [subView, setSubView] = useState<BuyerSubView>("shop");
   const [selectedSlug, setSelectedSlug] = useState<string>("cabai_merah_keriting");
+  const [selectedStockId, setSelectedStockId] = useState<string | null>(null);
+  const [gradeFilter, setGradeFilter] = useState<string>("ALL");
+  const [paymentMethod, setPaymentMethod] = useState<"QRIS" | "VA_BRI" | "VA_BCA">("QRIS");
+  const [dpPercent, setDpPercent] = useState<number>(30);
   const [profileFarmerId, setProfileFarmerId] = useState<string>("frm_kbb_014");
   const [profileFrom, setProfileFrom] = useState<string>("detail");
 
@@ -140,8 +145,11 @@ function BuyerMarketplaceContent() {
   }, [user]);
 
   const selectedProduct: MarketplaceProduct = useMemo(
-    () => products.find((p) => p.slug === selectedSlug) || products[0],
-    [products, selectedSlug]
+    () =>
+      (selectedStockId ? products.find((p) => p.stockId === selectedStockId) : undefined) ||
+      products.find((p) => p.slug === selectedSlug) ||
+      products[0],
+    [products, selectedSlug, selectedStockId]
   );
 
   const runSearch = useCallback(
@@ -311,6 +319,7 @@ function BuyerMarketplaceContent() {
       return;
     }
     setSelectedSlug(product.slug);
+    setSelectedStockId(product.stockId || null);
     setBidPrice(product.price);
     setVolumeKg(Math.max(product.minOrder, 80));
     setSearchResult(null);
@@ -397,6 +406,8 @@ function BuyerMarketplaceContent() {
         delivery_slot: deliverySlot,
         delivery_address: deliveryAddress,
         delivery_note: deliveryNote,
+        payment_method: paymentMethod,
+        dp_percent: dpPercent,
       });
       saveOrderMeta(res.data.order_id, {
         deliveryAddress,
@@ -442,9 +453,20 @@ function BuyerMarketplaceContent() {
 
   const pkg = searchResult?.pooling_package || null;
   const totalAmount = pkg ? pkg.total_price : volumeKg * bidPrice;
+  const estWeightKg = pkg ? pkg.total_volume_kg : volumeKg;
+  const estDistKm = Math.max(3, selectedProduct?.distKm || 12);
+  const estFleet = estWeightKg < 50 ? "MOTOR_BAK" : estWeightKg > 800 ? "ENGKEL" : "PICKUP_L300";
+  const estShipping =
+    Math.round(
+      ((estFleet === "MOTOR_BAK" ? 15000 + estDistKm * 2500 : estFleet === "ENGKEL" ? 120000 + estDistKm * 7500 : 45000 + estDistKm * 4500)) /
+        1000
+    ) * 1000;
+  const estGrandTotal = totalAmount + estShipping;
+  const estDpAmount = Math.round((estGrandTotal * dpPercent) / 100);
+  const estDistrict = (selectedProduct?.origin || "Lembang").split(",")[0].trim();
   const totalSaving = Math.max(
     0,
-    (consumerRef - bidPrice) * (pkg ? pkg.total_volume_kg : volumeKg)
+    (consumerRef - bidPrice) * estWeightKg
   );
   const savePct = calcSavePct(selectedProduct);
 
@@ -571,6 +593,14 @@ function BuyerMarketplaceContent() {
                 </div>
                 <div className="m3-group-item flex items-center justify-between gap-3">
                   <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    Standar Mutu
+                  </span>
+                  <span className="text-base font-medium text-right">
+                    {gradeLabel(selectedProduct.qualityGrade)}
+                  </span>
+                </div>
+                <div className="m3-group-item flex items-center justify-between gap-3">
+                  <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
                     Stok dan Minimal Order
                   </span>
                   <span className="num text-base font-medium text-right">
@@ -646,6 +676,11 @@ function BuyerMarketplaceContent() {
                   <span>Tanya Petani</span>
                 </button>
               </div>
+            </section>
+
+            <section className="m3-section-rule space-y-2.5">
+              <h2 className="text-lg font-medium m-0">Tren Harga Pasar 7 Hari (Bapanas / SILINDA)</h2>
+              <PriceBarChart benchmark={benchmark} bidPrice={bidPrice} />
             </section>
 
             <section className="m3-section-rule space-y-2.5">
@@ -1268,13 +1303,45 @@ function BuyerMarketplaceContent() {
               ) : null}
             </div>
 
+            <div className="space-y-2.5">
+              <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
+                Metode Escrow &amp; Uang Muka (DP Anti-Hit-and-Run)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {([30, 50, 100] as const).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    aria-pressed={dpPercent === pct}
+                    onClick={() => setDpPercent(pct)}
+                    className={`m3-chip ${dpPercent === pct ? "active" : ""}`}
+                    style={{ minHeight: 40, fontSize: 13 }}
+                  >
+                    DP {pct}%
+                  </button>
+                ))}
+                {(["QRIS", "VA_BRI", "VA_BCA"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={paymentMethod === m}
+                    onClick={() => setPaymentMethod(m)}
+                    className={`m3-chip ${paymentMethod === m ? "active" : ""}`}
+                    style={{ minHeight: 40, fontSize: 13 }}
+                  >
+                    {m.replace("_", " ")}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div
               className="pt-4 space-y-2 text-base"
               style={{ borderTop: "1px solid var(--m3-divider)" }}
             >
               <div className="flex justify-between">
                 <span style={{ color: "var(--m3-ink-sub)" }}>
-                  Subtotal ({pkg ? pkg.total_volume_kg : volumeKg} kg)
+                  Subtotal ({estWeightKg} kg)
                 </span>
                 <span className="num font-medium">{formatRupiah(totalAmount)}</span>
               </div>
@@ -1284,23 +1351,31 @@ function BuyerMarketplaceContent() {
                   Rp0
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--m3-ink-sub)" }}>Ongkos Kirim</span>
-                <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                  Konfirmasi armada
+              <div className="flex justify-between gap-2">
+                <span style={{ color: "var(--m3-ink-sub)" }}>
+                  Ongkir ({fleetLabel(estFleet)})
                 </span>
+                <span className="num font-medium">{formatRupiah(estShipping)}</span>
+              </div>
+              <div className="flex justify-between gap-2 text-xs" style={{ color: "var(--m3-ink-sub)" }}>
+                <span>Titik Kumpul</span>
+                <span>Titik Kumpul Poktan {estDistrict}</span>
               </div>
               <div
                 className="flex justify-between items-baseline pt-2.5"
                 style={{ borderTop: "1px solid var(--m3-divider)" }}
               >
-                <span className="font-medium">Total Pembayaran</span>
+                <span className="font-medium">Total + Ongkir</span>
                 <span
                   className="num text-2xl font-semibold"
                   style={{ color: "var(--m3-primary)" }}
                 >
-                  {formatRupiah(totalAmount)}
+                  {formatRupiah(estGrandTotal)}
                 </span>
+              </div>
+              <div className="flex justify-between text-sm font-medium" style={{ color: "var(--m3-green-ink)" }}>
+                <span>DP Escrow dikunci ({dpPercent}% via {paymentMethod.replace("_", " ")})</span>
+                <span className="num">{formatRupiah(estDpAmount)}</span>
               </div>
               <div
                 className="text-sm font-medium"
@@ -1377,19 +1452,46 @@ function BuyerMarketplaceContent() {
       <FilterSheet
         filters={combinedFilters}
         totalCount={products.length}
-        filteredCount={filteredProducts.length}
+        filteredCount={filteredProducts.filter((p) => gradeFilter === "ALL" || (p.qualityGrade || "GRADE_A") === gradeFilter).length}
         onChange={handleFilterChange}
-        onReset={handleResetFilters}
+        onReset={() => {
+          handleResetFilters();
+          setGradeFilter("ALL");
+        }}
       />
 
-      {filteredProducts.length === 0 ? (
+      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
+        {(
+          [
+            ["ALL", "Semua Mutu"],
+            ["GRADE_A", "Grade A Resto"],
+            ["GRADE_B", "Grade B Katering"],
+            ["GRADE_CURAH", "Grade Curah"],
+          ] as const
+        ).map(([g, label]) => (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={gradeFilter === g}
+            onClick={() => setGradeFilter(g)}
+            className={`m3-chip ${gradeFilter === g ? "active" : ""}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {filteredProducts.filter((p) => gradeFilter === "ALL" || (p.qualityGrade || "GRADE_A") === gradeFilter).length === 0 ? (
         <div className="py-12 text-center space-y-3">
           <div className="text-lg font-medium">
             Tidak ada hasil untuk filter ini
           </div>
           <button
             type="button"
-            onClick={handleResetFilters}
+            onClick={() => {
+              handleResetFilters();
+              setGradeFilter("ALL");
+            }}
             className="m3-btn m3-btn-tonal"
           >
             Reset Filter
@@ -1397,9 +1499,11 @@ function BuyerMarketplaceContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProducts.map((p) => (
-            <ProductCard key={p.slug} product={p} onSelect={openDetail} />
-          ))}
+          {filteredProducts
+            .filter((p) => gradeFilter === "ALL" || (p.qualityGrade || "GRADE_A") === gradeFilter)
+            .map((p) => (
+              <ProductCard key={p.stockId || p.slug} product={p} onSelect={openDetail} />
+            ))}
         </div>
       )}
     </AppShell>

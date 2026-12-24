@@ -116,7 +116,59 @@ const STATUS_DICT: Record<
     hilir: "Selesai dan Nota Terbit",
     cls: "m3-btn-primary-tonal",
   },
+  CANCELLED: {
+    hulu: "Dibatalkan Pembeli",
+    hilir: "Dibatalkan & Dana Kembali",
+    cls: "m3-guard-red",
+  },
+  PENDING_DP: {
+    hulu: "Menunggu DP Pembeli",
+    hilir: "Menunggu DP Escrow",
+    cls: "m3-guard-yellow",
+  },
+  ESCROW_LOCKED: {
+    hulu: "Dana Escrow Aman",
+    hilir: "Escrow Terkunci",
+    cls: "m3-guard-green",
+  },
+  RELEASED: {
+    hulu: "Dana Escrow Cair",
+    hilir: "Dana Diteruskan ke Petani",
+    cls: "m3-btn-primary-tonal",
+  },
+  PARTIAL_REFUNDED: {
+    hulu: "Sebagian Dikembalikan",
+    hilir: "Refund Parsial Escrow",
+    cls: "m3-guard-yellow",
+  },
+  REFUNDED: {
+    hulu: "Escrow Dikembalikan",
+    hilir: "Dana Dikembalikan",
+    cls: "m3-guard-red",
+  },
+  AUTO_APPROVED: {
+    hulu: "Klaim Disetujui Otomatis",
+    hilir: "Disetujui Otomatis",
+    cls: "m3-guard-green",
+  },
+  OPEN: {
+    hulu: "Dalam Mediasi Admin",
+    hilir: "Mediasi Admin (<12 Jam)",
+    cls: "m3-guard-yellow",
+  },
 };
+
+export function gradeLabel(grade?: string): string {
+  if (grade === "GRADE_B") return "Grade B Katering";
+  if (grade === "GRADE_CURAH") return "Grade Curah";
+  return "Grade A Resto";
+}
+
+export function fleetLabel(fleet?: string): string {
+  if (fleet === "MOTOR_BAK") return "Motor Bak (<50 kg)";
+  if (fleet === "ENGKEL") return "Truk Engkel (>800 kg)";
+  return "Pick-up L300 (50-800 kg)";
+}
 
 export function StatusBadge({
   status,
@@ -167,14 +219,23 @@ export function storageLabel(
 
 export function commodityImage(slugOrName: string): string {
   const lower = (slugOrName || "").toLowerCase();
+  if (lower.includes("rawit")) {
+    return "/images/cabai-rawit-merah.jpg";
+  }
   if (lower.includes("cabai") || lower.includes("chili")) {
     return "/images/chili-harvest.jpg";
   }
+  if (lower.includes("tomat")) {
+    return "/images/tomat-merah.jpg";
+  }
   if (lower.includes("bawang")) {
-    return "/images/aerial-plots.jpg";
+    return "/images/bawang-merah.jpg";
   }
   if (lower.includes("kentang")) {
-    return "/images/hero-lembang.jpg";
+    return "/images/kentang-granola.jpg";
+  }
+  if (lower.includes("kubis")) {
+    return "/images/kubis-hijau.jpg";
   }
   return "/images/produce-crates.jpg";
 }
