@@ -35,6 +35,10 @@
   --m3-yellow-ink: #573700;
   --m3-red-bg: #FDE4E1;
   --m3-red-ink: #9E1414;
+  --m3-error-fill: #B3261E;
+  --m3-on-error-fill: #FFFFFF;
+  --m3-warning-fill: #7A4F00;
+  --m3-on-warning-fill: #FFFFFF;
 
   --m3-inverse: #2A2F2A;
   --m3-on-inverse: #F2F5F1;
@@ -73,6 +77,10 @@
   --m3-yellow-ink: #FFE082;
   --m3-red-bg: #4F1515;
   --m3-red-ink: #FFB4AB;
+  --m3-error-fill: #FFB4AB;
+  --m3-on-error-fill: #690005;
+  --m3-warning-fill: #FFE082;
+  --m3-on-warning-fill: #2B1D00;
 
   --m3-inverse: #E8ECE7;
   --m3-on-inverse: #191C19;
@@ -97,6 +105,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
 }
 
 :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -115,6 +124,7 @@ body {
     background-color: var(--m3-bg);
     color: var(--m3-ink);
     min-height: 100vh;
+    overflow-x: clip;
     transition: background-color 180ms ease, color 180ms ease;
   }
 
@@ -229,7 +239,7 @@ body {
     border-radius: 12px;
     font-size: 15px;
     font-weight: 500;
-    border: 1px solid var(--m3-divider);
+    border: 1px solid var(--m3-outline);
     background-color: var(--m3-surface);
     color: var(--m3-ink);
     cursor: pointer;
@@ -512,6 +522,12 @@ input[type="range"].m3-slider {
   border-radius: 9999px;
   background: var(--m3-surface-high);
   outline: none;
+}
+
+input[type="range"].m3-slider:focus-visible {
+  outline: 2.5px solid var(--m3-primary);
+  outline-offset: 4px;
+  border-radius: 8px;
 }
 
 input[type="range"].m3-slider::-webkit-slider-thumb {

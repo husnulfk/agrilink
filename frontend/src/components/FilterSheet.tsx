@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Check, SlidersHorizontal, X } from "lucide-react";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import {
   countActiveFilters,
   type CategoryFilter,
@@ -63,14 +64,7 @@ export function FilterSheet({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSheetOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen]);
+  const sheetRef = useDialogFocusTrap(sheetOpen, () => setSheetOpen(false));
 
   const activeCount = countActiveFilters(filters);
   const catLabel = CAT_OPTIONS.find((o) => o[0] === filters.fCat)?.[2] || "Jenis Komoditas";
@@ -113,6 +107,7 @@ export function FilterSheet({
               key={key}
               type="button"
               onClick={() => onChange({ fCat: key })}
+              aria-pressed={filters.fCat === key}
               className={`m3-chip ${filters.fCat === key ? "active" : ""}`}
             >
               {filters.fCat === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
@@ -132,6 +127,7 @@ export function FilterSheet({
               key={key}
               type="button"
               onClick={() => onChange({ fHarvest: key })}
+              aria-pressed={filters.fHarvest === key}
               className={`m3-chip ${filters.fHarvest === key ? "active" : ""}`}
             >
               {filters.fHarvest === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
@@ -151,6 +147,7 @@ export function FilterSheet({
               key={key}
               type="button"
               onClick={() => onChange({ fPrice: key })}
+              aria-pressed={filters.fPrice === key}
               className={`m3-chip ${filters.fPrice === key ? "active" : ""}`}
             >
               {filters.fPrice === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
@@ -170,6 +167,7 @@ export function FilterSheet({
               key={km}
               type="button"
               onClick={() => onChange({ fDist: km })}
+              aria-pressed={filters.fDist === km}
               className={`m3-chip ${filters.fDist === km ? "active" : ""}`}
             >
               {filters.fDist === km ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
@@ -189,6 +187,7 @@ export function FilterSheet({
               key={key}
               type="button"
               onClick={() => onChange({ fSort: key })}
+              aria-pressed={filters.fSort === key}
               className={`m3-chip ${filters.fSort === key ? "active" : ""}`}
             >
               {filters.fSort === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
@@ -311,6 +310,7 @@ export function FilterSheet({
       {/* Mobile M3 Modal Bottom Sheet */}
       {sheetOpen ? (
         <div
+          ref={sheetRef}
           className="fixed inset-0 z-[60] flex items-end justify-center lg:hidden"
           style={{ backgroundColor: "rgba(0, 0, 0, 0.48)" }}
           role="dialog"

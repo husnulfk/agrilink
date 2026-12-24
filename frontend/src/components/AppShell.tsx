@@ -27,6 +27,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { activityApi } from "@/lib/api";
 import { BrandLogo } from "@/components/BrandLogo";
 import { formatDateIndo } from "@/components/StatusBadges";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type { NotificationItem, UserRole } from "@/types/api";
 
 export type ShellAccessMode =
@@ -112,14 +113,7 @@ export function AppShell({
     };
   }, [user, pathname]);
 
-  useEffect(() => {
-    if (!notifOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setNotifOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [notifOpen]);
+  const notifDlgRef = useDialogFocusTrap(notifOpen, () => setNotifOpen(false));
 
   const handleQuickDemoSwitch = async (targetRole: UserRole) => {
     setSwitchingRole(true);
@@ -543,7 +537,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
-              aria-label="Notifikasi"
+              aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"}
               aria-expanded={notifOpen}
               className="m3-drawer-btn"
               title="Notifikasi"
@@ -554,8 +548,8 @@ export function AppShell({
                 <span
                   className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-semibold num flex items-center justify-center"
                   style={{
-                    backgroundColor: "var(--m3-red-ink)",
-                    color: "#FFFFFF",
+                    backgroundColor: "var(--m3-error-fill)",
+                    color: "var(--m3-on-error-fill)",
                   }}
                 >
                   {unreadCount}
@@ -627,7 +621,7 @@ export function AppShell({
                 <Link
                   href="/buyer/cart"
                   className="android-icon-btn"
-                  aria-label="Keranjang Belanja"
+                  aria-label={cartCount > 0 ? `Keranjang Belanja, ${cartCount} barang` : "Keranjang Belanja"}
                 >
                   <ShoppingCart className="w-5 h-5" aria-hidden="true" />
                   {cartCount > 0 ? (
@@ -645,7 +639,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setNotifOpen((v) => !v)}
-                  aria-label="Notifikasi"
+                  aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"}
                   className="android-icon-btn"
                 >
                   <Bell className="w-5 h-5" aria-hidden="true" />
@@ -653,8 +647,8 @@ export function AppShell({
                     <span
                       className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-xs font-semibold num flex items-center justify-center"
                       style={{
-                        backgroundColor: "var(--m3-red-ink)",
-                        color: "#FFFFFF",
+                        backgroundColor: "var(--m3-error-fill)",
+                        color: "var(--m3-on-error-fill)",
                       }}
                     >
                       {unreadCount}
@@ -675,7 +669,7 @@ export function AppShell({
                     <Link
                       href="/buyer/cart"
                       className="android-icon-btn"
-                      aria-label="Keranjang Belanja"
+                      aria-label={cartCount > 0 ? `Keranjang Belanja, ${cartCount} barang` : "Keranjang Belanja"}
                     >
                       <ShoppingCart className="w-5 h-5" aria-hidden="true" />
                       {cartCount > 0 ? (
@@ -694,7 +688,7 @@ export function AppShell({
                   <button
                     type="button"
                     onClick={() => setNotifOpen((v) => !v)}
-                    aria-label="Notifikasi"
+                    aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"}
                     className="android-icon-btn"
                   >
                     <Bell className="w-5 h-5" aria-hidden="true" />
@@ -702,8 +696,8 @@ export function AppShell({
                       <span
                         className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-xs font-semibold num flex items-center justify-center"
                         style={{
-                          backgroundColor: "var(--m3-red-ink)",
-                          color: "#FFFFFF",
+                          backgroundColor: "var(--m3-error-fill)",
+                          color: "var(--m3-on-error-fill)",
                         }}
                       >
                         {unreadCount}
@@ -777,7 +771,7 @@ export function AppShell({
           {/* MAIN WORKSPACE */}
           <main
             id="main-content"
-            className={`flex-1 px-4 sm:px-6 mx-auto ${
+            className={`flex-1 min-w-0 px-4 sm:px-6 mx-auto ${
               showBuyerHeader ? "pt-2" : "pt-4 lg:pt-6"
             } max-w-[1180px] w-full space-y-6`}
           >
@@ -841,6 +835,7 @@ export function AppShell({
           }}
         >
           <div
+            ref={notifDlgRef}
             role="dialog"
             aria-modal="true"
             aria-label="Notifikasi"

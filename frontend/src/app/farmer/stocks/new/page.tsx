@@ -261,6 +261,7 @@ export default function NewFarmerStockPage() {
                 <button
                   key={item.commodity_slug}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSlug(item.commodity_slug)}
                   className="m3-group-item w-full text-left border-none cursor-pointer flex items-center gap-4"
                   style={{
@@ -308,6 +309,7 @@ export default function NewFarmerStockPage() {
                     <button
                       key={k}
                       type="button"
+                      aria-pressed={unit === k}
                       onClick={() => handleSelectUnit(k)}
                       className={`m3-chip ${unit === k ? "active" : ""}`}
                     >
@@ -328,6 +330,7 @@ export default function NewFarmerStockPage() {
                   <button
                     key={v}
                     type="button"
+                    aria-pressed={unitValue === v}
                     onClick={() => setUnitValue(v)}
                     className={`m3-chip ${unitValue === v ? "active" : ""}`}
                   >
@@ -383,6 +386,7 @@ export default function NewFarmerStockPage() {
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={harvestPreset === key}
                     onClick={() => handleSelectDatePreset(key)}
                     className={`m3-chip ${harvestPreset === key ? "active" : ""}`}
                   >
@@ -450,6 +454,7 @@ export default function NewFarmerStockPage() {
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={storageMethod === key}
                     onClick={() => setStorageMethod(key)}
                     className={`m3-chip ${storageMethod === key ? "active" : ""}`}
                   >
@@ -493,7 +498,7 @@ export default function NewFarmerStockPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <label className="m3-btn m3-btn-tonal cursor-pointer">
+                <label className="m3-btn m3-btn-tonal cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--m3-primary)]">
                   <Camera className="w-4 h-4" aria-hidden="true" />
                   <span>{photoPreview ? "Ambil Ulang" : "Ambil Foto"}</span>
                   <input

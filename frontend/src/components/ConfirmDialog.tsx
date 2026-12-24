@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 
 export interface ConfirmSummaryItem {
   label: string;
@@ -33,21 +34,15 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onCancel]);
+  const dialogRef = useDialogFocusTrap(open, () => {
+    if (!busy) onCancel();
+  });
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
       role="dialog"
@@ -116,13 +111,13 @@ export function ConfirmDialog({
             style={
               tone === "danger"
                 ? {
-                    backgroundColor: "var(--m3-red-ink)",
-                    color: "#FFFFFF",
+                    backgroundColor: "var(--m3-error-fill)",
+                    color: "var(--m3-on-error-fill)",
                   }
                 : tone === "warning"
                 ? {
-                    backgroundColor: "var(--m3-yellow-ink)",
-                    color: "#FFFFFF",
+                    backgroundColor: "var(--m3-warning-fill)",
+                    color: "var(--m3-on-warning-fill)",
                   }
                 : undefined
             }

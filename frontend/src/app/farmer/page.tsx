@@ -19,6 +19,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
 import { getStockPhotoLocal } from "@/lib/activity";
 import { normalizeSlug } from "@/lib/marketplace";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type {
   FarmerAllocation,
   FarmerDashboardAPI,
@@ -69,14 +70,9 @@ export default function FarmerDashboardPage() {
     }
   }, [showSnack]);
 
-  useEffect(() => {
-    if (!shortfallTarget) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busyId) setShortfallTarget(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [shortfallTarget, busyId]);
+  const shortfallDlgRef = useDialogFocusTrap(Boolean(shortfallTarget), () => {
+    if (!busyId) setShortfallTarget(null);
+  });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -238,7 +234,7 @@ export default function FarmerDashboardPage() {
             type="button"
             onClick={loadData}
             className="m3-btn"
-            style={{ backgroundColor: "var(--m3-red-ink)", color: "#FFFFFF" }}
+            style={{ backgroundColor: "var(--m3-error-fill)", color: "var(--m3-on-error-fill)" }}
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             <span>Coba Muat Ulang</span>
@@ -544,6 +540,7 @@ export default function FarmerDashboardPage() {
 
       {shortfallTarget ? (
         <div
+          ref={shortfallDlgRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="shortfall-modal-title"

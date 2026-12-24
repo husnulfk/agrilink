@@ -506,7 +506,7 @@ export default function FarmerStocksPage() {
             type="button"
             onClick={loadData}
             className="m3-btn"
-            style={{ backgroundColor: "var(--m3-red-ink)", color: "#FFFFFF" }}
+            style={{ backgroundColor: "var(--m3-error-fill)", color: "var(--m3-on-error-fill)" }}
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             <span>Coba Muat Ulang</span>

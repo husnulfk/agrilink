@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Star } from "lucide-react";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 
 const RATING_LABELS = [
   "",
@@ -36,14 +37,7 @@ export function ReviewDialog({
   const [rating, setRating] = useState(5);
   const [text, setText] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onCancel]);
+  const dialogRef = useDialogFocusTrap(open, onCancel);
 
   if (!open) return null;
 
@@ -53,6 +47,7 @@ export function ReviewDialog({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
       role="dialog"
@@ -92,9 +87,10 @@ export function ReviewDialog({
                 type="button"
                 onClick={() => setRating(n)}
                 aria-label={`Beri ${n} bintang`}
+                aria-pressed={rating === n}
                 className="w-12 h-12 rounded-full border-none cursor-pointer flex items-center justify-center bg-transparent"
                 style={{
-                  color: n <= rating ? "#E3A008" : "var(--m3-divider)",
+                  color: n <= rating ? "#B45309" : "var(--m3-outline)",
                 }}
               >
                 <Star className="w-7 h-7 fill-current" aria-hidden="true" />

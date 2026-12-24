@@ -31,7 +31,7 @@ export default function BuyerCartPage() {
     toggleFarmerCart,
     removeSelectedCart,
     updateCartQty,
-    removeCartItem,
+    removeCartItem
   } = useMarketplace();
   const router = useRouter();
 
@@ -52,11 +52,7 @@ export default function BuyerCartPage() {
       await login("sundarasa@buyer.agrilink.id", "password123", null);
       showSnack("Berhasil masuk sebagai Pembeli (Katering Sunda Rasa)");
     } catch (err) {
-      setCheckoutError(
-        err instanceof Error
-          ? err.message
-          : "Gagal masuk akun Pembeli. Pastikan server backend aktif."
-      );
+      setCheckoutError(err instanceof Error ? err.message : "Gagal masuk akun Pembeli. Pastikan server backend aktif.");
     } finally {
       setSwitchingBuyer(false);
     }
@@ -78,12 +74,8 @@ export default function BuyerCartPage() {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [cart, products]);
 
-  const selectedItems = useMemo(
-    () => enrichedItems.filter((x) => x.checked),
-    [enrichedItems]
-  );
-  const allChecked =
-    enrichedItems.length > 0 && selectedItems.length === enrichedItems.length;
+  const selectedItems = useMemo(() => enrichedItems.filter((x) => x.checked), [enrichedItems]);
+  const allChecked = enrichedItems.length > 0 && selectedItems.length === enrichedItems.length;
 
   const selKg = selectedItems.reduce((s, x) => s + x.kg, 0);
   const selVal = selectedItems.reduce((s, x) => s + x.kg * x.bid, 0);
@@ -108,9 +100,9 @@ export default function BuyerCartPage() {
             id: fid,
             name: item.prod.farmerName,
             area: item.prod.origin,
-            distKm: item.prod.distKm,
+            distKm: item.prod.distKm
           },
-          items: [],
+          items: []
         });
       }
       map.get(fid)?.items.push(item);
@@ -126,9 +118,7 @@ export default function BuyerCartPage() {
       showSnack(`${count} item terpilih dihapus dari Keranjang`);
     } catch (err) {
       setConfirmDeleteOpen(false);
-      setCheckoutError(
-        err instanceof Error ? err.message : "Gagal menghapus item terpilih."
-      );
+      setCheckoutError(err instanceof Error ? err.message : "Gagal menghapus item terpilih.");
     } finally {
       setDeletingSelected(false);
     }
@@ -156,7 +146,7 @@ export default function BuyerCartPage() {
           delivery_note: deliveryNote,
           buyer_area: user?.regency || "Kota Bandung",
           buyer_lat: user?.lat || -6.9175,
-          buyer_lng: user?.lng || 107.6191,
+          buyer_lng: user?.lng || 107.6191
         });
         const orders = res.data?.orders || [];
         for (const ord of orders) {
@@ -168,10 +158,7 @@ export default function BuyerCartPage() {
         }
         await refreshCart();
       } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
-            : "gagal diproses";
+        const msg = err instanceof Error ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "") : "gagal diproses";
         failedNames.push(`Keranjang API (${msg})`);
       }
     }
@@ -184,8 +171,8 @@ export default function BuyerCartPage() {
           delivery_location: {
             city: user?.regency || "Kota Bandung",
             lat: user?.lat || -6.9175,
-            lng: user?.lng || 107.6191,
-          },
+            lng: user?.lng || 107.6191
+          }
         });
         const pkgId = searchRes.data?.pooling_package?.package_id;
         if (!pkgId) {
@@ -199,16 +186,13 @@ export default function BuyerCartPage() {
           delivery_date: targetDate,
           delivery_slot: deliverySlot,
           delivery_address: deliveryAddress,
-          delivery_note: deliveryNote,
+          delivery_note: deliveryNote
         });
         saveOrderMeta(orderRes.data.order_id, { deliveryAddress, deliveryNote });
         createdOrderIds.push(orderRes.data.order_id);
         removeCartItem(item.slug);
       } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
-            : "gagal diproses";
+        const msg = err instanceof Error ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "") : "gagal diproses";
         failedNames.push(`${item.prod.short} (${msg})`);
       }
     }
@@ -224,14 +208,10 @@ export default function BuyerCartPage() {
         router.push("/buyer/orders");
       }
     } else if (createdOrderIds.length > 0) {
-      setCheckoutError(
-        `${createdOrderIds.length} pesanan berhasil dibuat. Gagal diproses: ${failedNames.join("; ")}.`
-      );
+      setCheckoutError(`${createdOrderIds.length} pesanan berhasil dibuat. Gagal diproses: ${failedNames.join("; ")}.`);
       showSnack(`${createdOrderIds.length} pesanan berhasil, sebagian perlu diperiksa`);
     } else {
-      setCheckoutError(
-        `Pesanan keranjang belum bisa dibuat: ${failedNames.join("; ")}.`
-      );
+      setCheckoutError(`Pesanan keranjang belum bisa dibuat: ${failedNames.join("; ")}.`);
     }
   };
 
@@ -255,9 +235,8 @@ export default function BuyerCartPage() {
           className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-3"
           style={{
             backgroundColor: "var(--m3-primary-container)",
-            color: "var(--m3-on-primary-container)",
-          }}
-        >
+            color: "var(--m3-on-primary-container)"
+          }}>
           <div className="text-sm sm:text-base font-medium">
             {user?.role === "FARMER"
               ? `Saat ini masuk sebagai Petani (${user.name}). Beralih ke akun Pembeli untuk menyelesaikan pembayaran keranjang.`
@@ -269,15 +248,10 @@ export default function BuyerCartPage() {
               disabled={switchingBuyer}
               onClick={handleQuickBuyerLogin}
               className="m3-btn m3-btn-filled"
-              style={{ minHeight: 42, fontSize: 14 }}
-            >
+              style={{ minHeight: 42, fontSize: 14 }}>
               {switchingBuyer ? "Memproses..." : "Masuk Pembeli (Demo)"}
             </button>
-            <Link
-              href="/login"
-              className="m3-btn m3-btn-outlined"
-              style={{ minHeight: 42, fontSize: 14 }}
-            >
+            <Link href="/login" className="m3-btn m3-btn-outlined" style={{ minHeight: 42, fontSize: 14 }}>
               Halaman Masuk
             </Link>
           </div>
@@ -306,17 +280,15 @@ export default function BuyerCartPage() {
               className="px-3 py-1.5 rounded-[20px] flex items-center justify-between gap-2"
               style={{
                 backgroundColor: "var(--m3-surface)",
-                boxShadow: "var(--m3-elev-1)",
-              }}
-            >
+                boxShadow: "var(--m3-elev-1)"
+              }}>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={toggleCartAll}
                   className="m3-check-hit"
                   aria-label="Pilih semua item keranjang"
-                  aria-pressed={allChecked}
-                >
+                  aria-pressed={allChecked}>
                   <span className={`m3-check-box ${allChecked ? "checked" : ""}`}>
                     {allChecked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
                   </span>
@@ -325,8 +297,7 @@ export default function BuyerCartPage() {
                   type="button"
                   onClick={toggleCartAll}
                   className="bg-transparent border-none text-base font-medium cursor-pointer p-0"
-                  style={{ color: "var(--m3-ink)" }}
-                >
+                  style={{ color: "var(--m3-ink)" }}>
                   Pilih Semua ({selectedItems.length}/{enrichedItems.length})
                 </button>
               </div>
@@ -335,8 +306,7 @@ export default function BuyerCartPage() {
                   type="button"
                   onClick={() => setConfirmDeleteOpen(true)}
                   className="m3-btn m3-btn-text"
-                  style={{ color: "var(--m3-red-ink)" }}
-                >
+                  style={{ color: "var(--m3-red-ink)" }}>
                   Hapus Terpilih
                 </button>
               ) : null}
@@ -349,38 +319,25 @@ export default function BuyerCartPage() {
                 <div key={g.farmer.id} className="space-y-1.5">
                   <div
                     className="px-3 py-2 rounded-t-[22px] rounded-b-[8px] flex items-center justify-between gap-3"
-                    style={{ backgroundColor: "var(--m3-surface-low)" }}
-                  >
+                    style={{ backgroundColor: "var(--m3-surface-low)" }}>
                     <div className="flex items-center gap-1 min-w-0">
                       <button
                         type="button"
                         onClick={() => toggleFarmerCart(g.farmer.id)}
                         className="m3-check-hit"
                         aria-label={`Pilih semua dari ${g.farmer.name}`}
-                        aria-pressed={groupAllChecked}
-                      >
-                        <span
-                          className={`m3-check-box ${groupAllChecked ? "checked" : ""}`}
-                        >
-                          {groupAllChecked ? (
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : null}
+                        aria-pressed={groupAllChecked}>
+                        <span className={`m3-check-box ${groupAllChecked ? "checked" : ""}`}>
+                          {groupAllChecked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
                         </span>
                       </button>
                       <Link
                         href={`/buyer?view=farmerProfile&farmerId=${encodeURIComponent(g.farmer.id)}&from=cart`}
-                        className="no-underline min-w-0"
-                      >
-                        <div
-                          className="text-base font-medium truncate"
-                          style={{ color: "var(--m3-ink)" }}
-                        >
+                        className="no-underline min-w-0">
+                        <div className="text-base font-medium truncate" style={{ color: "var(--m3-ink)" }}>
                           {g.farmer.name}
                         </div>
-                        <div
-                          className="text-xs truncate"
-                          style={{ color: "var(--m3-ink-sub)" }}
-                        >
+                        <div className="text-xs truncate" style={{ color: "var(--m3-ink-sub)" }}>
                           {g.farmer.area} ({g.farmer.distKm} km)
                         </div>
                       </Link>
@@ -388,8 +345,7 @@ export default function BuyerCartPage() {
                     <Link
                       href={`/buyer?view=farmerProfile&farmerId=${encodeURIComponent(g.farmer.id)}&from=cart`}
                       className="m3-btn m3-btn-text shrink-0"
-                      style={{ minHeight: 40, fontSize: 14 }}
-                    >
+                      style={{ minHeight: 40, fontSize: 14 }}>
                       Lihat Kebun
                     </Link>
                   </div>
@@ -398,22 +354,16 @@ export default function BuyerCartPage() {
                     {g.items.map((item) => (
                       <div
                         key={item.slug}
-                        className="m3-group-item flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                      >
+                        className="m3-group-item flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-2 min-w-0">
                           <button
                             type="button"
                             onClick={() => toggleCartItem(item.slug)}
                             className="m3-check-hit"
                             aria-label={`Pilih ${item.prod.name}`}
-                            aria-pressed={item.checked}
-                          >
-                            <span
-                              className={`m3-check-box ${item.checked ? "checked" : ""}`}
-                            >
-                              {item.checked ? (
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                              ) : null}
+                            aria-pressed={item.checked}>
+                            <span className={`m3-check-box ${item.checked ? "checked" : ""}`}>
+                              {item.checked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
                             </span>
                           </button>
 
@@ -421,9 +371,8 @@ export default function BuyerCartPage() {
                             href={`/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail`}
                             className="photo-tile w-16 h-16 rounded-2xl shrink-0"
                             style={{
-                              backgroundColor: dark ? item.prod.bgDark : item.prod.bg,
-                            }}
-                          >
+                              backgroundColor: dark ? item.prod.bgDark : item.prod.bg
+                            }}>
                             {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnail */}
                             <img src={item.prod.img} alt={item.prod.name} />
                           </Link>
@@ -431,21 +380,12 @@ export default function BuyerCartPage() {
                           <Link
                             href={`/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail`}
                             className="min-w-0 pl-1 no-underline"
-                            style={{ color: "var(--m3-ink)" }}
-                          >
-                            <div className="text-base font-medium truncate">
-                              {item.prod.name}
-                            </div>
-                            <div
-                              className="text-sm"
-                              style={{ color: "var(--m3-ink-sub)" }}
-                            >
+                            style={{ color: "var(--m3-ink)" }}>
+                            <div className="text-base font-medium truncate">{item.prod.name}</div>
+                            <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
                               {item.prod.harvestLabel} (min. {item.prod.minOrder} kg)
                             </div>
-                            <div
-                              className="num text-base font-semibold mt-0.5"
-                              style={{ color: "var(--m3-primary)" }}
-                            >
+                            <div className="num text-base font-semibold mt-0.5" style={{ color: "var(--m3-primary)" }}>
                               {formatRupiah(item.bid)} per kg
                             </div>
                           </Link>
@@ -455,40 +395,30 @@ export default function BuyerCartPage() {
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() =>
-                                updateCartQty(item.slug, -10, item.prod.minOrder)
-                              }
+                              onClick={() => updateCartQty(item.slug, -10, item.prod.minOrder)}
                               aria-label={`Kurangi 10 kg ${item.prod.short}`}
                               className="w-12 h-12 rounded-full border-none cursor-pointer flex items-center justify-center"
                               style={{
                                 backgroundColor: "var(--m3-surface-low)",
-                                color: "var(--m3-ink)",
-                              }}
-                            >
+                                color: "var(--m3-ink)"
+                              }}>
                               <Minus className="w-4 h-4" aria-hidden="true" />
                             </button>
-                            <span className="num text-base font-semibold w-16 text-center">
-                              {item.kg} kg
-                            </span>
+                            <span className="num text-base font-semibold w-16 text-center">{item.kg} kg</span>
                             <button
                               type="button"
-                              onClick={() =>
-                                updateCartQty(item.slug, 10, item.prod.minOrder)
-                              }
+                              onClick={() => updateCartQty(item.slug, 10, item.prod.minOrder)}
                               aria-label={`Tambah 10 kg ${item.prod.short}`}
                               className="w-12 h-12 rounded-full border-none cursor-pointer flex items-center justify-center"
                               style={{
                                 backgroundColor: "var(--m3-surface-low)",
-                                color: "var(--m3-ink)",
-                              }}
-                            >
+                                color: "var(--m3-ink)"
+                              }}>
                               <Plus className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </div>
                           <div className="text-right min-w-[100px]">
-                            <div className="num text-base font-semibold">
-                              {formatRupiah(item.kg * item.bid)}
-                            </div>
+                            <div className="num text-base font-semibold">{formatRupiah(item.kg * item.bid)}</div>
                             <button
                               type="button"
                               onClick={() => {
@@ -496,8 +426,7 @@ export default function BuyerCartPage() {
                                 showSnack(`${item.prod.short} dihapus dari Keranjang`);
                               }}
                               className="bg-transparent border-none text-sm font-medium cursor-pointer p-0 mt-0.5"
-                              style={{ color: "var(--m3-red-ink)" }}
-                            >
+                              style={{ color: "var(--m3-red-ink)" }}>
                               Hapus
                             </button>
                           </div>
@@ -515,9 +444,8 @@ export default function BuyerCartPage() {
             className="lg:col-span-5 lg:sticky lg:top-6 p-6 rounded-[28px] space-y-5"
             style={{
               backgroundColor: "var(--m3-surface)",
-              boxShadow: "var(--m3-elev-1)",
-            }}
-          >
+              boxShadow: "var(--m3-elev-1)"
+            }}>
             <div className="space-y-2.5">
               <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
                 Jadwal Kirim Pasti
@@ -526,15 +454,13 @@ export default function BuyerCartPage() {
                 <button
                   type="button"
                   onClick={() => setDatePreset("TOMORROW")}
-                  className={`m3-chip ${datePreset === "TOMORROW" ? "active" : ""}`}
-                >
+                  className={`m3-chip ${datePreset === "TOMORROW" ? "active" : ""}`}>
                   Besok
                 </button>
                 <button
                   type="button"
                   onClick={() => setDatePreset("2DAYS")}
-                  className={`m3-chip ${datePreset === "2DAYS" ? "active" : ""}`}
-                >
+                  className={`m3-chip ${datePreset === "2DAYS" ? "active" : ""}`}>
                   2 Hari Lagi
                 </button>
                 {DELIVERY_SLOTS.map((slot) => (
@@ -542,18 +468,14 @@ export default function BuyerCartPage() {
                     key={slot}
                     type="button"
                     onClick={() => setDeliverySlot(slot)}
-                    className={`m3-chip ${deliverySlot === slot ? "active" : ""}`}
-                  >
+                    className={`m3-chip ${deliverySlot === slot ? "active" : ""}`}>
                     {slot}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div
-              className="pt-4 space-y-2 text-base"
-              style={{ borderTop: "1px solid var(--m3-divider)" }}
-            >
+            <div className="pt-4 space-y-2 text-base" style={{ borderTop: "1px solid var(--m3-divider)" }}>
               <div className="flex justify-between">
                 <span style={{ color: "var(--m3-ink-sub)" }}>Item Terpilih</span>
                 <span className="num font-medium">
@@ -576,23 +498,14 @@ export default function BuyerCartPage() {
                   Konfirmasi armada
                 </span>
               </div>
-              <div
-                className="flex justify-between items-baseline pt-3"
-                style={{ borderTop: "1px solid var(--m3-divider)" }}
-              >
+              <div className="flex justify-between items-baseline pt-3" style={{ borderTop: "1px solid var(--m3-divider)" }}>
                 <span className="font-medium">Total Pembayaran</span>
-                <span
-                  className="num text-2xl font-semibold"
-                  style={{ color: "var(--m3-primary)" }}
-                >
+                <span className="num text-2xl font-semibold" style={{ color: "var(--m3-primary)" }}>
                   {formatRupiah(selVal)}
                 </span>
               </div>
               {selSave > 0 ? (
-                <div
-                  className="text-sm font-medium"
-                  style={{ color: "var(--m3-green-ink)" }}
-                >
+                <div className="text-sm font-medium" style={{ color: "var(--m3-green-ink)" }}>
                   Hemat {formatRupiah(selSave)} dibanding pasar konsumen
                 </div>
               ) : null}
@@ -603,22 +516,15 @@ export default function BuyerCartPage() {
               disabled={selectedItems.length === 0 || submitting}
               onClick={() => {
                 if (!user || user.role !== "BUYER") {
-                  setCheckoutError(
-                    "Silakan masuk sebagai Pembeli (UMKM) terlebih dahulu untuk membayar keranjang."
-                  );
+                  setCheckoutError("Silakan masuk sebagai Pembeli (UMKM) terlebih dahulu untuk membayar keranjang.");
                   window.scrollTo({ top: 0, behavior: "smooth" });
                   return;
                 }
                 setConfirmOpen(true);
               }}
-              className="m3-btn m3-btn-filled w-full"
-            >
+              className="m3-btn m3-btn-filled w-full">
               <Check className="w-4 h-4" aria-hidden="true" />
-              <span>
-                {submitting
-                  ? "Memproses..."
-                  : `Bayar Sekarang (${selectedItems.length})`}
-              </span>
+              <span>{submitting ? "Memproses..." : `Bayar Sekarang (${selectedItems.length})`}</span>
             </button>
           </aside>
         </div>
@@ -633,15 +539,15 @@ export default function BuyerCartPage() {
           { label: "Total Berat", value: `${selKg} kg` },
           {
             label: "Jadwal Kirim",
-            value: `${formatDateIndo(deliveryDate)} (${deliverySlot})`,
+            value: `${formatDateIndo(deliveryDate)} (${deliverySlot})`
           },
           { label: "Alamat Kirim", value: deliveryAddress },
           { label: "Biaya Layanan", value: "Rp0" },
           {
             label: "Total Pembayaran",
             value: formatRupiah(selVal),
-            highlight: true,
-          },
+            highlight: true
+          }
         ]}
         confirmLabel="Bayar Sekarang"
         busy={submitting}
@@ -655,7 +561,7 @@ export default function BuyerCartPage() {
         description="Komoditas yang dicentang akan dihapus permanen dari keranjang belanja Anda."
         items={[
           { label: "Jumlah Item", value: `${selectedItems.length} komoditas` },
-          { label: "Total Berat", value: `${selKg} kg` },
+          { label: "Total Berat", value: `${selKg} kg` }
         ]}
         confirmLabel="Hapus Terpilih"
         tone="danger"

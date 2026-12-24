@@ -613,22 +613,18 @@ function BuyerMarketplaceContent() {
             <section className="m3-section-rule space-y-3">
               <h2 className="text-lg font-medium m-0">Akun Petani</h2>
               <div
-                role="button"
-                tabIndex={0}
-                onClick={() => openFarmerProfile(selectedProduct.farmerId, "detail")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openFarmerProfile(selectedProduct.farmerId, "detail");
-                  }
-                }}
-                className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-4 cursor-pointer"
+                className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-4"
                 style={{
                   backgroundColor: "var(--m3-surface)",
                   boxShadow: "var(--m3-elev-1)",
                 }}
               >
-                <div className="flex items-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => openFarmerProfile(selectedProduct.farmerId, "detail")}
+                  className="flex items-center gap-3.5 bg-transparent border-none p-0 text-left cursor-pointer min-w-0 flex-1 rounded-xl"
+                  style={{ color: "var(--m3-ink)" }}
+                >
                   <div
                     className="w-12 h-12 rounded-full flex items-center justify-center text-base font-semibold shrink-0"
                     style={{
@@ -638,8 +634,8 @@ function BuyerMarketplaceContent() {
                   >
                     {selectedProduct.farmerName.slice(0, 2).toUpperCase()}
                   </div>
-                  <div>
-                    <div className="text-base font-medium">
+                  <div className="min-w-0">
+                    <div className="text-base font-medium truncate">
                       {selectedProduct.farmerName}
                     </div>
                     <div
@@ -647,8 +643,8 @@ function BuyerMarketplaceContent() {
                       style={{ color: "var(--m3-ink-sub)" }}
                     >
                       <Star
-                        className="w-4 h-4 fill-current"
-                        style={{ color: "#E3A008" }}
+                        className="w-4 h-4 fill-current shrink-0"
+                        style={{ color: "#B45309" }}
                         aria-hidden="true"
                       />
                       <span className="num font-medium">
@@ -663,14 +659,11 @@ function BuyerMarketplaceContent() {
                       Ketuk untuk lihat profil dan semua produk petani
                     </div>
                   </div>
-                </div>
+                </button>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenChat(selectedProduct);
-                  }}
-                  className="m3-btn m3-btn-tonal"
+                  onClick={() => handleOpenChat(selectedProduct)}
+                  className="m3-btn m3-btn-tonal shrink-0"
                 >
                   <MessageCircle className="w-4 h-4" aria-hidden="true" />
                   <span>Tanya Petani</span>
@@ -1195,8 +1188,8 @@ function BuyerMarketplaceContent() {
                       minHeight: 40,
                       padding: "0 16px",
                       fontSize: 14,
-                      backgroundColor: "var(--m3-red-ink)",
-                      color: "#FFFFFF",
+                      backgroundColor: "var(--m3-error-fill)",
+                      color: "var(--m3-on-error-fill)",
                     }}
                   >
                     Sesuaikan {formatRupiah(fix95)}
@@ -1273,8 +1266,8 @@ function BuyerMarketplaceContent() {
                     className="m3-btn"
                     style={{
                       minHeight: 40,
-                      backgroundColor: "var(--m3-red-ink)",
-                      color: "#FFFFFF",
+                      backgroundColor: "var(--m3-error-fill)",
+                      color: "var(--m3-on-error-fill)",
                     }}
                   >
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />

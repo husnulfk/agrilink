@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah } from "@/lib/api";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type { FarmerPayoutItemAPI, FarmerPayoutsAPI } from "@/types/api";
 
 export default function FarmerPayoutsPage() {
@@ -48,14 +49,7 @@ export default function FarmerPayoutsPage() {
     }
   }, [user, loadData]);
 
-  useEffect(() => {
-    if (!bankDlgOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setBankDlgOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [bankDlgOpen]);
+  const bankDlgRef = useDialogFocusTrap(bankDlgOpen, () => setBankDlgOpen(false));
 
   const activeBank = ledger?.bank_account || bankAccount;
   const items: FarmerPayoutItemAPI[] = ledger?.items || [];
@@ -119,7 +113,7 @@ export default function FarmerPayoutsPage() {
             type="button"
             onClick={loadData}
             className="m3-btn"
-            style={{ backgroundColor: "var(--m3-red-ink)", color: "#FFFFFF" }}
+            style={{ backgroundColor: "var(--m3-error-fill)", color: "var(--m3-on-error-fill)" }}
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             <span>Coba Muat Ulang</span>
@@ -259,6 +253,7 @@ export default function FarmerPayoutsPage() {
 
       {bankDlgOpen ? (
         <div
+          ref={bankDlgRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="bank-dlg-title"

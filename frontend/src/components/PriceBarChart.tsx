@@ -135,7 +135,7 @@ export function PriceBarChart({
               key={pt.date}
               type="button"
               onClick={() => setSelectedIdx(idx)}
-              aria-label={`Tanggal ${formatDateIndo(pt.date)}, harga petani ${formatRupiah(pt.producer_price)}`}
+              aria-label={`Tanggal ${formatDateIndo(pt.date)}, harga petani ${formatRupiah(pt.producer_price)}, harga konsumen ${formatRupiah(pt.consumer_price)}`}
               aria-pressed={active}
               className="flex flex-col items-center justify-end h-full gap-1.5 bg-transparent border-none p-0 cursor-pointer"
             >
@@ -146,6 +146,7 @@ export function PriceBarChart({
                   backgroundColor: active
                     ? "var(--m3-primary)"
                     : "var(--m3-surface-mid)",
+                  border: active ? "none" : "1px solid var(--m3-outline)",
                 }}
               >
                 {active && ratioPct !== null && idx === points.length - 1 ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Moon, Sun } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { authApi } from "@/lib/api";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 
 export default function LoginPage() {
   const { user, login, logout } = useAuth();
@@ -25,14 +26,9 @@ export default function LoginPage() {
   const [resetErr, setResetErr] = useState<string | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
-  useEffect(() => {
-    if (!forgotOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setForgotOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [forgotOpen]);
+  const forgotDlgRef = useDialogFocusTrap(forgotOpen, () => {
+    if (!resetBusy) setForgotOpen(false);
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,6 +304,7 @@ export default function LoginPage() {
 
       {forgotOpen ? (
         <div
+          ref={forgotDlgRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="forgot-title"
