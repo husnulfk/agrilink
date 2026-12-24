@@ -122,52 +122,52 @@ const STATUS_DICT: Record<
     cls: "m3-guard-red",
   },
   PENDING_DP: {
-    hulu: "Menunggu DP Pembeli",
-    hilir: "Menunggu DP Escrow",
+    hulu: "Menunggu Pembayaran DP",
+    hilir: "Menunggu Pembayaran DP",
     cls: "m3-guard-yellow",
   },
   ESCROW_LOCKED: {
-    hulu: "Dana Escrow Aman",
-    hilir: "Escrow Terkunci",
+    hulu: "Dana Aman di Rekber",
+    hilir: "Dana Aman di Rekber",
     cls: "m3-guard-green",
   },
   RELEASED: {
-    hulu: "Dana Escrow Cair",
+    hulu: "Dana Sudah Cair",
     hilir: "Dana Diteruskan ke Petani",
     cls: "m3-btn-primary-tonal",
   },
   PARTIAL_REFUNDED: {
-    hulu: "Sebagian Dikembalikan",
-    hilir: "Refund Parsial Escrow",
+    hulu: "Ada Penyesuaian Dana",
+    hilir: "Sebagian Dana Dikembalikan",
     cls: "m3-guard-yellow",
   },
   REFUNDED: {
-    hulu: "Escrow Dikembalikan",
+    hulu: "Dana Dikembalikan ke Pembeli",
     hilir: "Dana Dikembalikan",
     cls: "m3-guard-red",
   },
   AUTO_APPROVED: {
-    hulu: "Klaim Disetujui Otomatis",
-    hilir: "Disetujui Otomatis",
+    hulu: "Klaim Disetujui",
+    hilir: "Klaim Disetujui",
     cls: "m3-guard-green",
   },
   OPEN: {
-    hulu: "Dalam Mediasi Admin",
-    hilir: "Mediasi Admin (<12 Jam)",
+    hulu: "Sedang Ditinjau Admin",
+    hilir: "Ditinjau Admin (Maks. 12 Jam)",
     cls: "m3-guard-yellow",
   },
 };
 
 export function gradeLabel(grade?: string): string {
-  if (grade === "GRADE_B") return "Grade B Katering";
-  if (grade === "GRADE_CURAH") return "Grade Curah";
-  return "Grade A Resto";
+  if (grade === "GRADE_B") return "Mutu B (Katering)";
+  if (grade === "GRADE_CURAH") return "Curah (Olahan/Sambal)";
+  return "Mutu A (Restoran)";
 }
 
 export function fleetLabel(fleet?: string): string {
   if (fleet === "MOTOR_BAK") return "Motor Bak (<50 kg)";
   if (fleet === "ENGKEL") return "Truk Engkel (>800 kg)";
-  return "Pick-up L300 (50-800 kg)";
+  return "Mobil Pick-up (50-800 kg)";
 }
 
 export function StatusBadge({

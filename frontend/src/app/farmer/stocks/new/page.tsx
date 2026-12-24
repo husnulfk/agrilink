@@ -410,13 +410,13 @@ export default function NewFarmerStockPage() {
             </div>
 
             <div className="space-y-2.5">
-              <div className="text-base font-medium">Standar Mutu / Grade</div>
+              <div className="text-base font-medium">Kelas Mutu Panen</div>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ["GRADE_A", "Grade A Resto (Seragam)"],
-                    ["GRADE_B", "Grade B Katering"],
-                    ["GRADE_CURAH", "Grade Curah Sambal"],
+                    ["GRADE_A", "Mutu A (Restoran, ukuran seragam)"],
+                    ["GRADE_B", "Mutu B (Katering & rumah makan)"],
+                    ["GRADE_CURAH", "Curah (Olahan & sambal)"],
                   ] as [QualityGrade, string][]
                 ).map(([key, label]) => (
                   <button

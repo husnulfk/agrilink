@@ -374,7 +374,7 @@ function BuyerMarketplaceContent() {
     if (liveGuardrail === "RED") return;
     if (!user || user.role !== "BUYER") {
       setError(
-        "Silakan masuk menggunakan akun Pembeli (UMKM) terlebih dahulu untuk menyelesaikan checkout."
+        "Silakan masuk dengan akun Pembeli untuk menyelesaikan pesanan."
       );
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -490,7 +490,7 @@ function BuyerMarketplaceContent() {
           }}
           className="m3-btn m3-btn-filled flex-1"
         >
-          Checkout
+          Pesan Sekarang
         </button>
       </div>
     );
@@ -774,7 +774,7 @@ function BuyerMarketplaceContent() {
                 className="m3-btn m3-btn-filled w-full"
               >
                 <Check className="w-4 h-4" aria-hidden="true" />
-                <span>Lanjut ke Checkout</span>
+                <span>Lanjut Pesan</span>
               </button>
               <button
                 type="button"
@@ -949,9 +949,9 @@ function BuyerMarketplaceContent() {
         </div>
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-medium m-0">Checkout Pesanan</h1>
+          <h1 className="text-2xl font-medium m-0">Konfirmasi Pesanan</h1>
           <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-            Pastikan alamat pengiriman, catatan armada, dan rincian biaya sudah benar
+            Periksa alamat kirim, catatan pengantaran, dan rincian biaya sebelum membayar
           </div>
         </div>
 
@@ -965,8 +965,8 @@ function BuyerMarketplaceContent() {
           >
             <div className="text-sm sm:text-base font-medium">
               {user?.role === "FARMER"
-                ? `Anda sedang masuk sebagai Petani (${user.name}). Masuk dengan akun Pembeli untuk menyelesaikan checkout.`
-                : "Masuk dengan akun Pembeli (UMKM) untuk mengunci kuota Smart Pooling dan membuat nota."}
+                ? `Anda masuk sebagai Petani (${user.name}). Masuk dengan akun Pembeli untuk membuat pesanan.`
+                : "Masuk dengan akun Pembeli untuk memesan stok petani dan menerbitkan nota."}
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -1243,8 +1243,8 @@ function BuyerMarketplaceContent() {
                   {searching
                     ? "Mencari Stok Petani..."
                     : pkg
-                    ? "Perbarui Paket Smart Pooling"
-                    : "Cek Paket Smart Pooling"}
+                    ? "Perbarui Ketersediaan Stok"
+                    : "Cek Ketersediaan Stok"}
                 </span>
               </button>
 
@@ -1285,7 +1285,7 @@ function BuyerMarketplaceContent() {
                   }}
                 >
                   <div className="text-sm font-semibold">
-                    Paket Smart Pooling Siap: {pkg.total_volume_kg} kg dari{" "}
+                    Stok Petani Tersedia: {pkg.total_volume_kg} kg dari{" "}
                     {pkg.farmer_count} petani ({pkg.origin_area})
                   </div>
                   <div className="text-xs opacity-90">
@@ -1298,7 +1298,7 @@ function BuyerMarketplaceContent() {
 
             <div className="space-y-2.5">
               <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
-                Metode Escrow &amp; Uang Muka (DP Anti-Hit-and-Run)
+                Pembayaran Uang Muka (Rekening Bersama)
               </div>
               <div className="flex flex-wrap gap-2">
                 {([30, 50, 100] as const).map((pct) => (
@@ -1367,7 +1367,7 @@ function BuyerMarketplaceContent() {
                 </span>
               </div>
               <div className="flex justify-between text-sm font-medium" style={{ color: "var(--m3-green-ink)" }}>
-                <span>DP Escrow dikunci ({dpPercent}% via {paymentMethod.replace("_", " ")})</span>
+                <span>Uang muka diamankan di Rekber ({dpPercent}% via {paymentMethod.replace("_", " ")})</span>
                 <span className="num">{formatRupiah(estDpAmount)}</span>
               </div>
               <div
@@ -1411,7 +1411,7 @@ function BuyerMarketplaceContent() {
         <ConfirmDialog
           open={confirmOpen}
           title="Konfirmasi Bayar Sekarang"
-          description="Pesanan akan dikunci ke petani dalam paket Smart Pooling dan nota langsung diterbitkan."
+          description="Kami meneruskan pesanan ke petani terdekat dan langsung menerbitkan nota."
           items={[
             { label: "Komoditas", value: selectedProduct.name },
             { label: "Jumlah", value: `${pkg ? pkg.total_volume_kg : volumeKg} kg` },
@@ -1457,9 +1457,9 @@ function BuyerMarketplaceContent() {
         {(
           [
             ["ALL", "Semua Mutu"],
-            ["GRADE_A", "Grade A Resto"],
-            ["GRADE_B", "Grade B Katering"],
-            ["GRADE_CURAH", "Grade Curah"],
+            ["GRADE_A", "Mutu A (Restoran)"],
+            ["GRADE_B", "Mutu B (Katering)"],
+            ["GRADE_CURAH", "Curah (Sambal)"],
           ] as const
         ).map(([g, label]) => (
           <button

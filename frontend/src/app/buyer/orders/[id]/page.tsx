@@ -168,7 +168,7 @@ function BuyerOrderDetailContent() {
     try {
       await buyerApi.cancelOrder(order.order_id, cancelReason);
       setCancelOpen(false);
-      showSnack("Pesanan dibatalkan dan dana Escrow dikembalikan (simulasi)");
+      showSnack("Pesanan dibatalkan dan dana Anda dikembalikan penuh");
       await loadOrder();
     } catch (err) {
       setCancelOpen(false);
@@ -188,10 +188,10 @@ function BuyerOrderDetailContent() {
         order.escrow_payment_method || "QRIS",
         100
       );
-      showSnack("Pelunasan Escrow 100% berhasil dikunci (simulasi)");
+      showSnack("Pembayaran lunas berhasil diamankan di rekening bersama");
       await loadOrder();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memperbarui Escrow.");
+      setError(err instanceof Error ? err.message : "Gagal memperbarui pembayaran.");
     } finally {
       setPayingEscrow(false);
     }
@@ -211,7 +211,7 @@ function BuyerOrderDetailContent() {
       });
       setCmpDesc("");
       setCmpPhoto("");
-      showSnack("Komplain barang segar dikirim (SLA < 12 jam)");
+      showSnack("Laporan komplain diterima. Kami tangani maksimal 12 jam.");
       await loadOrder();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengirim komplain.");
@@ -443,12 +443,12 @@ function BuyerOrderDetailContent() {
           style={{ borderTop: "1px solid var(--m3-divider)" }}
         >
           <div className="flex items-center justify-between gap-2">
-            <span style={{ color: "var(--m3-ink-sub)" }}>Status Escrow</span>
+            <span style={{ color: "var(--m3-ink-sub)" }}>Keamanan Dana</span>
             <StatusBadge status={order.escrow_status || "ESCROW_LOCKED"} mode="hilir" />
           </div>
           <div className="flex justify-between gap-2">
             <span style={{ color: "var(--m3-ink-sub)" }}>
-              DP ({order.escrow_dp_percent || 30}% • {(order.escrow_payment_method || "QRIS").replace("_", " ")})
+              Uang Muka ({order.escrow_dp_percent || 30}% • {(order.escrow_payment_method || "QRIS").replace("_", " ")})
             </span>
             <span className="num font-medium">
               {formatRupiah(order.escrow_dp_amount || 0)}
@@ -456,7 +456,7 @@ function BuyerOrderDetailContent() {
           </div>
           {order.escrow_ref_code ? (
             <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
-              Ref: {order.escrow_ref_code}
+              Kode Pembayaran: {order.escrow_ref_code}
             </div>
           ) : null}
         </div>
@@ -468,7 +468,7 @@ function BuyerOrderDetailContent() {
           onClick={() => void handlePayFullEscrow()}
           className="m3-btn m3-btn-tonal w-full"
         >
-          <span>{payingEscrow ? "Memproses..." : "Lunasi Escrow 100% (Simulasi)"}</span>
+          <span>{payingEscrow ? "Memproses..." : "Lunasi Pembayaran (100%)"}</span>
         </button>
       ) : null}
       {canCancelOrder ? (
@@ -710,24 +710,24 @@ function BuyerOrderDetailContent() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold">
-                      Verifikasi Dua Pihak (Foto Timbangan &amp; OTP Kurir)
+                      Bukti Timbangan &amp; Kode Kurir
                     </span>
                     <span className="text-xs num font-medium">
-                      Susut saat ini: {shrinkagePct.toFixed(1)}%
-                      {needsDualSignoff ? " (Wajib Foto + OTP)" : " (Batas normal ≤3%)"}
+                      Selisih timbangan: {shrinkagePct.toFixed(1)}%
+                      {needsDualSignoff ? " (Wajib foto & kode kurir)" : " (Batas normal ≤3%)"}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label htmlFor="otpIn" className="text-xs font-medium block">
-                        Kode OTP Kurir {order.handover_otp ? `(Demo: ${order.handover_otp})` : ""}
+                        Kode Verifikasi Kurir (6 angka) {order.handover_otp ? `(Kode contoh: ${order.handover_otp})` : ""}
                       </label>
                       <input
                         id="otpIn"
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
-                        placeholder="6 digit OTP"
+                        placeholder="Masukkan 6 angka"
                         value={handoverOtp}
                         onChange={(e) => setHandoverOtp(e.target.value)}
                         className="m3-input num w-full"
@@ -761,12 +761,12 @@ function BuyerOrderDetailContent() {
                   className="m3-btn m3-btn-filled w-full"
                 >
                   <Check className="w-4 h-4" aria-hidden="true" />
-                  <span>Kunci Serah Terima dan Bagi Hasil</span>
+                  <span>Selesaikan Pesanan &amp; Cairkan Dana Petani</span>
                 </button>
               </div>
             ) : order.order_status === "CANCELLED" ? (
               <div className="p-4 rounded-[20px] m3-guard-red text-base">
-                Pesanan dibatalkan: {order.cancel_reason || "sebelum konfirmasi panen"}. Dana Escrow telah dikembalikan.
+                Pesanan dibatalkan: {order.cancel_reason || "sebelum konfirmasi panen"}. Dana pembayaran Anda dikembalikan.
               </div>
             ) : order.order_status === "COMPLETED" ? (
               <div className="p-4 rounded-[20px] m3-guard-green flex flex-wrap items-center justify-between gap-3">
@@ -813,7 +813,7 @@ function BuyerOrderDetailContent() {
                 />
                 <div>
                   <div className="text-base font-medium">
-                    Kalkulator HPP per Porsi Dapur
+                    Hitung Biaya Bahan per Porsi
                   </div>
                   <div className="text-sm num" style={{ color: "var(--m3-ink-sub)" }}>
                     Estimasi {formatRupiah(hppPerPortion)} per porsi (hemat{" "}
@@ -910,7 +910,7 @@ function BuyerOrderDetailContent() {
                       color: "var(--m3-on-primary-container)",
                     }}
                   >
-                    <div className="text-xs opacity-85">HPP per Porsi</div>
+                    <div className="text-xs opacity-85">Biaya per Porsi</div>
                     <div className="num text-base font-semibold mt-0.5">
                       {formatRupiah(hppPerPortion)}
                     </div>
@@ -944,7 +944,7 @@ function BuyerOrderDetailContent() {
               >
                 <div>
                   <div className="text-base font-medium">
-                    Pusat Resolusi Komplain Barang Segar (SLA &lt; 12 Jam)
+                    Komplain Barang Rusak atau Kurang (Proses Maks. 12 Jam)
                   </div>
                   <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
                     {order.complaints?.length
@@ -1056,7 +1056,7 @@ function BuyerOrderDetailContent() {
                             {cm.description}
                           </div>
                           <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
-                            Estimasi klaim: {formatRupiah(cm.claim_amount)} • Batas SLA:{" "}
+                            Perkiraan pengembalian dana: {formatRupiah(cm.claim_amount)} • Batas penanganan:{" "}
                             {formatDateIndo(cm.sla_deadline)}
                           </div>
                         </div>
@@ -1073,11 +1073,11 @@ function BuyerOrderDetailContent() {
       <ConfirmDialog
         open={cancelOpen}
         title="Batalkan Pesanan?"
-        description="Stok petani akan dikembalikan dan dana Escrow yang terkunci akan direfund penuh (simulasi)."
+        description="Kuota stok kembali ke petani dan dana pembayaran Anda dikembalikan penuh."
         items={[
           { label: "Alasan", value: cancelReason || "-" },
           {
-            label: "Refund Escrow",
+            label: "Dana Dikembalikan",
             value: formatRupiah(order?.escrow_locked_amount || order?.escrow_dp_amount || 0),
             highlight: true,
           },

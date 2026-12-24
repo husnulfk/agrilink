@@ -103,10 +103,10 @@ export default function LandingPage() {
         <div className="relative z-[4] p-5 sm:p-8 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-5 text-white">
           <div className="space-y-1.5 max-w-xl">
             <h1 className="text-[22px] sm:text-4xl font-medium tracking-tight leading-snug sm:leading-tight m-0">
-              Panen langsung petani ke dapur usaha Jawa Barat
+              Belanja hasil panen langsung dari petani Jawa Barat
             </h1>
             <p className="text-sm sm:text-base opacity-90 m-0 leading-relaxed">
-              Acuan harga harian Open Data Jabar dengan penggabungan stok radius 30 km dan timbang aktual.
+              Harga transparan sesuai acuan Bapanas dan SILINDA Jabar. Kami menggabungkan stok dari petani terdekat dan menghitung tagihan sesuai timbangan barang tiba.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0 w-full sm:w-auto">
@@ -134,7 +134,7 @@ export default function LandingPage() {
       {/* Clean Source & Auth Strip (Exact match to mockup) */}
       <section className="flex flex-wrap items-center justify-between gap-2.5">
         <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-          Acuan harga harian Bapanas dan SILINDA Jawa Barat
+          Harga acuan resmi Bapanas &amp; SILINDA Jawa Barat
         </span>
         {!user ? (
           <div className="flex flex-wrap items-center gap-2">

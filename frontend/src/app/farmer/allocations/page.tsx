@@ -143,7 +143,7 @@ export default function FarmerAllocationsPage() {
         confirmed_volume_kg: confirmedKg,
         reason: action === "PARTIAL_OR_REJECT" ? "Stok kebun berkurang (balas cepat WA)" : undefined,
       });
-      showSnack(res.data.message || "Balasan WhatsApp SLA berhasil diproses");
+      showSnack(res.data.message || "Konfirmasi dari WhatsApp berhasil disimpan");
       await loadAllocations();
     } catch (err) {
       showSnack(
@@ -408,10 +408,10 @@ export default function FarmerAllocationsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-medium m-0">
-              Simulasi Bot WhatsApp SLA 24 Jam
+              Pesan WhatsApp Pesanan Masuk
             </h2>
             <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-              Konfirmasi kuota langsung dari pesan WhatsApp tanpa perlu membuka dasbor
+              Terima pesanan atau laporkan stok berkurang langsung dari pesan WhatsApp dalam 24 jam
             </div>
           </div>
           <span
@@ -427,7 +427,7 @@ export default function FarmerAllocationsPage() {
 
         {waLogs.length === 0 ? (
           <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-            Belum ada notifikasi WhatsApp SLA.
+            Belum ada pesan WhatsApp pesanan masuk.
           </div>
         ) : (
           <div className="m3-group">
@@ -448,7 +448,7 @@ export default function FarmerAllocationsPage() {
                         log.direction === "OUTBOUND" ? "m3-guard-green" : "m3-btn-primary-tonal"
                       }`}
                     >
-                      {log.direction === "OUTBOUND" ? "Bot → Petani" : "Balasan Petani"}
+                      {log.direction === "OUTBOUND" ? "Pesan Masuk" : "Balasan Anda"}
                     </span>
                     <span className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
                       {log.phone} • {log.status}
@@ -465,7 +465,7 @@ export default function FarmerAllocationsPage() {
                         style={{ minHeight: 40, padding: "0 16px", fontSize: 13 }}
                       >
                         <Check className="w-4 h-4" aria-hidden="true" />
-                        <span>Terima Kuota via WA</span>
+                        <span>Terima Pesanan</span>
                       </button>
                       <button
                         type="button"
