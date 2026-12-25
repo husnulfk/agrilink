@@ -142,11 +142,17 @@ export default function CommodityPricesPage() {
 
   const [query, setQuery] = useState("");
   const [activeCat, setActiveCat] = useState<"ALL" | CommodityCategory>("ALL");
+  const [scrollSpyCat, setScrollSpyCat] = useState<"ALL" | CommodityCategory>("ALL");
   const [sortBy, setSortBy] = useState<SortMode>("CATEGORY");
   const [detailRow, setDetailRow] = useState<CommodityPriceRow | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [todayIso, setTodayIso] = useState("");
   const [clientDates, setClientDates] = useState<string[]>(PRERENDER_FALLBACK_DATES);
+
+  const stickyBarRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Partial<Record<CommodityCategory, HTMLDivElement | null>>>({});
+  const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const scrollLockUntilRef = useRef(0);
 
   // Compute current calendar dates strictly on client mount (Cache Components safe)
   useEffect(() => {
@@ -480,6 +486,275 @@ export default function CommodityPricesPage() {
     });
   }, [enrichedRows, query, activeCat, sortBy]);
 
+  const isGroupedByCategory =
+    sortBy === "CATEGORY" && activeCat === "ALL" && !query.trim();
+
+  const groupedSections = useMemo(() => {
+    if (!isGroupedByCategory) return [];
+    return JABAR_CATEGORIES.map((cat) => ({
+      cat,
+      rows: visibleRows.filter((r) => r.category === cat.code),
+    })).filter((g) => g.rows.length > 0);
+  }, [isGroupedByCategory, visibleRows]);
+
+  const highlightedCat: "ALL" | CommodityCategory =
+    activeCat !== "ALL" ? activeCat : isGroupedByCategory ? scrollSpyCat : "ALL";
+
+  // Scroll-spy: update active category chip automatically while scrolling #main-content
+  useEffect(() => {
+    if (!isGroupedByCategory || groupedSections.length === 0) return;
+    const mainEl = document.getElementById("main-content");
+    if (!mainEl) return;
+
+    let rafId = 0;
+    const syncActiveCategory = () => {
+      rafId = 0;
+      if (Date.now() < scrollLockUntilRef.current) return;
+
+      if (mainEl.scrollTop < 40) {
+        setScrollSpyCat("ALL");
+        return;
+      }
+
+      if (mainEl.scrollTop + mainEl.clientHeight >= mainEl.scrollHeight - 24) {
+        setScrollSpyCat(groupedSections[groupedSections.length - 1].cat.code);
+        return;
+      }
+
+      const mainTop = mainEl.getBoundingClientRect().top;
+      const stickyBottom =
+        stickyBarRef.current?.getBoundingClientRect().bottom ?? mainTop + 56;
+      const triggerY = stickyBottom + 24;
+
+      let current: "ALL" | CommodityCategory = "ALL";
+      for (const group of groupedSections) {
+        const el = sectionRefs.current[group.cat.code];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= triggerY) {
+          current = group.cat.code;
+        } else {
+          break;
+        }
+      }
+      setScrollSpyCat(current);
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncActiveCategory);
+    };
+
+    mainEl.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      mainEl.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isGroupedByCategory, groupedSections]);
+
+  // Keep the highlighted chip visible inside the horizontal chip strip
+  useEffect(() => {
+    chipRefs.current[highlightedCat]?.scrollIntoView({
+      behavior: "smooth",
+      inline: "nearest",
+      block: "nearest",
+    });
+  }, [highlightedCat]);
+
+  const handleSelectCategory = (cat: "ALL" | CommodityCategory) => {
+    const mainEl = document.getElementById("main-content");
+    if (cat === "ALL") {
+      setActiveCat("ALL");
+      setScrollSpyCat("ALL");
+      if (mainEl) {
+        scrollLockUntilRef.current = Date.now() + 550;
+        mainEl.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
+
+    if (isGroupedByCategory && mainEl) {
+      const target = sectionRefs.current[cat];
+      if (target) {
+        setScrollSpyCat(cat);
+        scrollLockUntilRef.current = Date.now() + 650;
+        const mainTop = mainEl.getBoundingClientRect().top;
+        const stickyHeight = stickyBarRef.current?.offsetHeight ?? 56;
+        const top =
+          target.getBoundingClientRect().top -
+          mainTop +
+          mainEl.scrollTop -
+          stickyHeight -
+          12;
+        mainEl.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+        return;
+      }
+    }
+
+    setActiveCat(cat);
+  };
+
+  const renderPriceCard = (item: (typeof visibleRows)[number]) => {
+    const catMeta = CATEGORY_MAP[item.category];
+    const anomaly = anomalyBadgeInfo(item.anomalyStatus);
+    const isUp = item.deltaPct >= 1;
+    const isDown = item.deltaPct <= -1;
+    const shopHref = item.firstStockId
+      ? `/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail&stockId=${encodeURIComponent(item.firstStockId)}`
+      : `/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail`;
+
+    return (
+      <article
+        key={item.slug}
+        className="tonal-card !p-4 sm:!p-5 flex flex-col gap-3.5"
+      >
+        {/* Card Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local commodity thumbnails */}
+            <img
+              src={item.imageUrl}
+              alt={item.displayName}
+              loading="lazy"
+              decoding="async"
+              className="w-12 h-12 rounded-[15px] object-cover shrink-0"
+              style={{
+                backgroundColor:
+                  "var(--md-sys-color-surface-container-highest)",
+              }}
+            />
+            <div className="min-w-0">
+              <h3 className="font-display text-[15.5px] font-extrabold leading-snug m-0 truncate">
+                {item.displayName}
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                <span
+                  className="px-2 py-0.5 rounded-full font-display text-[10.5px] font-bold"
+                  style={{
+                    backgroundColor:
+                      "var(--md-sys-color-surface-container-highest)",
+                    color: "var(--md-sys-color-on-surface-variant)",
+                  }}
+                >
+                  {catMeta.label}
+                </span>
+                {anomaly ? (
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-display text-[10.5px] font-bold ${anomaly.className}`}
+                  >
+                    {anomaly.label}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* 7-Day Trend Delta Pill */}
+          <span
+            className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full font-display text-[11px] font-extrabold num shrink-0 ${
+              isUp
+                ? "m3-guard-yellow"
+                : isDown
+                ? "m3-guard-green"
+                : ""
+            }`}
+            style={
+              !isUp && !isDown
+                ? {
+                    backgroundColor:
+                      "var(--md-sys-color-surface-container-high)",
+                    color: "var(--md-sys-color-on-surface-variant)",
+                  }
+                : undefined
+            }
+            title="Perubahan harga petani dalam 7 hari terakhir"
+          >
+            {isUp ? (
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : isDown ? (
+              <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Minus className="w-3 h-3" aria-hidden="true" />
+            )}
+            <span>
+              {isUp
+                ? `+${item.deltaPct}%`
+                : isDown
+                ? `${item.deltaPct}%`
+                : "Stabil"}
+            </span>
+          </span>
+        </div>
+
+        {/* Price Snapshot Row */}
+        <div className="flex flex-wrap items-baseline justify-between gap-2 num">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span
+              className="font-display text-xl font-extrabold"
+              style={{ color: "var(--md-sys-color-primary)" }}
+            >
+              {formatRupiah(item.producerPrice)}
+              <span
+                className="text-xs font-medium ml-0.5"
+                style={{
+                  color: "var(--md-sys-color-on-surface-variant)",
+                }}
+              >
+                /kg
+              </span>
+            </span>
+            {item.consumerPrice > item.producerPrice ? (
+              <span
+                className="text-xs line-through"
+                style={{ color: "var(--md-sys-color-outline)" }}
+              >
+                Pasar {formatRupiah(item.consumerPrice)}/kg
+              </span>
+            ) : null}
+          </div>
+
+          {item.savePct > 0 ? (
+            <span className="pill-hemat">Hemat {item.savePct}%</span>
+          ) : null}
+        </div>
+
+        {/* Interactive 7-Day Dual-Series Chart */}
+        <CommodityPriceChart
+          points={item.points}
+          loading={loadingTrends && !item.hasLiveTrend}
+        />
+
+        {/* Card Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <span
+            className="text-xs num"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
+            {item.stockCount > 0
+              ? `${item.stockCount} stok petani · ${item.totalStockKg.toLocaleString("id-ID")} kg`
+              : `Sentra ${catMeta.sentra.split(",")[0]}`}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDetailRow(item)}
+              className="m3-btn m3-btn-tonal m3-btn-sm"
+            >
+              <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Rincian</span>
+            </button>
+            <Link
+              href={shopHref}
+              className="m3-btn m3-btn-primary-tonal m3-btn-sm"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Lihat Stok</span>
+            </Link>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
   const activeRegionLabel =
     REGION_OPTIONS.find((r) => r.slug === region)?.label || "Jawa Barat";
 
@@ -665,26 +940,44 @@ export default function CommodityPricesPage() {
         </div>
       </section>
 
-      {/* Category Filter Chips + Sort + Chart Legend */}
-      <section aria-label="Filter Komoditas" className="space-y-3">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Sticky Category Filter Chips */}
+      <div
+        ref={stickyBarRef}
+        role="navigation"
+        aria-label="Filter Kategori Komoditas"
+        className="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2.5"
+        style={{
+          backgroundColor:
+            "color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent)",
+          backdropFilter: "blur(10px)",
+          borderBottom:
+            "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
+        }}
+      >
+        <div className="flex gap-2 overflow-x-auto no-scrollbar">
           <button
+            ref={(el) => {
+              chipRefs.current["ALL"] = el;
+            }}
             type="button"
-            onClick={() => setActiveCat("ALL")}
-            aria-pressed={activeCat === "ALL"}
-            className={`m3-chip shrink-0 ${activeCat === "ALL" ? "active" : ""}`}
+            onClick={() => handleSelectCategory("ALL")}
+            aria-pressed={highlightedCat === "ALL"}
+            className={`m3-chip shrink-0 ${highlightedCat === "ALL" ? "active" : ""}`}
           >
             <span>Semua ({enrichedRows.length})</span>
           </button>
           {JABAR_CATEGORIES.map((cat) => {
             const count = categoryCounts.get(cat.code) || 0;
             if (count === 0) return null;
-            const active = activeCat === cat.code;
+            const active = highlightedCat === cat.code;
             return (
               <button
                 key={cat.code}
+                ref={(el) => {
+                  chipRefs.current[cat.code] = el;
+                }}
                 type="button"
-                onClick={() => setActiveCat(cat.code)}
+                onClick={() => handleSelectCategory(cat.code)}
                 aria-pressed={active}
                 className={`m3-chip shrink-0 ${active ? "active" : ""}`}
               >
@@ -695,6 +988,10 @@ export default function CommodityPricesPage() {
             );
           })}
         </div>
+      </div>
+
+      {/* Sort + Chart Legend */}
+      <section aria-label="Pengurutan dan Legenda Harga" className="space-y-3">
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -801,169 +1098,40 @@ export default function CommodityPricesPage() {
               </button>
             </div>
           </div>
+        ) : isGroupedByCategory ? (
+          <div className="space-y-7">
+            {groupedSections.map((group) => (
+              <div
+                key={group.cat.code}
+                ref={(el) => {
+                  sectionRefs.current[group.cat.code] = el;
+                }}
+                data-category={group.cat.code}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2
+                    className="font-display text-sm sm:text-[15px] font-extrabold m-0"
+                    style={{ color: "var(--md-sys-color-on-surface)" }}
+                  >
+                    {group.cat.label}
+                  </h2>
+                  <span
+                    className="text-xs font-display font-bold num"
+                    style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                  >
+                    {group.rows.length} komoditas
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {group.rows.map(renderPriceCard)}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {visibleRows.map((item) => {
-              const catMeta = CATEGORY_MAP[item.category];
-              const anomaly = anomalyBadgeInfo(item.anomalyStatus);
-              const isUp = item.deltaPct >= 1;
-              const isDown = item.deltaPct <= -1;
-              const shopHref = item.firstStockId
-                ? `/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail&stockId=${encodeURIComponent(item.firstStockId)}`
-                : `/buyer?commodity=${encodeURIComponent(item.slug)}&view=detail`;
-
-              return (
-                <article
-                  key={item.slug}
-                  className="tonal-card !p-4 sm:!p-5 flex flex-col gap-3.5"
-                >
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- local commodity thumbnails */}
-                      <img
-                        src={item.imageUrl}
-                        alt={item.displayName}
-                        loading="lazy"
-                        className="w-12 h-12 rounded-[15px] object-cover shrink-0"
-                        style={{
-                          backgroundColor:
-                            "var(--md-sys-color-surface-container-highest)",
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <h2 className="font-display text-[15.5px] font-extrabold leading-snug m-0 truncate">
-                          {item.displayName}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <span
-                            className="px-2 py-0.5 rounded-full font-display text-[10.5px] font-bold"
-                            style={{
-                              backgroundColor:
-                                "var(--md-sys-color-surface-container-highest)",
-                              color: "var(--md-sys-color-on-surface-variant)",
-                            }}
-                          >
-                            {catMeta.label}
-                          </span>
-                          {anomaly ? (
-                            <span
-                              className={`px-2 py-0.5 rounded-full font-display text-[10.5px] font-bold ${anomaly.className}`}
-                            >
-                              {anomaly.label}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 7-Day Trend Delta Pill */}
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full font-display text-[11px] font-extrabold num shrink-0 ${
-                        isUp
-                          ? "m3-guard-yellow"
-                          : isDown
-                          ? "m3-guard-green"
-                          : ""
-                      }`}
-                      style={
-                        !isUp && !isDown
-                          ? {
-                              backgroundColor:
-                                "var(--md-sys-color-surface-container-high)",
-                              color: "var(--md-sys-color-on-surface-variant)",
-                            }
-                          : undefined
-                      }
-                      title="Perubahan harga petani dalam 7 hari terakhir"
-                    >
-                      {isUp ? (
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : isDown ? (
-                        <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Minus className="w-3 h-3" aria-hidden="true" />
-                      )}
-                      <span>
-                        {isUp
-                          ? `+${item.deltaPct}%`
-                          : isDown
-                          ? `${item.deltaPct}%`
-                          : "Stabil"}
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Price Snapshot Row */}
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 num">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span
-                        className="font-display text-xl font-extrabold"
-                        style={{ color: "var(--md-sys-color-primary)" }}
-                      >
-                        {formatRupiah(item.producerPrice)}
-                        <span
-                          className="text-xs font-medium ml-0.5"
-                          style={{
-                            color: "var(--md-sys-color-on-surface-variant)",
-                          }}
-                        >
-                          /kg
-                        </span>
-                      </span>
-                      {item.consumerPrice > item.producerPrice ? (
-                        <span
-                          className="text-xs line-through"
-                          style={{ color: "var(--md-sys-color-outline)" }}
-                        >
-                          Pasar {formatRupiah(item.consumerPrice)}/kg
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {item.savePct > 0 ? (
-                      <span className="pill-hemat">Hemat {item.savePct}%</span>
-                    ) : null}
-                  </div>
-
-                  {/* Interactive 7-Day Dual-Series Chart */}
-                  <CommodityPriceChart
-                    points={item.points}
-                    loading={loadingTrends && !item.hasLiveTrend}
-                  />
-
-                  {/* Card Footer */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <span
-                      className="text-xs num"
-                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                    >
-                      {item.stockCount > 0
-                        ? `${item.stockCount} stok petani · ${item.totalStockKg.toLocaleString("id-ID")} kg`
-                        : `Sentra ${catMeta.sentra.split(",")[0]}`}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setDetailRow(item)}
-                        className="m3-btn m3-btn-tonal m3-btn-sm"
-                      >
-                        <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Rincian</span>
-                      </button>
-                      <Link
-                        href={shopHref}
-                        className="m3-btn m3-btn-primary-tonal m3-btn-sm"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Lihat Stok</span>
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {visibleRows.map(renderPriceCard)}
           </div>
         )}
       </section>
