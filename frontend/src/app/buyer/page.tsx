@@ -37,9 +37,9 @@ import {
   DELIVERY_NOTE_PRESETS,
   SAVED_ADDRESSES,
   calcSavePct,
-  filterProducts,
   isValidCategory,
   normalizeSlug,
+  searchProducts,
   type MarketplaceProduct,
   type ProductFilterState,
 } from "@/lib/marketplace";
@@ -369,10 +369,15 @@ function BuyerMarketplaceContent() {
     () => ({ ...filters, query: searchQuery }),
     [filters, searchQuery]
   );
-  const visibleProducts = useMemo(
-    () => filterProducts(products, combinedFilters),
+  const { items: visibleProducts, suggestion: searchSuggestion } = useMemo(
+    () => searchProducts(products, combinedFilters),
     [products, combinedFilters]
   );
+
+  const applySuggestedQuery = (term: string) => {
+    setSearchQuery(term);
+    router.replace(`/buyer?q=${encodeURIComponent(term)}`, { scroll: false });
+  };
 
   const handleFilterChange = (next: Partial<ProductFilterState>) => {
     if (next.query !== undefined) setSearchQuery(next.query);
@@ -1916,6 +1921,20 @@ function BuyerMarketplaceContent() {
         <p className="m3-page-subtitle">
           Ada {visibleProducts.length} dari {products.length} hasil panen petani Jabar buat kamu
         </p>
+        {activeQuery && searchSuggestion ? (
+          <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-sm">
+            <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+              Mungkin maksud Anda:
+            </span>
+            <button
+              type="button"
+              onClick={() => applySuggestedQuery(searchSuggestion)}
+              className="m3-chip active cursor-pointer font-display font-bold"
+            >
+              {searchSuggestion}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div
@@ -1942,7 +1961,22 @@ function BuyerMarketplaceContent() {
             className="text-sm m-0"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Coba ubah filter kategori, standar mutu, atau kata pencarian Anda.
+            {activeQuery && searchSuggestion ? (
+              <>
+                Mungkin maksud Anda:{" "}
+                <button
+                  type="button"
+                  onClick={() => applySuggestedQuery(searchSuggestion)}
+                  className="bg-transparent border-none p-0 font-display font-extrabold underline underline-offset-2 cursor-pointer"
+                  style={{ color: "var(--md-sys-color-primary)" }}
+                >
+                  {searchSuggestion}
+                </button>
+                ?
+              </>
+            ) : (
+              "Coba ubah filter kategori, standar mutu, atau kata pencarian Anda."
+            )}
           </p>
           <button
             type="button"

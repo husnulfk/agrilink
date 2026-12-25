@@ -22,6 +22,7 @@ export interface ApiMeta {
   total?: number;
   total_items?: number;
   total_pages?: number;
+  suggestion?: string;
 }
 
 export interface ApiResponse<T> {

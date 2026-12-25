@@ -27,7 +27,7 @@ func (h *MarketplaceHandler) ListProducts(c *gin.Context) {
 	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
 	maxDist, _ := strconv.ParseFloat(c.Query("max_dist_km"), 64)
 
-	items, total, err := h.svc.ListProducts(c.Request.Context(), service.ProductFilter{
+	items, total, suggestion, err := h.svc.ListProducts(c.Request.Context(), service.ProductFilter{
 		Query:      c.Query("q"),
 		Category:   c.Query("category"),
 		Grade:      c.Query("grade"),
@@ -44,7 +44,7 @@ func (h *MarketplaceHandler) ListProducts(c *gin.Context) {
 		handleServiceError(c, err)
 		return
 	}
-	response.OKWithMeta(c, items, p.Page, p.Limit, total)
+	response.OKWithSearchMeta(c, items, p.Page, p.Limit, total, suggestion)
 }
 
 // GET /v1/marketplace/products/:stock_id

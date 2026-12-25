@@ -36,11 +36,19 @@ func (h *Modul1Handler) ListCommodities(c *gin.Context) {
 	response.OK(c, items)
 }
 
+func requireUserID(c *gin.Context, msg string) (string, bool) {
+	id := c.GetString(middleware.ContextUserIDKey)
+	if id == "" {
+		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", msg)
+		return "", false
+	}
+	return id, true
+}
+
 // POST /v1/farmer/stocks
 func (h *Modul1Handler) CreateFarmerStock(c *gin.Context) {
-	farmerID := c.GetString(middleware.ContextUserIDKey)
-	if farmerID == "" {
-		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas petani tidak ditemukan pada token")
+	farmerID, ok := requireUserID(c, "identitas petani tidak ditemukan pada token")
+	if !ok {
 		return
 	}
 
@@ -307,9 +315,8 @@ func (h *Modul1Handler) ListFarmerAllocations(c *gin.Context) {
 
 // POST /v1/buyer/smart-pool-search
 func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
-	buyerID := c.GetString(middleware.ContextUserIDKey)
-	if buyerID == "" {
-		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas pembeli tidak ditemukan pada token")
+	buyerID, ok := requireUserID(c, "identitas pembeli tidak ditemukan pada token")
+	if !ok {
 		return
 	}
 
@@ -345,9 +352,8 @@ func (h *Modul1Handler) SmartPoolSearch(c *gin.Context) {
 // POST /v1/buyer/orders
 // Audit 1.1: agreed_price_per_kg is intentionally NOT accepted from client; locked from package_id in DB.
 func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
-	buyerID := c.GetString(middleware.ContextUserIDKey)
-	if buyerID == "" {
-		response.Fail(c, http.StatusUnauthorized, "UNAUTHORIZED", "identitas pembeli tidak ditemukan pada token")
+	buyerID, ok := requireUserID(c, "identitas pembeli tidak ditemukan pada token")
+	if !ok {
 		return
 	}
 

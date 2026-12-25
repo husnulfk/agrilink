@@ -1,3 +1,4 @@
+import { commodityImage } from "@/components/StatusBadges";
 import type {
   Commodity,
   CommodityCategory,
@@ -27,7 +28,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Beras",
     subsector: "Tanaman Pangan",
     sentra: "Karawang, Indramayu, Subang, Cianjur",
-    img: "/images/beras-pangan.jpg",
+    img: "/images/beras-pangan.webp",
   },
   {
     code: "PALAWIJA",
@@ -35,7 +36,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Palawija",
     subsector: "Tanaman Pangan",
     sentra: "Cianjur, Sumedang, Garut, Majalengka",
-    img: "/images/jagung-manis.jpg",
+    img: "/images/jagung-manis.webp",
   },
   {
     code: "CABAI",
@@ -43,7 +44,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Cabai",
     subsector: "Hortikultura Sayuran",
     sentra: "Garut, Bandung Barat, Cianjur",
-    img: "/images/chili-harvest.jpg",
+    img: "/images/chili-harvest.webp",
   },
   {
     code: "SAYUR_DAUN",
@@ -51,7 +52,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Sayur Daun",
     subsector: "Hortikultura Sayuran",
     sentra: "Lembang, Bandung Barat, Cianjur, Garut",
-    img: "/images/kubis-hijau.jpg",
+    img: "/images/kubis-hijau.webp",
   },
   {
     code: "SAYUR",
@@ -59,7 +60,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Sayur Buah",
     subsector: "Hortikultura Sayuran",
     sentra: "Lembang, Bandung, Garut, Cianjur",
-    img: "/images/tomat-merah.jpg",
+    img: "/images/tomat-merah.webp",
   },
   {
     code: "UMBI",
@@ -67,7 +68,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Umbi",
     subsector: "Hortikultura Sayuran",
     sentra: "Majalengka, Cirebon, Garut, Bandung",
-    img: "/images/bawang-merah.jpg",
+    img: "/images/bawang-merah.webp",
   },
   {
     code: "REMPAH",
@@ -75,7 +76,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Rempah",
     subsector: "Biofarmaka & Rempah",
     sentra: "Lembang, Garut, Sumedang, Cianjur",
-    img: "/images/jahe-rempah.jpg",
+    img: "/images/jahe-rempah.webp",
   },
   {
     code: "BUAH",
@@ -83,7 +84,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Buah Harian",
     subsector: "Buah-buahan Tahunan",
     sentra: "Cianjur, Garut, Bogor, Sukabumi",
-    img: "/images/pisang-ambon.jpg",
+    img: "/images/pisang-ambon.webp",
   },
   {
     code: "BUAH_MUSIM",
@@ -91,7 +92,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Buah Unggulan",
     subsector: "Buah-buahan Tahunan",
     sentra: "Indramayu, Sumedang, Tasikmalaya, Garut",
-    img: "/images/mangga-gedong.jpg",
+    img: "/images/mangga-gedong.webp",
   },
   {
     code: "KOPI_TEH",
@@ -99,7 +100,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Kopi & Teh",
     subsector: "Perkebunan Dataran Tinggi",
     sentra: "Bandung Selatan, Garut, Cianjur, Sukabumi",
-    img: "/images/teh-jabar.jpg",
+    img: "/images/teh-jabar.webp",
   },
   {
     code: "KELAPA_GULA",
@@ -107,7 +108,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Kelapa & Tebu",
     subsector: "Perkebunan",
     sentra: "Tasikmalaya, Pangandaran, Cirebon, Subang",
-    img: "/images/kelapa-jabar.jpg",
+    img: "/images/kelapa-jabar.webp",
   },
   {
     code: "PERKEBUNAN",
@@ -115,7 +116,7 @@ export const JABAR_CATEGORIES: CategoryMeta[] = [
     shortLabel: "Perkebunan",
     subsector: "Perkebunan",
     sentra: "Garut, Sumedang, Majalengka, Subang",
-    img: "/images/tembakau-jabar.jpg",
+    img: "/images/tembakau-jabar.webp",
   },
 ];
 
@@ -349,7 +350,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Petik pagi jam 04.00 - 06.00 WIB",
     facility: "Gudang teduh berventilasi dan sortir mutu harian",
     bio: "Kelompok tani hortikultura dataran tinggi Lembang dengan 12 petani binaan. Fokus memasok cabai, tomat, dan sayuran segar langsung untuk katering dan restoran di Bandung Raya.",
-    img: "/images/farmer-portrait.jpg",
+    img: "/images/farmer-portrait.webp",
   },
   frm_kbb_019: {
     id: "frm_kbb_019",
@@ -363,7 +364,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Petik pagi jam 05.00 - 07.00 WIB",
     facility: "Ruang pendingin pascapanen 10 derajat",
     bio: "Gabungan kelompok tani sayuran buah dan cabai di Pangalengan dengan standar kematangan 85 persen agar tahan simpan di dapur usaha.",
-    img: "/images/hero-lembang.jpg",
+    img: "/images/hero-lembang.webp",
   },
   frm_mjl_005: {
     id: "frm_mjl_005",
@@ -377,7 +378,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Panen dan jemur askip terjadwal",
     facility: "Lantai jemur beratap dan gudang kering",
     bio: "Sentra bawang merah kering askip kadar air rendah di Majalengka untuk pasokan dapur kuliner dan katering.",
-    img: "/images/aerial-plots.jpg",
+    img: "/images/aerial-plots.webp",
   },
   frm_grt_008: {
     id: "frm_grt_008",
@@ -391,7 +392,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Panen terjadwal H-1 pengiriman",
     facility: "Sortir ukuran AB dan karung jaring berventilasi",
     bio: "Pemasok kentang Granola dan cabai dataran tinggi Cisurupan Garut dengan kapasitas stok rutin mingguan.",
-    img: "/images/farmer-portrait.jpg",
+    img: "/images/farmer-portrait.webp",
   },
   frm_krw_001: {
     id: "frm_krw_001",
@@ -405,7 +406,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Penggilingan & pengemasan harian",
     facility: "Lantai jemur mekanis & penggilingan padi terpadu",
     bio: "Gabungan kelompok tani padi lumbung beras Karawang memasok Beras Medium Jabar dan Gabah Kering Giling langsung untuk katering dan UMKM.",
-    img: "/images/gabah-padi.jpg",
+    img: "/images/gabah-padi.webp",
   },
   frm_cjr_001: {
     id: "frm_cjr_001",
@@ -419,7 +420,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Panen pagi jam 05.00 - 07.00 WIB",
     facility: "Gudang pemeraman buah & sortir sisir pisang",
     bio: "Sentra buah tahunan Cianjur pemasok Pisang Ambon, alpukat, dan sayuran dataran tinggi segar langsung dari kebun.",
-    img: "/images/pisang-ambon.jpg",
+    img: "/images/pisang-ambon.webp",
   },
   frm_idm_001: {
     id: "frm_idm_001",
@@ -433,7 +434,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Petik matang pohon terjadwal",
     facility: "Rumah kemas krat buah berventilasi",
     bio: "Kelompok petani buah pantura Indramayu spesialis Mangga Gedong Gincu manis aromatik untuk restoran dan hotel.",
-    img: "/images/mangga-gedong.jpg",
+    img: "/images/mangga-gedong.webp",
   },
   frm_tsm_001: {
     id: "frm_tsm_001",
@@ -447,7 +448,7 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     harvestWindow: "Panen & olah pascapanen terjadwal",
     facility: "Rumah jemur kopi, pengeringan teh, & gudang kelapa",
     bio: "Koperasi perkebunan rakyat dataran tinggi dan selatan Priangan memasok Kopi Arabika Java Preanger, Teh Hijau Preanger, dan Kelapa Tua Segar.",
-    img: "/images/teh-jabar.jpg",
+    img: "/images/teh-jabar.webp",
   },
 };
 
@@ -490,7 +491,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Pedas dan warnanya bagus untuk bumbu dasar, pengiriman tepat jam 06.00 WIB.",
       },
     ],
-    img: "/images/chili-harvest.jpg",
+    img: "/images/chili-harvest.webp",
     bg: "#FBE5E1",
     bgDark: "#341E1B",
   },
@@ -526,7 +527,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Tomat keras dan segar, tahan simpan di chiller sampai seminggu.",
       },
     ],
-    img: "/images/tomat-merah.jpg",
+    img: "/images/tomat-merah.webp",
     bg: "#FCE9E3",
     bgDark: "#33201B",
   },
@@ -562,7 +563,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Kering dan tidak kopong, rendemen gorengnya tinggi.",
       },
     ],
-    img: "/images/bawang-merah.jpg",
+    img: "/images/bawang-merah.webp",
     bg: "#F3E6F0",
     bgDark: "#2C1E2B",
   },
@@ -598,7 +599,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Ukuran rata dan minim cacat, sangat hemat waktu kupas di dapur.",
       },
     ],
-    img: "/images/kentang-granola.jpg",
+    img: "/images/kentang-granola.webp",
     bg: "#F5ECD8",
     bgDark: "#2D271C",
   },
@@ -634,7 +635,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Rawitnya segar dan pedas mantap, harga jauh lebih stabil dari pasar induk.",
       },
     ],
-    img: "/images/cabai-rawit-merah.jpg",
+    img: "/images/cabai-rawit-merah.webp",
     bg: "#FCE6DC",
     bgDark: "#332018",
   },
@@ -670,7 +671,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Nasi pulen dan wangi, tidak banyak menir, sangat hemat untuk porsi katering.",
       },
     ],
-    img: "/images/beras-pangan.jpg",
+    img: "/images/beras-pangan.webp",
     bg: "#F6EFE0",
     bgDark: "#2E281C",
   },
@@ -706,7 +707,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Sisir utuh mulus, matang seragam pas untuk pencuci mulut prasmanan.",
       },
     ],
-    img: "/images/pisang-ambon.jpg",
+    img: "/images/pisang-ambon.webp",
     bg: "#FAF2D8",
     bgDark: "#302B1A",
   },
@@ -742,7 +743,7 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
         text: "Kadar air stabil dan defect sangat minim, cocok untuk house blend kafe.",
       },
     ],
-    img: "/images/kopi-arabika.jpg",
+    img: "/images/kopi-arabika.webp",
     bg: "#EFE6DE",
     bgDark: "#2B221D",
   },
@@ -934,63 +935,7 @@ export function buildCatalogProducts(
               text: "Mutu segar dan pengiriman tepat waktu dari sentra Jawa Barat.",
             },
           ],
-          img:
-            apiItem?.image_url ||
-            (slug.includes("beras")
-              ? "/images/beras-pangan.jpg"
-              : slug.includes("gabah") || slug.includes("padi")
-              ? "/images/gabah-padi.jpg"
-              : slug.includes("rawit")
-              ? "/images/cabai-rawit-merah.jpg"
-              : slug.includes("cabai")
-              ? "/images/chili-harvest.jpg"
-              : slug.includes("tomat")
-              ? "/images/tomat-merah.jpg"
-              : slug.includes("bawang_daun")
-              ? "/images/bawang-daun.jpg"
-              : slug.includes("bawang")
-              ? "/images/bawang-merah.jpg"
-              : slug.includes("kentang")
-              ? "/images/kentang-granola.jpg"
-              : slug.includes("kubis")
-              ? "/images/kubis-hijau.jpg"
-              : slug.includes("sawi") || slug.includes("petsai")
-              ? "/images/sawi-petsai.jpg"
-              : slug.includes("wortel")
-              ? "/images/wortel-lembang.jpg"
-              : slug.includes("ketimun") || slug.includes("timun")
-              ? "/images/ketimun-segar.jpg"
-              : slug.includes("jagung")
-              ? "/images/jagung-manis.jpg"
-              : slug.includes("ubi")
-              ? "/images/ubi-cilembu.jpg"
-              : slug.includes("jahe")
-              ? "/images/jahe-rempah.jpg"
-              : slug.includes("kunyit")
-              ? "/images/kunyit-rempah.jpg"
-              : slug.includes("pisang")
-              ? "/images/pisang-ambon.jpg"
-              : slug.includes("jeruk")
-              ? "/images/jeruk-siam.jpg"
-              : slug.includes("pepaya")
-              ? "/images/pepaya-segar.jpg"
-              : slug.includes("mangga")
-              ? "/images/mangga-gedong.jpg"
-              : slug.includes("alpukat")
-              ? "/images/alpukat-mentega.jpg"
-              : slug.includes("manggis")
-              ? "/images/manggis-jabar.jpg"
-              : slug.includes("kopi")
-              ? "/images/kopi-arabika.jpg"
-              : slug.includes("teh")
-              ? "/images/teh-jabar.jpg"
-              : slug.includes("kelapa")
-              ? "/images/kelapa-jabar.jpg"
-              : slug.includes("tebu")
-              ? "/images/tebu-cirebon.jpg"
-              : slug.includes("tembakau")
-              ? "/images/tembakau-jabar.jpg"
-              : "/images/produce-crates.jpg"),
+          img: apiItem?.image_url || commodityImage(slug),
           bg: "#E4F3E7",
           bgDark: "#1B2E20",
         };
@@ -1016,43 +961,246 @@ export function calcSavePct(product: Pick<MarketplaceProduct, "price" | "market"
   return Math.round(((product.market - product.price) / product.market) * 100);
 }
 
-export function filterProducts(
+interface VocabEntry {
+  freq: number;
+  isPrimary: boolean;
+}
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[_\-/,.\(\)]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitUniqueWords(...fields: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const f of fields) {
+    for (const w of f.split(" ")) {
+      if (w && !seen.has(w)) {
+        seen.add(w);
+        out.push(w);
+      }
+    }
+  }
+  return out;
+}
+
+function damerauLevenshtein(a: string, b: string): number {
+  const la = a.length;
+  const lb = b.length;
+  if (la === 0) return lb;
+  if (lb === 0) return la;
+
+  const dp: number[][] = Array.from({ length: la + 1 }, (_, i) => {
+    const row = new Array<number>(lb + 1).fill(0);
+    row[0] = i;
+    return row;
+  });
+  for (let j = 0; j <= lb; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let m = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        m = Math.min(m, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = m;
+    }
+  }
+  return dp[la][lb];
+}
+
+function allTokensPrefixMatch(tokens: string[], words: string[]): boolean {
+  return tokens.every((tok) => words.some((w) => w.startsWith(tok)));
+}
+
+function allTokensFuzzyMatch(tokens: string[], words: string[]): boolean {
+  return tokens.every((tok) =>
+    words.some((w) => {
+      if (w.startsWith(tok) || w.includes(tok)) return true;
+      if (tok.length < 3) return false;
+      const maxDist = tok.length >= 6 ? 2 : 1;
+      return damerauLevenshtein(tok, w) <= maxDist;
+    })
+  );
+}
+
+function scoreProduct(p: MarketplaceProduct, qNorm: string, qTokens: string[]): number {
+  const nameNorm = normalizeSearchText(p.name);
+  const shortNorm = normalizeSearchText(p.short || "");
+  const slugNorm = normalizeSearchText(p.slug || "");
+  const originNorm = normalizeSearchText(p.origin);
+  const farmerNorm = normalizeSearchText(p.farmerName);
+
+  if (nameNorm === qNorm || slugNorm === qNorm || (shortNorm && shortNorm === qNorm)) {
+    return 100;
+  }
+  if (
+    nameNorm.startsWith(qNorm) ||
+    slugNorm.startsWith(qNorm) ||
+    (shortNorm && shortNorm.startsWith(qNorm))
+  ) {
+    return 85;
+  }
+
+  const primaryWords = splitUniqueWords(nameNorm, slugNorm, shortNorm);
+  const allWords = splitUniqueWords(nameNorm, slugNorm, shortNorm, originNorm, farmerNorm);
+
+  if (allTokensPrefixMatch(qTokens, primaryWords)) return 75;
+  if (allTokensPrefixMatch(qTokens, allWords)) return 70;
+  if (
+    nameNorm.includes(qNorm) ||
+    slugNorm.includes(qNorm) ||
+    (shortNorm && shortNorm.includes(qNorm))
+  ) {
+    return 60;
+  }
+  if (originNorm.includes(qNorm) || farmerNorm.includes(qNorm)) return 45;
+  if (allTokensFuzzyMatch(qTokens, allWords)) return 30;
+  return 0;
+}
+
+function buildSearchVocab(products: MarketplaceProduct[]): Map<string, VocabEntry> {
+  const vocab = new Map<string, VocabEntry>();
+  const add = (raw: string, isPrimary: boolean) => {
+    for (const w of normalizeSearchText(raw).split(" ")) {
+      if (w.length < 3) continue;
+      const cur = vocab.get(w);
+      if (cur) {
+        cur.freq += 1;
+        if (isPrimary) cur.isPrimary = true;
+      } else {
+        vocab.set(w, { freq: 1, isPrimary });
+      }
+    }
+  };
+  for (const p of products) {
+    add(p.name, true);
+    add(p.slug || "", true);
+    add(p.short || "", true);
+    add(p.origin, false);
+    add(p.farmerName, false);
+  }
+  return vocab;
+}
+
+function suggestQuery(
+  qNorm: string,
+  qTokens: string[],
+  vocab: Map<string, VocabEntry>
+): string | null {
+  let changed = false;
+  const suggested = qTokens.map((tok) => {
+    if (tok.length < 3 || vocab.has(tok)) return tok;
+
+    // 1. Prefer prefix completion (e.g. "bera" -> "beras").
+    let best = "";
+    let bestEntry: VocabEntry | null = null;
+    for (const [w, e] of vocab) {
+      if (w === tok || !w.startsWith(tok)) continue;
+      const better =
+        !bestEntry ||
+        (e.isPrimary && !bestEntry.isPrimary) ||
+        (e.isPrimary === bestEntry.isPrimary && w.length < best.length) ||
+        (e.isPrimary === bestEntry.isPrimary && w.length === best.length && e.freq > bestEntry.freq);
+      if (better) {
+        best = w;
+        bestEntry = e;
+      }
+    }
+
+    // 2. Fallback to Damerau-Levenshtein typo correction (e.g. "brras" -> "beras").
+    if (!best) {
+      const maxDist = tok.length >= 5 ? 2 : 1;
+      let bestDist = maxDist + 1;
+      for (const [w, e] of vocab) {
+        const d = damerauLevenshtein(tok, w);
+        if (d <= 0 || d > maxDist) continue;
+        if (tok.length <= 4 && d > 1 && tok[0] !== w[0]) continue;
+        if (tok.length === 5 && d === 2 && tok[0] !== w[0]) continue;
+        const better =
+          !bestEntry ||
+          d < bestDist ||
+          (d === bestDist && e.isPrimary && !bestEntry.isPrimary) ||
+          (d === bestDist && e.isPrimary === bestEntry.isPrimary && e.freq > bestEntry.freq);
+        if (better) {
+          best = w;
+          bestEntry = e;
+          bestDist = d;
+        }
+      }
+    }
+
+    if (best) {
+      changed = true;
+      return best;
+    }
+    return tok;
+  });
+
+  if (!changed) return null;
+  const joined = suggested.join(" ");
+  return joined === qNorm ? null : joined;
+}
+
+export function searchProducts(
   products: MarketplaceProduct[],
   filters: ProductFilterState
-): MarketplaceProduct[] {
-  const q = filters.query.trim().toLowerCase();
-  let res = products.filter((p) => {
-    if (
-      q &&
-      !p.name.toLowerCase().includes(q) &&
-      !p.origin.toLowerCase().includes(q) &&
-      !p.farmerName.toLowerCase().includes(q)
-    ) {
-      return false;
-    }
-    if (filters.fCat !== "ALL" && p.cat !== filters.fCat) return false;
+): { items: MarketplaceProduct[]; suggestion: string | null } {
+  const qNorm = normalizeSearchText(filters.query);
+  const qTokens = qNorm ? qNorm.split(" ") : [];
+
+  const matches: Array<{ product: MarketplaceProduct; score: number }> = [];
+  for (const p of products) {
+    if (filters.fCat !== "ALL" && p.cat !== filters.fCat) continue;
     if (
       filters.fGrade !== "ALL" &&
       (p.qualityGrade || "GRADE_A") !== filters.fGrade
     ) {
-      return false;
+      continue;
     }
-    if (filters.fHarvest !== "ALL" && p.harvestKey !== filters.fHarvest) return false;
-    if (filters.fPrice === "UNDER15" && p.price >= 15000) return false;
+    if (filters.fHarvest !== "ALL" && p.harvestKey !== filters.fHarvest) continue;
+    if (filters.fPrice === "UNDER15" && p.price >= 15000) continue;
     if (filters.fPrice === "MID15_25" && (p.price < 15000 || p.price > 25000)) {
-      return false;
+      continue;
     }
-    if (filters.fPrice === "OVER25" && p.price <= 25000) return false;
-    if (p.distKm > filters.fDist) return false;
-    return true;
-  });
+    if (filters.fPrice === "OVER25" && p.price <= 25000) continue;
+    if (p.distKm > filters.fDist) continue;
+
+    if (!qNorm) {
+      matches.push({ product: p, score: 0 });
+      continue;
+    }
+    const score = scoreProduct(p, qNorm, qTokens);
+    if (score > 0) matches.push({ product: p, score });
+  }
 
   if (filters.fSort === "CHEAPEST") {
-    res = [...res].sort((a, b) => a.price - b.price);
+    matches.sort((a, b) => a.product.price - b.product.price);
   } else if (filters.fSort === "NEAREST") {
-    res = [...res].sort((a, b) => a.distKm - b.distKm);
+    matches.sort((a, b) => a.product.distKm - b.product.distKm);
+  } else if (qNorm) {
+    matches.sort((a, b) => b.score - a.score);
   }
-  return res;
+
+  const suggestion =
+    qTokens.length > 0 ? suggestQuery(qNorm, qTokens, buildSearchVocab(products)) : null;
+
+  return {
+    items: matches.map((m) => m.product),
+    suggestion,
+  };
+}
+
+export function filterProducts(
+  products: MarketplaceProduct[],
+  filters: ProductFilterState
+): MarketplaceProduct[] {
+  return searchProducts(products, filters).items;
 }
 
 export function countActiveFilters(filters: ProductFilterState): number {

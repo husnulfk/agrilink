@@ -8,10 +8,11 @@ import (
 )
 
 type Meta struct {
-	Page       int   `json:"page"`
-	Limit      int   `json:"limit"`
-	TotalItems int64 `json:"total_items"`
-	TotalPages int   `json:"total_pages"`
+	Page       int    `json:"page"`
+	Limit      int    `json:"limit"`
+	TotalItems int64  `json:"total_items"`
+	TotalPages int    `json:"total_pages"`
+	Suggestion string `json:"suggestion,omitempty"`
 }
 
 type SuccessEnvelope struct {
@@ -34,6 +35,10 @@ func OK(c *gin.Context, data any) {
 }
 
 func OKWithMeta(c *gin.Context, data any, page, limit int, total int64) {
+	OKWithSearchMeta(c, data, page, limit, total, "")
+}
+
+func OKWithSearchMeta(c *gin.Context, data any, page, limit int, total int64, suggestion string) {
 	totalPages := int(math.Ceil(float64(total) / float64(limit)))
 	c.JSON(http.StatusOK, SuccessEnvelope{
 		Status: "success",
@@ -43,6 +48,7 @@ func OKWithMeta(c *gin.Context, data any, page, limit int, total int64) {
 			Limit:      limit,
 			TotalItems: total,
 			TotalPages: totalPages,
+			Suggestion: suggestion,
 		},
 	})
 }

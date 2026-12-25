@@ -4,27 +4,27 @@ import React, { useEffect, useState } from "react";
 
 const BG_SLIDES = [
   {
-    src: "/images/auth/login-bg-1.jpg",
+    src: "/images/auth/login-bg-1.webp",
     alt: "Petani merawat padi di lahan pertanian Jawa Barat",
     pos: "center 32%",
   },
   {
-    src: "/images/auth/login-bg-2.jpg",
+    src: "/images/auth/login-bg-2.webp",
     alt: "Panen cabai bersama petani Jawa Barat",
     pos: "center 24%",
   },
   {
-    src: "/images/auth/login-bg-3.jpg",
+    src: "/images/auth/login-bg-3.webp",
     alt: "Penanaman bibit padi bersama di sawah Jawa Barat",
     pos: "center 22%",
   },
   {
-    src: "/images/auth/login-bg-4.jpg",
+    src: "/images/auth/login-bg-4.webp",
     alt: "Koperasi Desa Kelurahan Merah Putih di tengah sawah",
     pos: "center 45%",
   },
   {
-    src: "/images/auth/login-bg-5.jpg",
+    src: "/images/auth/login-bg-5.webp",
     alt: "Panggung pertanian terasering Jawa Barat",
     pos: "center 26%",
   },
@@ -57,6 +57,8 @@ export function AuthBackgroundCarousel() {
               key={slide.src}
               src={slide.src}
               alt={slide.alt}
+              loading={idx === 0 ? "eager" : "lazy"}
+              decoding="async"
               className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-[1200ms] ease-out ${
                 isActive ? "opacity-100 m3-kenburns" : "opacity-0"
               }`}

@@ -31,7 +31,7 @@ import { getUserAvatar } from "@/lib/activity";
 import { BrandLogo } from "@/components/BrandLogo";
 import { formatDateIndo } from "@/components/StatusBadges";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
-import type { MarketplaceProduct } from "@/lib/marketplace";
+import { searchProducts, type MarketplaceProduct } from "@/lib/marketplace";
 import type { NotificationItem, UserRole } from "@/types/api";
 
 export type ShellAccessMode =
@@ -313,18 +313,28 @@ export function AppShell({
     !loading &&
     (!user || (requiredRole !== "ANY" && user.role !== requiredRole));
 
-  // Real-time search hits for instant dropdown
-  const instantHits = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return products
-      .filter((p) =>
-        `${p.name} ${p.farmerName} ${p.origin} ${p.cat}`
-          .toLowerCase()
-          .includes(q)
-      )
-      .slice(0, 5);
+  // Real-time search hits & suggestion for instant dropdown
+  const { items: instantHits, suggestion: searchSuggestion } = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return { items: [] as MarketplaceProduct[], suggestion: null };
+    const res = searchProducts(products, {
+      query: q,
+      fCat: "ALL",
+      fGrade: "ALL",
+      fHarvest: "ALL",
+      fPrice: "ALL",
+      fDist: 9999,
+      fSort: "RELEVANCE",
+    });
+    return { items: res.items.slice(0, 5), suggestion: res.suggestion };
   }, [products, searchQuery]);
+
+  const navigateToSearch = (term: string) => {
+    const clean = term.trim();
+    setSearchQuery(clean);
+    setSearchFocused(false);
+    router.push(clean ? `/buyer?q=${encodeURIComponent(clean)}` : "/buyer");
+  };
 
   const markAllRead = () => {
     setNotifs((prev) => prev.map((n) => ({ ...n, is_read: true })));
@@ -348,22 +358,12 @@ export function AppShell({
   };
 
   const handleOpenHit = (p: MarketplaceProduct) => {
-    setSearchFocused(false);
-    const qs = new URLSearchParams({
-      commodity: p.slug,
-      view: "detail",
-    });
-    if (p.stockId) qs.set("stockId", p.stockId);
-    router.push(`/buyer?${qs.toString()}`);
+    navigateToSearch(p.name);
   };
 
   const handleSearchSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setSearchFocused(false);
-    const trimmed = searchQuery.trim();
-    if (pathname !== "/buyer") {
-      router.push(trimmed ? `/buyer?q=${encodeURIComponent(trimmed)}` : "/buyer");
-    }
+    navigateToSearch(searchQuery);
   };
 
   const railTabs = !user
@@ -1003,6 +1003,24 @@ export function AppShell({
                       boxShadow: "var(--m3-elev-3)",
                     }}
                   >
+                    {searchSuggestion ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateToSearch(searchSuggestion)}
+                        className="w-full py-2 px-3 rounded-[14px] text-left text-xs border-none cursor-pointer transition-colors hover:bg-[var(--md-sys-color-surface-container-lowest)]"
+                        style={{
+                          backgroundColor:
+                            "var(--md-sys-color-primary-container)",
+                          color: "var(--md-sys-color-on-primary-container)",
+                        }}
+                      >
+                        Mungkin maksud Anda:{" "}
+                        <strong className="font-display font-extrabold underline underline-offset-2">
+                          {searchSuggestion}
+                        </strong>
+                        ?
+                      </button>
+                    ) : null}
                     {instantHits.length > 0 ? (
                       <>
                         {instantHits.map((p) => (
@@ -1041,12 +1059,7 @@ export function AppShell({
                         ))}
                         <button
                           type="button"
-                          onClick={() => {
-                            setSearchFocused(false);
-                            router.push(
-                              `/buyer?q=${encodeURIComponent(searchQuery.trim())}`
-                            );
-                          }}
+                          onClick={() => navigateToSearch(searchQuery)}
                           className="w-full py-2.5 px-3 rounded-[14px] text-center font-display text-xs font-bold border-none cursor-pointer"
                           style={{
                             backgroundColor:

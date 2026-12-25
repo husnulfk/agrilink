@@ -199,8 +199,10 @@ export default function LandingPage() {
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- full-bleed hero image */}
         <img
-          src="/images/hero-lembang.jpg"
+          src="/images/hero-lembang.webp"
           alt="Terasering pertanian Jawa Barat"
+          fetchPriority="high"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div

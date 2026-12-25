@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 	"time"
 
@@ -127,8 +126,8 @@ func (s *MarketplaceService) ListFAQs() []FAQItem {
 	}
 }
 
-// ListProducts returns filtered, sorted marketplace listings with batch-loaded farmer/price/rating metadata.
-func (s *MarketplaceService) ListProducts(ctx context.Context, f ProductFilter) ([]ProductCardView, int64, error) {
+// ListProducts returns filtered, ranked marketplace listings with batch-loaded farmer/price/rating metadata and optional query suggestion.
+func (s *MarketplaceService) ListProducts(ctx context.Context, f ProductFilter) ([]ProductCardView, int64, string, error) {
 	q := s.db.WithContext(ctx).Model(&model.FarmerStock{}).
 		Where("available_volume_kg > 0 AND pool_status IN ?", []string{model.PoolStatusActive, model.PoolStatusPartial})
 	if f.FarmerID != "" {
@@ -137,29 +136,29 @@ func (s *MarketplaceService) ListProducts(ctx context.Context, f ProductFilter) 
 
 	var stocks []model.FarmerStock
 	if err := q.Order("harvest_date ASC, created_at DESC").Find(&stocks).Error; err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	if len(stocks) == 0 {
-		return []ProductCardView{}, 0, nil
+		return []ProductCardView{}, 0, "", nil
 	}
 
 	cards, err := s.hydrateProductCards(ctx, stocks, f.Lat, f.Lng)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 
-	filtered := FilterAndSortProducts(cards, f)
+	filtered, suggestion := SearchProducts(cards, f)
 	total := int64(len(filtered))
 
 	start := f.Pagination.Offset()
 	if start >= len(filtered) {
-		return []ProductCardView{}, total, nil
+		return []ProductCardView{}, total, suggestion, nil
 	}
 	end := start + f.Pagination.Limit
 	if end > len(filtered) {
 		end = len(filtered)
 	}
-	return filtered[start:end], total, nil
+	return filtered[start:end], total, suggestion, nil
 }
 
 // GetProductDetail returns a single product card with buyer reviews and 7-day price trend.
@@ -548,62 +547,7 @@ func ClassifyHarvestWindow(harvestDate time.Time, nowWIB time.Time) (string, str
 
 // FilterAndSortProducts applies the M3 multi-filter bar (query, category, harvest, price range, max distance, sort).
 func FilterAndSortProducts(cards []ProductCardView, f ProductFilter) []ProductCardView {
-	q := strings.ToLower(strings.TrimSpace(f.Query))
-	cat := strings.ToUpper(strings.TrimSpace(f.Category))
-	grade := strings.ToUpper(strings.TrimSpace(f.Grade))
-	harv := strings.ToUpper(strings.TrimSpace(f.Harvest))
-	priceRange := strings.ToUpper(strings.TrimSpace(f.PriceRange))
-	sortBy := strings.ToUpper(strings.TrimSpace(f.Sort))
-	hasCoords := f.Lat != 0 || f.Lng != 0
-	maxDist := f.MaxDistKm
-	if hasCoords && maxDist <= 0 {
-		maxDist = MaxPoolingRadiusKm
-	}
-
-	out := make([]ProductCardView, 0, len(cards))
-	for _, p := range cards {
-		if q != "" {
-			if !strings.Contains(strings.ToLower(p.Name), q) &&
-				!strings.Contains(strings.ToLower(p.Commodity), q) &&
-				!strings.Contains(strings.ToLower(p.Origin), q) {
-				continue
-			}
-		}
-		if cat != "" && cat != "ALL" && p.Category != cat {
-			continue
-		}
-		if grade != "" && grade != "ALL" && p.QualityGrade != grade {
-			continue
-		}
-		if harv != "" && harv != "ALL" && p.HarvestKey != harv {
-			continue
-		}
-		switch priceRange {
-		case "UNDER15":
-			if p.PricePerKg >= 15000 {
-				continue
-			}
-		case "MID15_25":
-			if p.PricePerKg < 15000 || p.PricePerKg > 25000 {
-				continue
-			}
-		case "OVER25":
-			if p.PricePerKg <= 25000 {
-				continue
-			}
-		}
-		if hasCoords && maxDist > 0 && p.DistKm > maxDist {
-			continue
-		}
-		out = append(out, p)
-	}
-
-	switch sortBy {
-	case "CHEAPEST":
-		sort.SliceStable(out, func(i, j int) bool { return out[i].PricePerKg < out[j].PricePerKg })
-	case "NEAREST":
-		sort.SliceStable(out, func(i, j int) bool { return out[i].DistKm < out[j].DistKm })
-	}
+	out, _ := SearchProducts(cards, f)
 	return out
 }
 

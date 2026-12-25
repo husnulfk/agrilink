@@ -370,7 +370,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           harvestWindow: "Petik pagi jam 04.00 - 06.00 WIB",
           facility: "Sortir mutu kelompok tani",
           bio: `Pemasok langsung ${lp.commodity} dari ${lp.origin}.`,
-          img: "/images/farmer-portrait.jpg",
+          img: "/images/farmer-portrait.webp",
           ...farmOverrides[lp.farmer_id],
         };
       }
@@ -419,7 +419,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               origin: lp.origin || fallback?.origin || "Jawa Barat",
               distKm: typeof lp.dist_km === "number" && lp.dist_km > 0 ? lp.dist_km : fallback?.distKm || 12,
               description: lp.description || ov?.description || fallback?.description || "",
-              img: lp.image_url || ov?.img || fallback?.img || "/images/produce-crates.jpg",
+              img: lp.image_url || ov?.img || fallback?.img || "/images/produce-crates.webp",
               farmerId: lp.farmer_id || fallback?.farmerId || "frm_kbb_014",
               farmerName: lp.farmer_name || fallback?.farmerName || "Petani Mitra",
               farmerRating: lp.farmer_rating || fallback?.farmerRating || 4.9,

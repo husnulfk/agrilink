@@ -45,11 +45,11 @@ export interface AccordionGalleryProps {
 }
 
 const DEFAULT_ITEMS: AccordionGalleryItem[] = [
-  { image: '/images/beras-pangan.jpg', label: 'Beras & Gabah', link: '/buyer?cat=PANGAN' },
-  { image: '/images/chili-harvest.jpg', label: 'Cabai & Pedas', link: '/buyer?cat=CABAI' },
-  { image: '/images/tomat-merah.jpg', label: 'Sayur Buah & Akar', link: '/buyer?cat=SAYUR' },
-  { image: '/images/pisang-ambon.jpg', label: 'Buah Harian', link: '/buyer?cat=BUAH' },
-  { image: '/images/teh-jabar.jpg', label: 'Kopi & Teh', link: '/buyer?cat=KOPI_TEH' }
+  { image: '/images/beras-pangan.webp', label: 'Beras & Gabah', link: '/buyer?cat=PANGAN' },
+  { image: '/images/chili-harvest.webp', label: 'Cabai & Pedas', link: '/buyer?cat=CABAI' },
+  { image: '/images/tomat-merah.webp', label: 'Sayur Buah & Akar', link: '/buyer?cat=SAYUR' },
+  { image: '/images/pisang-ambon.webp', label: 'Buah Harian', link: '/buyer?cat=BUAH' },
+  { image: '/images/teh-jabar.webp', label: 'Kopi & Teh', link: '/buyer?cat=KOPI_TEH' }
 ];
 
 const AccordionGallery = ({
@@ -341,7 +341,7 @@ const AccordionGallery = ({
                 }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- accordion gallery category cover */}
-                <img src={item.image} alt={item.alt || item.label || ''} draggable={false} />
+                <img src={item.image} alt={item.alt || item.label || ''} loading="lazy" decoding="async" draggable={false} />
               </span>
               <span className="ag-panel__overlay" aria-hidden="true" />
             </span>

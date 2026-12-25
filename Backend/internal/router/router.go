@@ -31,6 +31,13 @@ type Dependencies struct {
 	MediaHandler       *handler.MediaHandler
 }
 
+func cacheControl(value string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", value)
+		c.Next()
+	}
+}
+
 // New constructs and configures the Gin HTTP engine with security headers, RBAC, and versioned routes.
 func New(deps Dependencies) *gin.Engine {
 	if deps.Config.App.Env == "production" {
@@ -52,12 +59,11 @@ func New(deps Dependencies) *gin.Engine {
 	// Serve uploaded media files with long-lived immutable caching (avatars use ?v=timestamp cache-busters)
 	if deps.Config.Media.UploadDir != "" {
 		uploads := r.Group("/uploads")
-		uploads.Use(func(c *gin.Context) {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-			c.Next()
-		})
+		uploads.Use(cacheControl("public, max-age=31536000, immutable"))
 		uploads.Static("/", deps.Config.Media.UploadDir)
 	}
+
+	publicRefCache := cacheControl("public, max-age=60, stale-while-revalidate=300")
 
 	v1 := r.Group("/v1")
 
@@ -94,7 +100,7 @@ func New(deps Dependencies) *gin.Engine {
 	// Versioned API v1 Modul 1 routes protected by strict JWT + RBAC
 	if deps.Modul1Handler != nil {
 		// Public master commodity catalog for frontend dropdowns (Audit 3.2)
-		v1.GET("/commodities", deps.Modul1Handler.ListCommodities)
+		v1.GET("/commodities", publicRefCache, deps.Modul1Handler.ListCommodities)
 
 		farmer := v1.Group("/farmer")
 		buyer := v1.Group("/buyer")
@@ -139,7 +145,7 @@ func New(deps Dependencies) *gin.Engine {
 		mkt.GET("/products/:stock_id/reviews", deps.MarketplaceHandler.ListProductReviews)
 
 		v1.GET("/farmers/:farmer_id", deps.MarketplaceHandler.GetFarmerProfile)
-		v1.GET("/faqs", deps.MarketplaceHandler.ListFAQs)
+		v1.GET("/faqs", publicRefCache, deps.MarketplaceHandler.ListFAQs)
 
 		reviews := v1.Group("/buyer")
 		if deps.TokenManager != nil {
@@ -176,7 +182,7 @@ func New(deps Dependencies) *gin.Engine {
 
 	// Modul 2: Price Benchmark (Open Data Jabar / Bapanas / SILINDA) — public read-only reference
 	if deps.MarketPriceHandler != nil {
-		mp := v1.Group("/market-prices")
+		mp := v1.Group("/market-prices", publicRefCache)
 		mp.GET("/benchmark", deps.MarketPriceHandler.GetBenchmark)
 		mp.GET("/benchmarks", deps.MarketPriceHandler.ListBenchmarks)
 	}
