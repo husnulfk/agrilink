@@ -76,11 +76,7 @@ export default function FarmerPayoutsPage() {
   return (
     <AppShell requiredRole="FARMER" showTopBar={false}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/farmer"
-          className="m3-btn m3-btn-outlined"
-          style={{ padding: "0 18px" }}
-        >
+        <Link href="/farmer" className="m3-btn m3-btn-tonal m3-btn-sm">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Kembali ke Beranda</span>
         </Link>
@@ -90,20 +86,18 @@ export default function FarmerPayoutsPage() {
             setBankDraft(activeBank);
             setBankDlgOpen(true);
           }}
-          className="m3-btn m3-btn-tonal"
+          className="m3-btn m3-btn-tonal m3-btn-sm"
         >
           <Edit3 className="w-4 h-4" aria-hidden="true" />
           <span>Ubah Rekening</span>
         </button>
       </div>
 
-      <div className="space-y-1">
-        <h1 className="text-2xl font-medium m-0">
-          Rekap Pendapatan dan Pencairan Dana
-        </h1>
-        <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-          Pembagian hasil dihitung transparan sesuai berat timbangan aktual
-        </div>
+      <div>
+        <h1 className="m3-page-title">Rekap Pendapatan dan Pencairan Dana</h1>
+        <p className="m3-page-subtitle">
+          Hasil panen kamu dihitung adil sesuai berat timbangan aktual
+        </p>
       </div>
 
       {loadError ? (
@@ -123,14 +117,14 @@ export default function FarmerPayoutsPage() {
 
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div
-          className="p-4 sm:p-5 rounded-[24px]"
+          className="p-5 rounded-[24px]"
           style={{
-            backgroundColor: "var(--m3-primary-container)",
-            color: "var(--m3-on-primary-container)",
+            backgroundColor: "var(--md-sys-color-primary-container)",
+            color: "var(--md-sys-color-on-primary-container)",
           }}
         >
-          <div className="text-sm opacity-85">Dana Sudah Cair</div>
-          <div className="num text-2xl sm:text-3xl font-semibold mt-1">
+          <div className="font-display text-xs font-bold opacity-85">Dana Sudah Cair</div>
+          <div className="font-display num text-2xl sm:text-3xl font-extrabold mt-1">
             {formatRupiah(ledger?.total_paid || 0)}
           </div>
           <div className="text-xs opacity-80 mt-1">
@@ -138,48 +132,48 @@ export default function FarmerPayoutsPage() {
           </div>
         </div>
 
-        <div
-          className="p-4 sm:p-5 rounded-[24px]"
-          style={{
-            backgroundColor: "var(--m3-surface)",
-            boxShadow: "var(--m3-elev-1)",
-          }}
-        >
-          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+        <div className="tonal-card">
+          <div
+            className="font-display text-xs font-bold"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
             Menunggu Serah Terima
           </div>
           <div
-            className="num text-2xl sm:text-3xl font-semibold mt-1"
-            style={{ color: "var(--m3-yellow-ink)" }}
+            className="font-display num text-2xl sm:text-3xl font-extrabold mt-1"
+            style={{ color: "var(--md-sys-color-tertiary)" }}
           >
             {formatRupiah(ledger?.total_pending || 0)}
           </div>
-          <div className="text-xs mt-1" style={{ color: "var(--m3-ink-sub)" }}>
+          <div
+            className="text-xs mt-1"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
             {ledger?.pending_count || 0} pesanan aktif
           </div>
         </div>
 
-        <div
-          className="p-4 sm:p-5 rounded-[24px]"
-          style={{
-            backgroundColor: "var(--m3-surface)",
-            boxShadow: "var(--m3-elev-1)",
-          }}
-        >
-          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+        <div className="tonal-card">
+          <div
+            className="font-display text-xs font-bold"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
             Rekening Pencairan
           </div>
-          <div className="text-base font-medium mt-1 leading-snug">
+          <div className="font-display text-sm font-bold mt-1.5 leading-snug">
             {activeBank || "Belum diatur"}
           </div>
-          <div className="text-xs mt-1" style={{ color: "var(--m3-green-ink)" }}>
+          <div
+            className="text-xs font-semibold mt-1"
+            style={{ color: "var(--md-sys-color-primary)" }}
+          >
             {activeBank ? "Terverifikasi" : "Klik Ubah Rekening"}
           </div>
         </div>
       </section>
 
       <section className="m3-section-rule space-y-3">
-        <h2 className="text-xl font-medium m-0">Riwayat Transfer per Nota</h2>
+        <h2 className="m3-section-title">Riwayat Transfer per Nota</h2>
 
         {loading ? (
           <div className="m3-group" aria-busy="true">
@@ -210,38 +204,47 @@ export default function FarmerPayoutsPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-3 py-0.5 rounded-full text-xs font-medium ${
+                        className={`px-2.5 py-1 rounded-full font-display text-xs font-bold leading-none ${
                           isPaid ? "m3-guard-green" : "m3-guard-yellow"
                         }`}
                       >
                         {isPaid ? "Sudah Cair" : "Menunggu Timbang"}
                       </span>
                       <span
-                        className="num text-xs"
-                        style={{ color: "var(--m3-ink-muted)" }}
+                        className="font-mono-code text-xs"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                       >
                         {item.invoice_number}
                       </span>
                     </div>
-                    <div className="text-base font-medium">
+                    <div className="font-display text-base font-bold">
                       {item.actual_kg} kg {item.commodity}
                     </div>
-                    <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    <div
+                      className="text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
                       {item.buyer_name} ({formatDateIndo(item.date)})
                     </div>
                   </div>
                   <div
                     className="flex items-baseline justify-between sm:block sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0"
-                    style={{ borderColor: "var(--m3-divider)" }}
+                    style={{
+                      borderColor:
+                        "color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
+                    }}
                   >
                     <div
-                      className="num text-xl font-semibold"
-                      style={{ color: "var(--m3-primary)" }}
+                      className="font-display num text-lg font-extrabold"
+                      style={{ color: "var(--md-sys-color-primary)" }}
                     >
                       {formatRupiah(item.amount)}
                     </div>
-                    <div className="num text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-                      {item.actual_kg} kg x {formatRupiah(item.unit_price)}
+                    <div
+                      className="num text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
+                      {item.actual_kg} kg × {formatRupiah(item.unit_price)}
                     </div>
                   </div>
                 </div>
@@ -257,8 +260,8 @@ export default function FarmerPayoutsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="bank-dlg-title"
-          className="fixed inset-0 z-[55] flex items-center justify-center p-4"
-          style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
+          className="m3-scrim-enter fixed inset-0 z-[55] flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--md-scrim)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setBankDlgOpen(false);
           }}
@@ -269,10 +272,10 @@ export default function FarmerPayoutsPage() {
               if (bankDraft.trim().length < 5) return;
               setBankConfirmOpen(true);
             }}
-            className="w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
+            className="m3-sheet-enter w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
             style={{
-              backgroundColor: "var(--m3-surface-low)",
-              color: "var(--m3-ink)",
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface)",
               boxShadow: "var(--m3-elev-3)",
             }}
           >

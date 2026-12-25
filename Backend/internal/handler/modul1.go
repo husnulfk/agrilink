@@ -242,6 +242,20 @@ func (h *Modul1Handler) UpdateFarmerStock(c *gin.Context) {
 	})
 }
 
+// DELETE /v1/farmer/stocks/:stock_id
+func (h *Modul1Handler) DeleteFarmerStock(c *gin.Context) {
+	farmerID := c.GetString(middleware.ContextUserIDKey)
+	stockID := c.Param("stock_id")
+	if err := h.svc.DeleteFarmerStock(c.Request.Context(), farmerID, stockID); err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{
+		"deleted":  true,
+		"stock_id": stockID,
+	})
+}
+
 // GET /v1/farmer/stocks?page=1&limit=20&status=ALL|AVAIL|FULL
 func (h *Modul1Handler) ListFarmerStocks(c *gin.Context) {
 	farmerID := c.GetString(middleware.ContextUserIDKey)

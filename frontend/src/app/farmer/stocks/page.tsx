@@ -2,12 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Camera, Check, Edit3, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  Calendar,
+  Camera,
+  Check,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RegionSelector } from "@/components/RegionSelector";
 import {
   StatusBadge,
+  categoryLabel,
   commodityImage,
   formatDateIndo,
   storageLabel,
@@ -15,39 +25,32 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
-import { getStockPhotoLocal, saveStockPhotoLocal } from "@/lib/activity";
+import {
+  farmerApi,
+  formatRupiah,
+  mediaApi,
+  publicApi,
+  resolveMediaUrl,
+} from "@/lib/api";
+import {
+  compressEvidenceBlob,
+  getStockPhotoLocal,
+  saveStockPhotoLocal,
+} from "@/lib/activity";
+import {
+  JABAR_CATEGORIES,
+  inferCommodityCategory,
+  isValidCategory,
+  type CategoryFilter,
+} from "@/lib/marketplace";
 import { normalizeRegency } from "@/lib/regions";
-import type { FarmerStock, LatestBenchmarkSummary, StorageMethod } from "@/types/api";
-
-async function compressPhoto(file: File): Promise<{ dataUrl: string; sizeKb: number }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Gagal membaca foto."));
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onerror = () => reject(new Error("Format gambar tidak didukung."));
-      img.onload = () => {
-        const maxSide = 800;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Perangkat gagal memproses foto."));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-        const approxBytes = Math.round((dataUrl.length * 3) / 4);
-        resolve({ dataUrl, sizeKb: Math.max(1, Math.round(approxBytes / 1024)) });
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
+import type {
+  Commodity,
+  CommodityCategory,
+  FarmerStock,
+  LatestBenchmarkSummary,
+  StorageMethod,
+} from "@/types/api";
 
 export default function FarmerStocksPage() {
   const { user } = useAuth();
@@ -56,7 +59,9 @@ export default function FarmerStocksPage() {
 
   const [stocks, setStocks] = useState<FarmerStock[]>([]);
   const [priceMap, setPriceMap] = useState<Record<string, number>>({});
+  const [catMap, setCatMap] = useState<Record<string, CommodityCategory>>({});
   const [filter, setFilter] = useState<"ALL" | "AVAILABLE" | "ALLOCATED">("ALL");
+  const [catFilter, setCatFilter] = useState<CategoryFilter>("ALL");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -74,6 +79,8 @@ export default function FarmerStocksPage() {
   const [edImg, setEdImg] = useState<string | undefined>(undefined);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingStock, setDeletingStock] = useState<FarmerStock | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   useEffect(() => {
     const savedMsg = sessionStorage.getItem("agrilink_stock_created");
@@ -87,9 +94,10 @@ export default function FarmerStocksPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [sRes, bRes] = await Promise.all([
+      const [sRes, bRes, cRes] = await Promise.all([
         farmerApi.listStocks(1, 50),
         publicApi.benchmarks("jawa_barat"),
+        publicApi.commodities().catch(() => null),
       ]);
       setStocks(sRes.data || []);
       const map: Record<string, number> = {};
@@ -97,6 +105,15 @@ export default function FarmerStocksPage() {
         map[b.commodity_slug] = b.producer_price_per_kg;
       });
       setPriceMap(map);
+      if (cRes?.data?.length) {
+        const cMap: Record<string, CommodityCategory> = {};
+        cRes.data.forEach((c: Commodity) => {
+          cMap[c.commodity_slug] = isValidCategory(c.category)
+            ? c.category
+            : inferCommodityCategory(c.commodity_slug);
+        });
+        setCatMap(cMap);
+      }
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -139,12 +156,49 @@ export default function FarmerStocksPage() {
     const file = e.target.files?.[0];
     if (!file || !editingStock) return;
     try {
-      const res = await compressPhoto(file);
-      setEdImg(res.dataUrl);
-      saveStockPhotoLocal(editingStock.stock_id, res.dataUrl);
-      showSnack(`Foto produk baru berhasil dikompres (${res.sizeKb} KB)`);
+      const compressed = await compressEvidenceBlob(file);
+      let finalUrl = compressed.dataUrl;
+      try {
+        const uploaded = await mediaApi.uploadEvidence(
+          compressed.blob,
+          "stock",
+          compressed.filename
+        );
+        if (uploaded.data?.url) {
+          finalUrl = uploaded.data.url;
+        }
+      } catch {
+        // Fallback to compressed WebP dataURL if offline
+      }
+      setEdImg(finalUrl);
+      saveStockPhotoLocal(editingStock.stock_id, resolveMediaUrl(finalUrl) || finalUrl);
+      showSnack(
+        `Foto produk baru berhasil dikompres (${Math.max(1, Math.round(compressed.sizeBytes / 1024))} KB)`
+      );
     } catch (err) {
       showSnack(err instanceof Error ? err.message : "Gagal memproses foto");
+    }
+  };
+
+  const executeDeleteStock = async () => {
+    if (!deletingStock) return;
+    setDeletingBusy(true);
+    setLoadError(null);
+    try {
+      await farmerApi.deleteStock(deletingStock.stock_id);
+      const deletedName = deletingStock.title || deletingStock.commodity;
+      setDeletingStock(null);
+      showSnack(`Produk "${deletedName}" berhasil dihapus`);
+      await Promise.all([loadData(), refreshCatalog()]);
+    } catch (err) {
+      setDeletingStock(null);
+      setLoadError(
+        err instanceof Error
+          ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
+          : "Gagal menghapus produk."
+      );
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -191,6 +245,9 @@ export default function FarmerStocksPage() {
     }
   };
 
+  const stockCategory = (s: FarmerStock): CommodityCategory =>
+    catMap[s.commodity_slug] || inferCommodityCategory(s.commodity_slug || s.commodity);
+
   const sorted = [...stocks].sort((a, b) => {
     const aAvail = a.available_volume_kg > 0 ? 1 : 0;
     const bAvail = b.available_volume_kg > 0 ? 1 : 0;
@@ -199,8 +256,9 @@ export default function FarmerStocksPage() {
   });
 
   const filtered = sorted.filter((s) => {
-    if (filter === "AVAILABLE") return s.available_volume_kg > 0;
-    if (filter === "ALLOCATED") return s.available_volume_kg <= 0;
+    if (filter === "AVAILABLE" && s.available_volume_kg <= 0) return false;
+    if (filter === "ALLOCATED" && s.available_volume_kg > 0) return false;
+    if (catFilter !== "ALL" && stockCategory(s) !== catFilter) return false;
     return true;
   });
 
@@ -212,23 +270,33 @@ export default function FarmerStocksPage() {
           <button
             type="button"
             onClick={() => setEditingStock(null)}
-            className="m3-btn m3-btn-outlined"
-            style={{ padding: "0 18px" }}
+            className="m3-btn m3-btn-tonal m3-btn-sm"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Kembali ke Stok</span>
           </button>
-          <Link href="/farmer/stocks/new" className="m3-btn m3-btn-tonal">
+          <Link href="/farmer/stocks/new" className="m3-btn m3-btn-tonal m3-btn-sm">
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Catat Panen Baru</span>
           </Link>
         </div>
 
         <div className="max-w-2xl space-y-1">
-          <h1 className="text-2xl font-medium m-0">Atur Detail Produk</h1>
-          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-            Perubahan langsung disinkronkan ke katalog pembeli di seluruh perangkat.
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="m3-page-title">Atur Detail Produk</h1>
+            <span
+              className="font-display text-xs font-bold px-2.5 py-1 rounded-full"
+              style={{
+                backgroundColor: "var(--md-sys-color-secondary-container)",
+                color: "var(--md-sys-color-on-secondary-container)",
+              }}
+            >
+              {categoryLabel(stockCategory(editingStock))}
+            </span>
           </div>
+          <p className="m3-page-subtitle">
+            Perubahan yang kamu simpan langsung tampil di katalog pembeli.
+          </p>
         </div>
 
         <form
@@ -236,31 +304,37 @@ export default function FarmerStocksPage() {
             e.preventDefault();
             setConfirmSaveOpen(true);
           }}
-          className="max-w-2xl space-y-5"
+          className="m3-view-enter max-w-2xl tonal-card space-y-5"
         >
           <div
-            className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-4"
-            style={{ backgroundColor: "var(--m3-surface-low)" }}
+            className="p-4 rounded-[18px] flex flex-wrap items-center justify-between gap-4"
+            style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
           >
             <div className="flex items-center gap-3.5">
               <div
                 className="photo-tile w-20 h-20 rounded-2xl shrink-0"
-                style={{ backgroundColor: "var(--m3-surface-mid)" }}
+                style={{ backgroundColor: "var(--md-sys-color-surface-container-high)" }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- product photo preview */}
                 <img
-                  src={edImg || commodityImage(editingStock.commodity_slug)}
+                  src={
+                    resolveMediaUrl(edImg) ||
+                    commodityImage(editingStock.commodity_slug)
+                  }
                   alt={edName}
                 />
               </div>
               <div>
-                <div className="text-base font-medium">Foto Produk</div>
-                <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                  Otomatis dikompres agar ringan di sinyal lemah
+                <div className="font-display text-sm font-bold">Foto Produk</div>
+                <div
+                  className="text-xs mt-0.5"
+                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                >
+                  Otomatis dikompres WebP agar ringan di sinyal lemah
                 </div>
               </div>
             </div>
-            <label className="m3-btn m3-btn-outlined cursor-pointer">
+            <label className="m3-btn m3-btn-tonal m3-btn-sm cursor-pointer">
               <Camera className="w-4 h-4" aria-hidden="true" />
               <span>Ganti Foto</span>
               <input
@@ -274,11 +348,7 @@ export default function FarmerStocksPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label
-              htmlFor="edName"
-              className="text-sm font-medium block"
-              style={{ color: "var(--m3-ink-sub)" }}
-            >
+            <label htmlFor="edName" className="m3-label">
               Nama Produk
             </label>
             <input
@@ -293,11 +363,7 @@ export default function FarmerStocksPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
-              <label
-                htmlFor="edPrice"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
+              <label htmlFor="edPrice" className="m3-label">
                 Harga per kg (Rp)
               </label>
               <input
@@ -312,11 +378,7 @@ export default function FarmerStocksPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label
-                htmlFor="edStock"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
+              <label htmlFor="edStock" className="m3-label">
                 Stok Tersedia (kg)
               </label>
               <input
@@ -330,11 +392,7 @@ export default function FarmerStocksPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label
-                htmlFor="edMin"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
+              <label htmlFor="edMin" className="m3-label">
                 Minimal Order (kg)
               </label>
               <input
@@ -349,7 +407,7 @@ export default function FarmerStocksPage() {
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             <RegionSelector
               idPrefix="ed-stock"
               regency={edRegency}
@@ -361,11 +419,7 @@ export default function FarmerStocksPage() {
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="edHarvestDate"
-                  className="text-sm font-medium block"
-                  style={{ color: "var(--m3-ink-sub)" }}
-                >
+                <label htmlFor="edHarvestDate" className="m3-label">
                   Tanggal Panen
                 </label>
                 <input
@@ -379,11 +433,7 @@ export default function FarmerStocksPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="edStorage"
-                  className="text-sm font-medium block"
-                  style={{ color: "var(--m3-ink-sub)" }}
-                >
+                <label htmlFor="edStorage" className="m3-label">
                   Metode Penyimpanan
                 </label>
                 <select
@@ -461,10 +511,10 @@ export default function FarmerStocksPage() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-medium m-0">Stok Barang Anda</h1>
-          <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-            Kelola foto, harga, lokasi, tanggal panen, dan deskripsi setiap produk
-          </div>
+          <h1 className="m3-page-title">Stok Barang Kamu</h1>
+          <p className="m3-page-subtitle">
+            Atur foto, harga, lokasi, jadwal panen, dan stok jualan kamu
+          </p>
         </div>
         <Link href="/farmer/stocks/new" className="hidden lg:inline-flex m3-btn m3-btn-filled">
           <Plus className="w-4 h-4" aria-hidden="true" />
@@ -472,61 +522,98 @@ export default function FarmerStocksPage() {
         </Link>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
-        {(
-          [
-            ["ALL", `Semua (${stocks.length})`],
+      <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
+          {(
             [
-              "AVAILABLE",
-              `Tersedia (${stocks.filter((s) => s.available_volume_kg > 0).length})`,
-            ],
-            [
-              "ALLOCATED",
-              `Habis (${stocks.filter((s) => s.available_volume_kg <= 0).length})`,
-            ],
-          ] as const
-        ).map(([key, label]) => (
+              ["ALL", `Semua (${stocks.length})`],
+              [
+                "AVAILABLE",
+                `Tersedia (${stocks.filter((s) => s.available_volume_kg > 0).length})`,
+              ],
+              [
+                "ALLOCATED",
+                `Habis (${stocks.filter((s) => s.available_volume_kg <= 0).length})`,
+              ],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={`m3-chip ${filter === key ? "active" : ""}`}
+            >
+              {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Filter Kategori BPS Jabar */}
+        <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
           <button
-            key={key}
             type="button"
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-            className={`m3-chip ${filter === key ? "active" : ""}`}
+            aria-pressed={catFilter === "ALL"}
+            onClick={() => setCatFilter("ALL")}
+            className={`m3-chip ${catFilter === "ALL" ? "active" : ""}`}
           >
-            {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
-            <span>{label}</span>
+            {catFilter === "ALL" ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+            <span>Semua Kategori</span>
           </button>
-        ))}
+          {JABAR_CATEGORIES.map((cat) => {
+            const count = stocks.filter((s) => stockCategory(s) === cat.code).length;
+            const active = catFilter === cat.code;
+            return (
+              <button
+                key={cat.code}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCatFilter(cat.code)}
+                className={`m3-chip ${active ? "active" : ""}`}
+              >
+                {active ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+                <span>
+                  {cat.label}
+                  {count > 0 ? ` (${count})` : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {loadError ? (
-        <div role="alert" className="p-5 rounded-[24px] m3-guard-red space-y-3">
-          <div className="text-base font-medium">{loadError}</div>
+        <div role="alert" className="p-4 rounded-[22px] m3-guard-red flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm font-medium">{loadError}</div>
           <button
             type="button"
             onClick={loadData}
-            className="m3-btn"
-            style={{ backgroundColor: "var(--m3-error-fill)", color: "var(--m3-on-error-fill)" }}
+            className="m3-btn m3-btn-sm"
+            style={{
+              backgroundColor: "var(--md-sys-color-error)",
+              color: "var(--md-sys-color-on-error)",
+            }}
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            <span>Coba Muat Ulang</span>
+            <span>Muat Ulang</span>
           </button>
         </div>
       ) : null}
 
       {loading ? (
-        <div className="m3-group" aria-busy="true">
-          {[1, 2].map((i) => (
+        <div className="space-y-3" aria-busy="true">
+          {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="m3-group-item h-24 animate-pulse"
-              style={{ backgroundColor: "var(--m3-surface-mid)" }}
+              className="tonal-card h-28 animate-pulse"
+              style={{ backgroundColor: "var(--md-sys-color-surface-container-low)" }}
             />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="py-12 text-center space-y-4">
-          <div className="text-lg font-medium">
+        <div className="tonal-card py-14 text-center space-y-4">
+          <div className="font-display text-lg font-extrabold">
             Belum ada stok pada kategori ini
           </div>
           <Link href="/farmer/stocks/new" className="m3-btn m3-btn-filled">
@@ -535,10 +622,14 @@ export default function FarmerStocksPage() {
           </Link>
         </div>
       ) : (
-        <div className="m3-group">
+        <div className="m3-stagger space-y-3">
           {filtered.map((s) => {
-            const refPrice = priceMap[s.commodity_slug] || 0;
+            const displayPrice = s.price_per_kg || priceMap[s.commodity_slug] || 0;
             const localImg = getStockPhotoLocal(s.stock_id);
+            const displayImg =
+              resolveMediaUrl(s.image_url) ||
+              localImg ||
+              commodityImage(s.commodity_slug || s.commodity);
             const total = Math.max(
               1,
               s.estimated_volume_kg || s.available_volume_kg + s.allocated_volume_kg
@@ -547,70 +638,172 @@ export default function FarmerStocksPage() {
               100,
               Math.round(((s.allocated_volume_kg || 0) / total) * 100)
             );
+            const isAvailable = s.available_volume_kg > 0;
 
             return (
-              <div
+              <article
                 key={s.stock_id}
-                className="m3-group-item flex flex-col sm:flex-row sm:items-center gap-4"
+                className="tonal-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
-                <div
-                  className="photo-tile w-20 h-20 rounded-2xl shrink-0"
-                  style={{ backgroundColor: "var(--m3-surface-low)" }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local or static image */}
-                  <img
-                    src={localImg || commodityImage(s.commodity_slug || s.commodity)}
-                    alt={s.commodity}
-                  />
-                </div>
+                {/* Left: Photo + Structured Metadata + Visual Stock Bar */}
+                <div className="flex items-start gap-4 min-w-0 flex-1">
+                  <div
+                    className="photo-tile w-20 h-20 rounded-[18px] shrink-0"
+                    style={{
+                      backgroundColor: "var(--md-sys-color-surface-container)",
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- product photo */}
+                    <img src={displayImg} alt={s.title || s.commodity} />
+                  </div>
 
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-medium">{s.commodity}</span>
-                      {s.available_volume_kg > 0 ? (
+                      <h2 className="text-[17px] font-extrabold m-0 truncate">
+                        {s.title || s.commodity}
+                      </h2>
+                      <span
+                        className="font-display text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-secondary-container)",
+                          color: "var(--md-sys-color-on-secondary-container)",
+                        }}
+                      >
+                        {categoryLabel(stockCategory(s))}
+                      </span>
+                      {isAvailable ? (
                         <StatusBadge status="ACTIVE_IN_POOL" mode="hulu" />
                       ) : (
-                        <span className="inline-flex items-center rounded-full px-3 py-1 text-sm font-medium m3-guard-red">
+                        <span className="inline-flex items-center rounded-full px-3 py-0.5 font-display text-xs font-bold m3-guard-red">
                           Habis
                         </span>
                       )}
                     </div>
-                    {refPrice > 0 ? (
-                      <span
-                        className="num text-lg font-semibold"
-                        style={{ color: "var(--m3-primary)" }}
-                      >
-                        {formatRupiah(refPrice)}/kg
+
+                    <div
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Panen {formatDateIndo(s.harvest_date)}</span>
                       </span>
-                    ) : null}
-                  </div>
-                  <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                    Panen {formatDateIndo(s.harvest_date)} •{" "}
-                    {storageLabel(s.storage_method, "hulu")}
-                  </div>
-                  <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                    Tersedia <strong className="num">{s.available_volume_kg} kg</strong>{" "}
-                    (terpesan {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg •{" "}
-                    {pct}%)
+                      <span
+                        className="px-2.5 py-0.5 rounded-full font-medium"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-surface-container-high)",
+                        }}
+                      >
+                        {storageLabel(s.storage_method, "hulu")}
+                      </span>
+                    </div>
+
+                    {/* Visual Stock Progress Bar */}
+                    <div className="max-w-md space-y-1 pt-0.5">
+                      <div className="flex items-center justify-between gap-2 text-xs num">
+                        <span style={{ color: "var(--md-sys-color-on-surface)" }}>
+                          Tersedia <strong>{s.available_volume_kg} kg</strong>
+                        </span>
+                        <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                          Terpesan {s.allocated_volume_kg} / {total} kg ({pct}%)
+                        </span>
+                      </div>
+                      <div
+                        className="h-1.5 w-full rounded-full overflow-hidden"
+                        style={{
+                          backgroundColor:
+                            "var(--md-sys-color-surface-container-highest)",
+                        }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: isAvailable
+                              ? "var(--md-sys-color-primary)"
+                              : "var(--md-sys-color-error)",
+                          }}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex sm:flex-col gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openEditor(s)}
-                    className="m3-btn m3-btn-primary-tonal"
-                  >
-                    <Edit3 className="w-4 h-4" aria-hidden="true" />
-                    <span>Atur Produk</span>
-                  </button>
+                {/* Right: Aligned Price + Action Pair (Atur Produk & Hapus) */}
+                <div className="flex flex-row md:flex-col items-center md:items-end justify-between gap-3 pt-3 md:pt-0 shrink-0 border-t md:border-t-0" style={{ borderColor: "color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent)" }}>
+                  {displayPrice > 0 ? (
+                    <div className="md:text-right num">
+                      <span
+                        className="font-display text-lg font-extrabold"
+                        style={{ color: "var(--md-sys-color-primary)" }}
+                      >
+                        {formatRupiah(displayPrice)}
+                      </span>
+                      <span
+                        className="text-xs font-medium ml-0.5"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                      >
+                        /kg
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditor(s)}
+                      className="m3-btn m3-btn-tonal m3-btn-sm"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Atur Produk</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingStock(s)}
+                      aria-label={`Hapus ${s.title || s.commodity}`}
+                      className="m3-btn m3-btn-danger-text m3-btn-sm"
+                      style={{ padding: "0 12px" }}
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">Hapus</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingStock)}
+        title="Hapus Produk dari Stok?"
+        description="Produk akan dihapus dari katalog pembeli. Produk dengan pesanan aktif tidak dapat dihapus."
+        items={
+          deletingStock
+            ? [
+                {
+                  label: "Produk",
+                  value: deletingStock.title || deletingStock.commodity,
+                },
+                {
+                  label: "Tanggal Panen",
+                  value: formatDateIndo(deletingStock.harvest_date),
+                },
+                {
+                  label: "Sisa Stok",
+                  value: `${deletingStock.available_volume_kg} kg`,
+                  highlight: true,
+                },
+              ]
+            : []
+        }
+        confirmLabel="Ya, Hapus Produk"
+        tone="danger"
+        busy={deletingBusy}
+        onConfirm={executeDeleteStock}
+        onCancel={() => setDeletingStock(null)}
+      />
     </AppShell>
   );
 }

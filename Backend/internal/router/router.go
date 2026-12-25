@@ -28,6 +28,7 @@ type Dependencies struct {
 	MarketplaceHandler *handler.MarketplaceHandler
 	CartHandler        *handler.CartHandler
 	ChatHandler        *handler.ChatHandler
+	MediaHandler       *handler.MediaHandler
 }
 
 // New constructs and configures the Gin HTTP engine with security headers, RBAC, and versioned routes.
@@ -48,6 +49,16 @@ func New(deps Dependencies) *gin.Engine {
 	// Single health check endpoint
 	r.GET("/health", deps.HealthHandler.Check)
 
+	// Serve uploaded media files with long-lived immutable caching (avatars use ?v=timestamp cache-busters)
+	if deps.Config.Media.UploadDir != "" {
+		uploads := r.Group("/uploads")
+		uploads.Use(func(c *gin.Context) {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			c.Next()
+		})
+		uploads.Static("/", deps.Config.Media.UploadDir)
+	}
+
 	v1 := r.Group("/v1")
 
 	// Auth routes with per-IP rate limiting (supports both /signup|/signin and /register|/login aliases)
@@ -63,7 +74,21 @@ func New(deps Dependencies) *gin.Engine {
 		if deps.TokenManager != nil {
 			auth.GET("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.Me)
 			auth.PATCH("/me", middleware.RequireAuth(deps.TokenManager), deps.AuthHandler.UpdateMe)
+			if deps.MediaHandler != nil {
+				auth.POST("/me/avatar", middleware.RequireAuth(deps.TokenManager), deps.MediaHandler.UploadAvatar)
+				auth.DELETE("/me/avatar", middleware.RequireAuth(deps.TokenManager), deps.MediaHandler.DeleteAvatar)
+			}
 		}
+	}
+
+	// Authenticated compressed media uploads (handover scale photos, complaint photos, stock photos)
+	if deps.MediaHandler != nil {
+		media := v1.Group("/media")
+		media.Use(middleware.RateLimit(30, time.Minute))
+		if deps.TokenManager != nil {
+			media.Use(middleware.RequireAuth(deps.TokenManager))
+		}
+		media.POST("/evidence", deps.MediaHandler.UploadEvidence)
 	}
 
 	// Versioned API v1 Modul 1 routes protected by strict JWT + RBAC
@@ -88,6 +113,7 @@ func New(deps Dependencies) *gin.Engine {
 		farmer.POST("/stocks", deps.Modul1Handler.CreateFarmerStock)
 		farmer.GET("/stocks", deps.Modul1Handler.ListFarmerStocks)
 		farmer.PATCH("/stocks/:stock_id", deps.Modul1Handler.UpdateFarmerStock)
+		farmer.DELETE("/stocks/:stock_id", deps.Modul1Handler.DeleteFarmerStock)
 		farmer.GET("/allocations", deps.Modul1Handler.ListFarmerAllocations)
 		farmer.PATCH("/allocations/:allocation_id/respond", deps.Modul1Handler.RespondAllocation)
 		farmer.GET("/whatsapp-logs", deps.Modul1Handler.ListFarmerWhatsAppLogs)

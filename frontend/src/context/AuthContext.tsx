@@ -2,6 +2,10 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AgriLinkIntroSplash,
+  triggerAgriLinkIntro,
+} from "@/components/AgriLinkIntroSplash";
 import { authApi, clearTokens, getAccessToken, saveTokens } from "@/lib/api";
 import type { UpdateProfilePayload, User, UserRole } from "@/types/api";
 
@@ -64,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await authApi.signIn(email.trim(), password);
     saveTokens(res.data.tokens.access_token, res.data.tokens.refresh_token);
     setUser(res.data.user);
+    triggerAgriLinkIntro();
     if (redirectTo === null) return;
     if (redirectTo) {
       router.replace(redirectTo);
@@ -81,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     saveTokens(res.data.tokens.access_token, res.data.tokens.refresh_token);
     setUser(res.data.user);
+    triggerAgriLinkIntro();
     router.replace(res.data.user.role === "FARMER" ? "/farmer" : "/buyer");
   };
 
@@ -111,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{ user, loading, login, register, updateProfile, refreshUser, logout }}
     >
+      <AgriLinkIntroSplash />
       {children}
     </AuthContext.Provider>
   );

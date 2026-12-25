@@ -6,6 +6,7 @@ import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import {
   countActiveFilters,
   type CategoryFilter,
+  type GradeFilter,
   type HarvestFilter,
   type PriceRangeFilter,
   type ProductFilterState,
@@ -20,7 +21,7 @@ interface FilterSheetProps {
   onReset: () => void;
 }
 
-type PopoverKey = "cat" | "harvest" | "price" | "dist";
+type PopoverKey = "cat" | "grade" | "harvest" | "price" | "dist";
 
 interface PopoverPos {
   top: number;
@@ -29,10 +30,26 @@ interface PopoverPos {
 }
 
 const CAT_OPTIONS: [CategoryFilter, string, string][] = [
-  ["ALL", "Semua Jenis", "Jenis Komoditas"],
-  ["CABAI", "Cabai", "Cabai"],
-  ["SAYUR", "Sayur Buah & Daun", "Sayur"],
-  ["UMBI", "Bawang & Umbi", "Bawang & Umbi"],
+  ["ALL", "Semua Jenis", "Jenis"],
+  ["PANGAN", "Beras & Gabah", "Beras"],
+  ["PALAWIJA", "Palawija & Kacang", "Palawija"],
+  ["CABAI", "Cabai & Pedas", "Cabai"],
+  ["SAYUR_DAUN", "Sayur Daun", "Sayur Daun"],
+  ["SAYUR", "Sayur Buah & Akar", "Sayur Buah"],
+  ["UMBI", "Bawang & Umbi", "Umbi"],
+  ["REMPAH", "Rempah & Bumbu", "Rempah"],
+  ["BUAH", "Buah Harian", "Buah Harian"],
+  ["BUAH_MUSIM", "Buah Unggulan", "Buah Unggulan"],
+  ["KOPI_TEH", "Kopi & Teh", "Kopi & Teh"],
+  ["KELAPA_GULA", "Kelapa & Tebu", "Kelapa & Tebu"],
+  ["PERKEBUNAN", "Perkebunan Industri", "Perkebunan"],
+];
+
+const GRADE_OPTIONS: [GradeFilter, string, string][] = [
+  ["ALL", "Semua Mutu", "Mutu"],
+  ["GRADE_A", "Mutu A (Restoran)", "Mutu A"],
+  ["GRADE_B", "Mutu B (Katering)", "Mutu B"],
+  ["GRADE_CURAH", "Curah (Sambal)", "Curah"],
 ];
 
 const HARVEST_OPTIONS: [HarvestFilter, string, string][] = [
@@ -64,6 +81,7 @@ const SORT_OPTIONS: [SortOption, string][] = [
 
 const POPOVER_TITLES: Record<PopoverKey, string> = {
   cat: "Jenis Komoditas",
+  grade: "Standar Mutu",
   harvest: "Waktu Panen",
   price: "Rentang Harga per kg",
   dist: "Jarak dari Lokasi Anda",
@@ -116,11 +134,12 @@ export function FilterSheet({
   }, [activePopover, closePopover]);
 
   const activeCount = countActiveFilters(filters);
-  const catLabel = CAT_OPTIONS.find((o) => o[0] === filters.fCat)?.[2] || "Jenis Komoditas";
+  const catLabel = CAT_OPTIONS.find((o) => o[0] === filters.fCat)?.[2] || "Jenis";
+  const gradeLabel = GRADE_OPTIONS.find((o) => o[0] === filters.fGrade)?.[2] || "Mutu";
   const harvLabel = HARVEST_OPTIONS.find((o) => o[0] === filters.fHarvest)?.[2] || "Waktu Panen";
   const priceLabel = PRICE_OPTIONS.find((o) => o[0] === filters.fPrice)?.[2] || "Harga";
   const distLabel =
-    filters.fDist === 30 ? "Jarak (30 km)" : `Maksimal ${filters.fDist} km`;
+    filters.fDist === 30 ? "Jarak" : `Maks. ${filters.fDist} km`;
 
   const handleOpenAll = () => {
     closePopover(false);
@@ -139,7 +158,7 @@ export function FilterSheet({
     const btn = e.currentTarget;
     triggerRef.current = btn;
     const rect = btn.getBoundingClientRect();
-    const width = Math.min(340, window.innerWidth - 24);
+    const width = Math.min(key === "cat" ? 440 : 340, window.innerWidth - 24);
     const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
     setPopoverPos({ top: rect.bottom + 8, left, width });
     setActivePopover(key);
@@ -163,6 +182,25 @@ export function FilterSheet({
               className={`m3-chip ${filters.fCat === val ? "active" : ""}`}
             >
               {filters.fCat === val ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    if (key === "grade") {
+      return (
+        <div className="flex flex-wrap gap-2">
+          {GRADE_OPTIONS.map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => pick({ fGrade: val })}
+              aria-pressed={filters.fGrade === val}
+              className={`m3-chip ${filters.fGrade === val ? "active" : ""}`}
+            >
+              {filters.fGrade === val ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
               <span>{label}</span>
             </button>
           ))}
@@ -228,6 +266,7 @@ export function FilterSheet({
 
   const pillItems: { key: PopoverKey; label: string; isActive: boolean }[] = [
     { key: "cat", label: catLabel, isActive: filters.fCat !== "ALL" },
+    { key: "grade", label: gradeLabel, isActive: filters.fGrade !== "ALL" },
     { key: "harvest", label: harvLabel, isActive: filters.fHarvest !== "ALL" },
     { key: "price", label: priceLabel, isActive: filters.fPrice !== "ALL" },
     { key: "dist", label: distLabel, isActive: filters.fDist !== 30 },
@@ -269,7 +308,7 @@ export function FilterSheet({
           );
         })}
 
-        {activeCount > 0 || filters.query.trim() ? (
+        {activeCount > 0 ? (
           <button
             type="button"
             onClick={() => {
@@ -296,14 +335,13 @@ export function FilterSheet({
             ref={popoverRef}
             role="dialog"
             aria-label={POPOVER_TITLES[activePopover]}
-            className="fixed z-[55] p-4 rounded-[20px] space-y-3"
+            className="m3-popover-enter fixed z-[55] p-4 rounded-[22px] space-y-3 max-h-[70vh] overflow-y-auto"
             style={{
               top: popoverPos.top,
               left: popoverPos.left,
               width: popoverPos.width,
-              backgroundColor: "var(--m3-surface)",
-              color: "var(--m3-ink)",
-              border: "1px solid var(--m3-divider)",
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface)",
               boxShadow: "var(--m3-elev-3)",
             }}
           >
@@ -327,8 +365,8 @@ export function FilterSheet({
       {allFiltersOpen ? (
         <div
           ref={modalRef}
-          className="fixed inset-0 z-[60] flex items-end lg:items-center justify-center p-0 lg:p-4"
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.48)" }}
+          className="m3-scrim-enter fixed inset-0 z-[60] flex items-end lg:items-center justify-center p-0 lg:p-4"
+          style={{ backgroundColor: "var(--md-scrim)" }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="filter-modal-title"
@@ -337,10 +375,10 @@ export function FilterSheet({
           }}
         >
           <div
-            className="w-full max-w-[560px] max-h-[86vh] overflow-y-auto rounded-t-[28px] lg:rounded-[28px] p-5 sm:p-6 space-y-5"
+            className="m3-sheet-enter w-full max-w-[540px] max-h-[86vh] overflow-y-auto rounded-t-[28px] lg:rounded-[28px] p-5 sm:p-6 space-y-5"
             style={{
-              backgroundColor: "var(--m3-surface)",
-              color: "var(--m3-ink)",
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface)",
               boxShadow: "var(--m3-elev-3)",
             }}
           >
@@ -364,7 +402,7 @@ export function FilterSheet({
             </div>
 
             <div className="space-y-5">
-              {(["cat", "harvest", "price", "dist"] as PopoverKey[]).map((key) => (
+              {(["cat", "grade", "harvest", "price", "dist"] as PopoverKey[]).map((key) => (
                 <div key={key} className="space-y-2">
                   <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
                     {POPOVER_TITLES[key]}

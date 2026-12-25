@@ -48,8 +48,8 @@ export function ReviewDialog({
   return (
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
+      className="m3-scrim-enter fixed inset-0 z-[60] flex items-center justify-center p-4"
+      style={{ backgroundColor: "var(--md-scrim)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="review-dialog-title"
@@ -64,10 +64,10 @@ export function ReviewDialog({
           setRating(5);
           setText("");
         }}
-        className="w-full max-w-[420px] p-6 rounded-[28px] space-y-4"
+        className="m3-sheet-enter w-full max-w-[420px] p-6 rounded-[28px] space-y-4"
         style={{
-          backgroundColor: "var(--m3-surface-low)",
-          color: "var(--m3-ink)",
+          backgroundColor: "var(--md-sys-color-surface-container-high)",
+          color: "var(--md-sys-color-on-surface)",
           boxShadow: "var(--m3-elev-3)",
         }}
       >
@@ -88,9 +88,9 @@ export function ReviewDialog({
                 onClick={() => setRating(n)}
                 aria-label={`Beri ${n} bintang`}
                 aria-pressed={rating === n}
-                className="w-12 h-12 rounded-full border-none cursor-pointer flex items-center justify-center bg-transparent"
+                className="m3-star-pop w-12 h-12 rounded-full border-none cursor-pointer flex items-center justify-center bg-transparent"
                 style={{
-                  color: n <= rating ? "#B45309" : "var(--m3-outline)",
+                  color: n <= rating ? "#F5B335" : "var(--md-sys-color-outline)",
                 }}
               >
                 <Star className="w-7 h-7 fill-current" aria-hidden="true" />

@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, LocateFixed, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, LocateFixed, Moon, Sun } from "lucide-react";
+import { AuthBackgroundCarousel } from "@/components/AuthBackgroundCarousel";
 import { BrandLogo } from "@/components/BrandLogo";
 import { RegionSelector } from "@/components/RegionSelector";
 import { useAuth } from "@/context/AuthContext";
@@ -96,12 +97,17 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col">
+      <AuthBackgroundCarousel />
+
       <header
-        className="sticky top-0 z-30 px-4 sm:px-6 py-3"
+        className="m3-header-enter sticky top-0 z-30 px-4 sm:px-6 py-3"
         style={{
-          backgroundColor: "var(--m3-surface-low)",
-          borderBottom: "1px solid var(--m3-divider)",
+          backgroundColor:
+            "color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent)",
+          backdropFilter: "blur(14px)",
+          borderBottom:
+            "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
         }}
       >
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
@@ -113,23 +119,22 @@ export default function RegisterPage() {
               type="button"
               onClick={toggleDark}
               aria-label={dark ? "Mode terang" : "Mode gelap"}
-              className="w-11 h-11 rounded-full border-none cursor-pointer flex items-center justify-center shrink-0"
+              className="android-icon-btn shrink-0"
               style={{
-                backgroundColor: "var(--m3-surface)",
-                color: "var(--m3-ink)",
+                backgroundColor: "var(--md-sys-color-surface-container-low)",
+                color: "var(--md-sys-color-on-surface)",
               }}
             >
               {dark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
             <Link
               href="/"
-              className="hidden sm:inline-flex m3-btn m3-btn-outlined"
-              style={{ padding: "0 16px" }}
+              className="hidden sm:inline-flex m3-btn m3-btn-tonal m3-btn-sm"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Beranda</span>
             </Link>
-            <Link href="/login" className="m3-btn m3-btn-primary-tonal">
+            <Link href="/login" className="m3-btn m3-btn-primary-tonal m3-btn-sm">
               Masuk
             </Link>
           </div>
@@ -138,21 +143,21 @@ export default function RegisterPage() {
 
       <main
         id="main-content"
-        className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10"
+        className="relative z-10 flex-1 flex items-center justify-center px-4 pt-6 pb-16 sm:py-10"
       >
         <div
-          className="w-full max-w-lg p-5 sm:p-8 rounded-[28px] space-y-6"
+          className="m3-sheet-enter m3-stagger w-full max-w-lg tonal-card p-6 sm:p-8 space-y-6"
           style={{
-            backgroundColor: "var(--m3-surface)",
-            boxShadow: "var(--m3-elev-1)",
+            backgroundColor:
+              "color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent)",
+            backdropFilter: "blur(18px)",
+            boxShadow: "0 20px 50px rgba(0, 0, 0, 0.42)",
           }}
         >
-          <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-medium m-0">
-              Daftar Akun Baru
-            </h1>
-            <p className="text-base m-0" style={{ color: "var(--m3-ink-sub)" }}>
-              Pilih peran Anda lalu lengkapi lokasi kebun atau dapur usaha.
+          <div>
+            <h1 className="m3-page-title">Daftar Akun Baru</h1>
+            <p className="m3-page-subtitle">
+              Pilih peran kamu, lalu isi lokasi kebun atau dapur usahamu.
             </p>
           </div>
 
@@ -197,11 +202,7 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label
-                htmlFor="regName"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
+              <label htmlFor="regName" className="m3-label">
                 {role === "FARMER"
                   ? "Nama Petani atau Kelompok Tani"
                   : "Nama Restoran atau UMKM"}
@@ -225,11 +226,7 @@ export default function RegisterPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="regEmail"
-                  className="text-sm font-medium block"
-                  style={{ color: "var(--m3-ink-sub)" }}
-                >
+                <label htmlFor="regEmail" className="m3-label">
                   Email Aktif
                 </label>
                 <input
@@ -245,11 +242,7 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="regWa"
-                  className="text-sm font-medium block"
-                  style={{ color: "var(--m3-ink-sub)" }}
-                >
+                <label htmlFor="regWa" className="m3-label">
                   Nomor WhatsApp
                 </label>
                 <input
@@ -306,7 +299,7 @@ export default function RegisterPage() {
               >
                 Kata Sandi (minimal 8 karakter)
               </label>
-              <div className="flex gap-2">
+              <div className="relative">
                 <input
                   id="regPw"
                   type={showPassword ? "text" : "password"}
@@ -316,15 +309,22 @@ export default function RegisterPage() {
                   placeholder="Minimal 8 karakter"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="m3-input flex-1 min-w-0"
+                  className="m3-input w-full pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="m3-btn m3-btn-outlined shrink-0"
-                  style={{ padding: "0 16px" }}
+                  aria-label={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                  aria-pressed={showPassword}
+                  title={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                  className="android-icon-btn absolute right-1 top-1/2 -translate-y-1/2"
+                  style={{ width: 40, height: 40, minWidth: 40 }}
                 >
-                  {showPassword ? "Sembunyi" : "Lihat"}
+                  {showPassword ? (
+                    <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>

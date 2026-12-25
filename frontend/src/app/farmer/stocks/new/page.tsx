@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   addDaysISO,
+  categoryLabel,
   commodityImage,
   formatDateIndo,
   storageLabel,
@@ -15,22 +16,79 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
 import { addActivityLog, saveStockPhotoLocal } from "@/lib/activity";
-import type { Commodity, QualityGrade, StorageMethod } from "@/types/api";
+import {
+  JABAR_CATEGORIES,
+  inferCommodityCategory,
+  isValidCategory,
+  type CategoryFilter,
+} from "@/lib/marketplace";
+import type {
+  Commodity,
+  LatestBenchmarkSummary,
+  QualityGrade,
+  StorageMethod,
+} from "@/types/api";
 
 const FALLBACK_COMMODITIES: Commodity[] = [
-  { commodity_id: "1", commodity_slug: "cabai_merah_keriting", display_name: "Cabai Merah Keriting", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
-  { commodity_id: "2", commodity_slug: "cabai_rawit_merah", display_name: "Cabai Rawit Merah", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
-  { commodity_id: "3", commodity_slug: "tomat_merah", display_name: "Tomat Merah", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
-  { commodity_id: "4", commodity_slug: "bawang_merah", display_name: "Bawang Merah", shelf_life_room_temp_days: 10, shelf_life_ventilated_shade_days: 18, shelf_life_cold_storage_days: 30 },
-  { commodity_id: "5", commodity_slug: "kentang", display_name: "Kentang", shelf_life_room_temp_days: 14, shelf_life_ventilated_shade_days: 21, shelf_life_cold_storage_days: 35 },
+  { commodity_id: "cmd_07", commodity_slug: "beras_medium_jabar", display_name: "Beras Medium Jabar", category: "PANGAN", shelf_life_room_temp_days: 60, shelf_life_ventilated_shade_days: 90, shelf_life_cold_storage_days: 120 },
+  { commodity_id: "cmd_08", commodity_slug: "gabah_kering_giling", display_name: "Padi Gabah Kering Giling", category: "PANGAN", shelf_life_room_temp_days: 90, shelf_life_ventilated_shade_days: 120, shelf_life_cold_storage_days: 180 },
+  { commodity_id: "cmd_18", commodity_slug: "jagung_manis", display_name: "Jagung Manis Jabar", category: "PALAWIJA", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "cmd_19", commodity_slug: "ubi_cilembu", display_name: "Ubi Cilembu Sumedang", category: "PALAWIJA", shelf_life_room_temp_days: 14, shelf_life_ventilated_shade_days: 25, shelf_life_cold_storage_days: 35 },
+  { commodity_id: "cmd_01", commodity_slug: "cabai_merah_keriting", display_name: "Cabai Merah Keriting", category: "CABAI", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 10 },
+  { commodity_id: "cmd_09", commodity_slug: "cabai_merah_besar", display_name: "Cabai Merah Besar", category: "CABAI", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 10 },
+  { commodity_id: "cmd_02", commodity_slug: "cabai_rawit_merah", display_name: "Cabai Rawit Merah", category: "CABAI", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 10 },
+  { commodity_id: "cmd_06", commodity_slug: "kubis_hijau", display_name: "Kubis Hijau Segar", category: "SAYUR_DAUN", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 8, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "cmd_10", commodity_slug: "bawang_daun", display_name: "Bawang Daun Segar", category: "SAYUR_DAUN", shelf_life_room_temp_days: 3, shelf_life_ventilated_shade_days: 6, shelf_life_cold_storage_days: 10 },
+  { commodity_id: "cmd_20", commodity_slug: "sawi_petsai", display_name: "Petsai / Sawi Putih", category: "SAYUR_DAUN", shelf_life_room_temp_days: 3, shelf_life_ventilated_shade_days: 6, shelf_life_cold_storage_days: 10 },
+  { commodity_id: "cmd_03", commodity_slug: "tomat_merah", display_name: "Tomat Merah", category: "SAYUR", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 8, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "cmd_11", commodity_slug: "wortel_lembang", display_name: "Wortel Lembang", category: "SAYUR", shelf_life_room_temp_days: 7, shelf_life_ventilated_shade_days: 14, shelf_life_cold_storage_days: 21 },
+  { commodity_id: "cmd_21", commodity_slug: "ketimun_segar", display_name: "Ketimun Segar", category: "SAYUR", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 9, shelf_life_cold_storage_days: 14 },
+  { commodity_id: "cmd_04", commodity_slug: "bawang_merah", display_name: "Bawang Merah", category: "UMBI", shelf_life_room_temp_days: 14, shelf_life_ventilated_shade_days: 21, shelf_life_cold_storage_days: 30 },
+  { commodity_id: "cmd_05", commodity_slug: "kentang", display_name: "Kentang", category: "UMBI", shelf_life_room_temp_days: 14, shelf_life_ventilated_shade_days: 21, shelf_life_cold_storage_days: 30 },
+  { commodity_id: "cmd_22", commodity_slug: "jahe_merah", display_name: "Jahe Merah Jabar", category: "REMPAH", shelf_life_room_temp_days: 21, shelf_life_ventilated_shade_days: 35, shelf_life_cold_storage_days: 60 },
+  { commodity_id: "cmd_23", commodity_slug: "kunyit_segar", display_name: "Kunyit Segar", category: "REMPAH", shelf_life_room_temp_days: 21, shelf_life_ventilated_shade_days: 35, shelf_life_cold_storage_days: 60 },
+  { commodity_id: "cmd_12", commodity_slug: "pisang_ambon", display_name: "Pisang Ambon Jabar", category: "BUAH", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 8, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "cmd_24", commodity_slug: "jeruk_siam_garut", display_name: "Jeruk Siam Garut", category: "BUAH", shelf_life_room_temp_days: 7, shelf_life_ventilated_shade_days: 14, shelf_life_cold_storage_days: 21 },
+  { commodity_id: "cmd_25", commodity_slug: "pepaya_california", display_name: "Pepaya California", category: "BUAH", shelf_life_room_temp_days: 4, shelf_life_ventilated_shade_days: 7, shelf_life_cold_storage_days: 12 },
+  { commodity_id: "cmd_13", commodity_slug: "mangga_gedong_gincu", display_name: "Mangga Gedong Gincu", category: "BUAH_MUSIM", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 9, shelf_life_cold_storage_days: 14 },
+  { commodity_id: "cmd_14", commodity_slug: "alpukat_mentega", display_name: "Alpukat Mentega Garut", category: "BUAH_MUSIM", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 8, shelf_life_cold_storage_days: 14 },
+  { commodity_id: "cmd_26", commodity_slug: "manggis_tasik", display_name: "Manggis Tasikmalaya", category: "BUAH_MUSIM", shelf_life_room_temp_days: 5, shelf_life_ventilated_shade_days: 9, shelf_life_cold_storage_days: 14 },
+  { commodity_id: "cmd_15", commodity_slug: "kopi_arabika_jabar", display_name: "Kopi Arabika Java Preanger", category: "KOPI_TEH", shelf_life_room_temp_days: 90, shelf_life_ventilated_shade_days: 180, shelf_life_cold_storage_days: 270 },
+  { commodity_id: "cmd_16", commodity_slug: "teh_hijau_preanger", display_name: "Teh Hijau Preanger", category: "KOPI_TEH", shelf_life_room_temp_days: 90, shelf_life_ventilated_shade_days: 180, shelf_life_cold_storage_days: 270 },
+  { commodity_id: "cmd_17", commodity_slug: "kelapa_tua_jabar", display_name: "Kelapa Tua Segar", category: "KELAPA_GULA", shelf_life_room_temp_days: 21, shelf_life_ventilated_shade_days: 35, shelf_life_cold_storage_days: 60 },
+  { commodity_id: "cmd_27", commodity_slug: "tebu_cirebon", display_name: "Tebu Segar Cirebon", category: "KELAPA_GULA", shelf_life_room_temp_days: 7, shelf_life_ventilated_shade_days: 14, shelf_life_cold_storage_days: 21 },
+  { commodity_id: "cmd_28", commodity_slug: "tembakau_garut", display_name: "Tembakau Rajangan Garut", category: "PERKEBUNAN", shelf_life_room_temp_days: 120, shelf_life_ventilated_shade_days: 180, shelf_life_cold_storage_days: 365 },
 ];
 
 const REF_PRICES: Record<string, number> = {
+  beras_medium_jabar: 12200,
+  gabah_kering_giling: 6800,
+  jagung_manis: 7500,
+  ubi_cilembu: 11500,
   cabai_merah_keriting: 22500,
-  cabai_rawit_merah: 34000,
+  cabai_merah_besar: 25000,
+  cabai_rawit_merah: 35000,
+  kubis_hijau: 6500,
+  bawang_daun: 11000,
+  sawi_petsai: 6000,
   tomat_merah: 9500,
-  bawang_merah: 27000,
-  kentang: 13500,
+  wortel_lembang: 8500,
+  ketimun_segar: 6500,
+  bawang_merah: 28000,
+  kentang: 13000,
+  jahe_merah: 26000,
+  kunyit_segar: 13000,
+  pisang_ambon: 9000,
+  jeruk_siam_garut: 16000,
+  pepaya_california: 8000,
+  mangga_gedong_gincu: 24000,
+  alpukat_mentega: 22000,
+  manggis_tasik: 28000,
+  kopi_arabika_jabar: 78000,
+  teh_hijau_preanger: 42000,
+  kelapa_tua_jabar: 5500,
+  tebu_cirebon: 4500,
+  tembakau_garut: 68000,
 };
 
 type HarvestUnit = "KG" | "KARUNG" | "KUINTAL";
@@ -84,6 +142,8 @@ export default function NewFarmerStockPage() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [commodities, setCommodities] = useState<Commodity[]>(FALLBACK_COMMODITIES);
+  const [livePrices, setLivePrices] = useState<Record<string, number>>(REF_PRICES);
+  const [catFilter, setCatFilter] = useState<CategoryFilter>("ALL");
   const [slug, setSlug] = useState("cabai_merah_keriting");
   const [unit, setUnit] = useState<HarvestUnit>("KG");
   const [unitValue, setUnitValue] = useState<number>(150);
@@ -106,21 +166,38 @@ export default function NewFarmerStockPage() {
     Promise.resolve().then(() => {
       if (active) setHarvestDate(addDaysISO(1));
     });
-    publicApi
-      .commodities()
-      .then((res) => {
-        if (active && res.data?.length) setCommodities(res.data);
-      })
-      .catch(() => {});
+    Promise.all([
+      publicApi.commodities().catch(() => null),
+      publicApi.benchmarks("jawa_barat").catch(() => null),
+    ]).then(([cRes, bRes]) => {
+      if (!active) return;
+      if (cRes?.data?.length) setCommodities(cRes.data);
+      if (bRes?.data?.length) {
+        const next: Record<string, number> = { ...REF_PRICES };
+        bRes.data.forEach((b: LatestBenchmarkSummary) => {
+          next[b.commodity_slug] = b.producer_price_per_kg;
+        });
+        setLivePrices(next);
+      }
+    });
     return () => {
       active = false;
     };
   }, []);
 
+  const getCommodityCat = (c: Commodity) =>
+    isValidCategory(c.category) ? c.category : inferCommodityCategory(c.commodity_slug);
+
+  const visibleCommodities =
+    catFilter === "ALL"
+      ? commodities
+      : commodities.filter((c) => getCommodityCat(c) === catFilter);
+
   const current = commodities.find((c) => c.commodity_slug === slug) || commodities[0];
+  const currentCat = getCommodityCat(current);
   const unitCfg = UNIT_CONFIG[unit];
   const totalVolumeKg = Math.max(10, Math.round(unitValue * unitCfg.factorKg));
-  const estPrice = REF_PRICES[current.commodity_slug] || 20000;
+  const estPrice = livePrices[current.commodity_slug] || REF_PRICES[current.commodity_slug] || 20000;
   const estRevenue = totalVolumeKg * estPrice;
 
   const handleSelectUnit = (nextUnit: HarvestUnit) => {
@@ -206,13 +283,15 @@ export default function NewFarmerStockPage() {
   return (
     <AppShell requiredRole="FARMER" showTopBar={false}>
       <div className="space-y-3 max-w-2xl">
-        <h1 className="text-2xl font-medium m-0">Jual Panen Baru</h1>
-        <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-          Langkah {step} dari 3 ({STEPS[step - 1]})
+        <div>
+          <h1 className="m3-page-title">Catat Panen Baru</h1>
+          <p className="m3-page-subtitle">
+            Langkah {step} dari 3 ({STEPS[step - 1]})
+          </p>
         </div>
 
         {/* 3-Step M3 Progress Bar */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2.5 pt-1">
           {STEPS.map((label, idx) => {
             const n = (idx + 1) as 1 | 2 | 3;
             const active = step >= n;
@@ -221,20 +300,26 @@ export default function NewFarmerStockPage() {
                 key={label}
                 type="button"
                 onClick={() => setStep(n)}
-                className="bg-transparent border-none p-0 text-left cursor-pointer space-y-1.5"
+                className="bg-transparent border-none p-0 text-left cursor-pointer space-y-2"
               >
                 <div
-                  className="h-1.5 rounded-full"
+                  className="h-2 rounded-full"
                   style={{
                     backgroundColor: active
-                      ? "var(--m3-primary)"
-                      : "var(--m3-surface-high)",
+                      ? "var(--md-sys-color-primary)"
+                      : "var(--md-sys-color-surface-container-highest)",
                   }}
                 />
                 <div
-                  className={`text-sm ${step === n ? "font-semibold" : ""}`}
+                  className="font-display text-xs"
                   style={{
-                    color: active ? "var(--m3-ink)" : "var(--m3-ink-muted)",
+                    color:
+                      step === n
+                        ? "var(--md-sys-color-primary)"
+                        : active
+                        ? "var(--md-sys-color-on-surface)"
+                        : "var(--md-sys-color-on-surface-variant)",
+                    fontWeight: step === n ? 800 : 600,
                   }}
                 >
                   {label}
@@ -251,58 +336,111 @@ export default function NewFarmerStockPage() {
         </div>
       ) : null}
 
-      <div className="max-w-2xl">
+      <div key={step} className="m3-view-enter max-w-2xl">
         {step === 1 ? (
-          <div className="m3-group">
-            {commodities.map((item) => {
-              const active = item.commodity_slug === slug;
-              const price = REF_PRICES[item.commodity_slug] || 20000;
-              return (
-                <button
-                  key={item.commodity_slug}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSlug(item.commodity_slug)}
-                  className="m3-group-item w-full text-left border-none cursor-pointer flex items-center gap-4"
-                  style={{
-                    backgroundColor: active
-                      ? "var(--m3-primary-container)"
-                      : "var(--m3-surface)",
-                    color: active
-                      ? "var(--m3-on-primary-container)"
-                      : "var(--m3-ink)",
-                  }}
-                >
-                  <div
-                    className="photo-tile w-14 h-14 rounded-2xl shrink-0"
-                    style={{ backgroundColor: "var(--m3-surface-low)" }}
+          <div className="space-y-3.5">
+            {/* Filter Kategori BPS Jabar */}
+            <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
+              <button
+                type="button"
+                aria-pressed={catFilter === "ALL"}
+                onClick={() => setCatFilter("ALL")}
+                className={`m3-chip ${catFilter === "ALL" ? "active" : ""}`}
+              >
+                {catFilter === "ALL" ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+                <span>Semua ({commodities.length})</span>
+              </button>
+              {JABAR_CATEGORIES.map((cat) => {
+                const count = commodities.filter((c) => getCommodityCat(c) === cat.code).length;
+                if (count === 0) return null;
+                const active = catFilter === cat.code;
+                return (
+                  <button
+                    key={cat.code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCatFilter(cat.code)}
+                    className={`m3-chip ${active ? "active" : ""}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- commodity preview */}
-                    <img
-                      src={commodityImage(item.commodity_slug)}
-                      alt={item.display_name}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-base font-medium truncate">
-                      {item.display_name}
+                    {active ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
+                    <span>
+                      {cat.label} ({count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="m3-group">
+              {visibleCommodities.map((item) => {
+                const active = item.commodity_slug === slug;
+                const price =
+                  livePrices[item.commodity_slug] ||
+                  REF_PRICES[item.commodity_slug] ||
+                  20000;
+                const itemCat = getCommodityCat(item);
+                return (
+                  <button
+                    key={item.commodity_slug}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSlug(item.commodity_slug)}
+                    className="m3-group-item w-full text-left border-none cursor-pointer flex items-center gap-3.5 sm:gap-4"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--m3-primary-container)"
+                        : "var(--m3-surface)",
+                      color: active
+                        ? "var(--m3-on-primary-container)"
+                        : "var(--m3-ink)",
+                    }}
+                  >
+                    <div
+                      className="photo-tile w-14 h-14 rounded-2xl shrink-0"
+                      style={{ backgroundColor: "var(--m3-surface-low)" }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- commodity preview */}
+                      <img
+                        src={item.image_url || commodityImage(item.commodity_slug)}
+                        alt={item.display_name}
+                      />
                     </div>
-                    <div className="num text-sm opacity-85">
-                      Acuan {formatRupiah(price)} per kg • Segar{" "}
-                      {item.shelf_life_ventilated_shade_days} hari
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-sm font-bold truncate">
+                          {item.display_name}
+                        </span>
+                        <span
+                          className="font-display text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: active
+                              ? "color-mix(in srgb, var(--m3-on-primary-container) 14%, transparent)"
+                              : "var(--md-sys-color-surface-container-high)",
+                            color: active
+                              ? "var(--m3-on-primary-container)"
+                              : "var(--md-sys-color-on-surface-variant)",
+                          }}
+                        >
+                          {categoryLabel(itemCat)}
+                        </span>
+                      </div>
+                      <div className="num text-xs opacity-85 mt-0.5">
+                        Acuan {formatRupiah(price)}/kg · tahan{" "}
+                        {item.shelf_life_ventilated_shade_days} hari
+                      </div>
                     </div>
-                  </div>
-                  {active ? <Check className="w-5 h-5 shrink-0" aria-hidden="true" /> : null}
-                </button>
-              );
-            })}
+                    {active ? <Check className="w-5 h-5 shrink-0" aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
 
         {step === 2 ? (
-          <div className="space-y-5">
+          <div className="tonal-card space-y-5">
             <div className="space-y-2.5">
-              <div className="text-base font-medium">Pilih Satuan Panen</div>
+              <div className="m3-label">Pilih Satuan Panen</div>
               <div className="flex flex-wrap gap-2">
                 {(Object.entries(UNIT_CONFIG) as [HarvestUnit, typeof unitCfg][]).map(
                   ([k, info]) => (
@@ -322,7 +460,7 @@ export default function NewFarmerStockPage() {
             </div>
 
             <div className="space-y-2.5">
-              <div className="text-base font-medium">
+              <div className="m3-label">
                 Pilih Jumlah ({unitCfg.label})
               </div>
               <div className="flex flex-wrap gap-2">
@@ -351,19 +489,19 @@ export default function NewFarmerStockPage() {
             </div>
 
             <div
-              className="p-5 rounded-[22px] flex items-center justify-between gap-3"
+              className="p-5 rounded-[20px] flex items-center justify-between gap-3"
               style={{
-                backgroundColor: "var(--m3-primary-container)",
-                color: "var(--m3-on-primary-container)",
+                backgroundColor: "var(--md-sys-color-primary-container)",
+                color: "var(--md-sys-color-on-primary-container)",
               }}
             >
               <div>
-                <div className="text-sm opacity-85">Total Stok</div>
-                <div className="num text-2xl font-semibold">{totalVolumeKg} kg</div>
+                <div className="text-xs font-semibold opacity-85">Total Stok</div>
+                <div className="font-display num text-2xl font-extrabold">{totalVolumeKg} kg</div>
               </div>
               <div className="text-right">
-                <div className="text-sm opacity-85">Perkiraan Nilai</div>
-                <div className="num text-2xl font-semibold">
+                <div className="text-xs font-semibold opacity-85">Perkiraan Nilai</div>
+                <div className="font-display num text-2xl font-extrabold">
                   {formatRupiah(estRevenue)}
                 </div>
               </div>
@@ -372,9 +510,9 @@ export default function NewFarmerStockPage() {
         ) : null}
 
         {step === 3 ? (
-          <div className="space-y-5">
+          <div className="tonal-card space-y-5">
             <div className="space-y-2.5">
-              <div className="text-base font-medium">Estimasi Tanggal Panen</div>
+              <div className="m3-label">Estimasi Tanggal Panen</div>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
@@ -586,6 +724,7 @@ export default function NewFarmerStockPage() {
         description="Stok panen akan masuk ke daftar aktif agar bisa dipesan oleh restoran dan UMKM sekitar."
         items={[
           { label: "Komoditas", value: current.display_name },
+          { label: "Kategori", value: categoryLabel(currentCat) },
           { label: "Jumlah", value: `${totalVolumeKg} kg` },
           { label: "Tanggal Panen", value: formatDateIndo(harvestDate) },
           {

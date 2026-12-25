@@ -145,6 +145,66 @@ export async function apiFetch<T>(
   return json;
 }
 
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("/uploads/")) {
+    return `${API_BASE}${trimmed}`;
+  }
+  return trimmed;
+}
+
+async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  retry = true
+): Promise<ApiResponse<T>> {
+  const headers = new Headers();
+  const token = getAccessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+
+  if (res.status === 401 && retry) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      return apiUpload<T>(path, formData, false);
+    }
+    clearTokens();
+  }
+
+  let json: ApiResponse<T> | null = null;
+  try {
+    json = (await res.json()) as ApiResponse<T>;
+  } catch {
+    json = null;
+  }
+
+  if (!res.ok) {
+    const prefix = json?.error_code ? `[${json.error_code}] ` : "";
+    throw new Error(
+      `${prefix}${json?.message || `Unggah gagal (${res.status}).`}`
+    );
+  }
+  if (!json) {
+    throw new Error("Respons server tidak valid.");
+  }
+  return json;
+}
+
 export const authApi = {
   signIn: (email: string, password: string) =>
     apiFetch<AuthResult>("/v1/auth/signin", {
@@ -184,6 +244,36 @@ export const authApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+
+  uploadAvatar: (blob: Blob, filename = "avatar.webp") => {
+    const fd = new FormData();
+    fd.append("file", blob, filename);
+    return apiUpload<{ avatar_url: string; size_bytes: number; content_type: string }>(
+      "/v1/auth/me/avatar",
+      fd
+    );
+  },
+
+  deleteAvatar: () =>
+    apiFetch<{ deleted: boolean }>("/v1/auth/me/avatar", {
+      method: "DELETE",
+    }),
+};
+
+export const mediaApi = {
+  uploadEvidence: (
+    blob: Blob,
+    category: "handover" | "complaint" | "stock" = "handover",
+    filename = "evidence.webp"
+  ) => {
+    const fd = new FormData();
+    fd.append("file", blob, filename);
+    fd.append("category", category);
+    return apiUpload<{ url: string; size_bytes: number; content_type: string }>(
+      "/v1/media/evidence",
+      fd
+    );
+  },
 };
 
 export const publicApi = {
@@ -296,6 +386,14 @@ export const farmerApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+
+  deleteStock: (stockId: string) =>
+    apiFetch<{ deleted: boolean; stock_id: string }>(
+      `/v1/farmer/stocks/${encodeURIComponent(stockId)}`,
+      {
+        method: "DELETE",
+      }
+    ),
 
   listAllocations: (page = 1, limit = 20, status?: string) => {
     const st = status && status !== "ALL" ? `&status=${encodeURIComponent(status)}` : "";
@@ -508,6 +606,8 @@ export const buyerApi = {
     buyer_area?: string;
     buyer_lat?: number;
     buyer_lng?: number;
+    payment_method?: string;
+    dp_percent?: number;
   }) =>
     apiFetch<CartCheckoutResultAPI>("/v1/buyer/cart/checkout", {
       method: "POST",

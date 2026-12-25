@@ -70,12 +70,11 @@ export function RegionSelector({
   };
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-regency`}
-          className="text-sm font-medium block"
-          style={{ color: "var(--m3-ink-sub)" }}
+          className="m3-label"
         >
           Kabupaten / Kota
         </label>
@@ -97,8 +96,7 @@ export function RegionSelector({
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-district`}
-          className="text-sm font-medium block"
-          style={{ color: "var(--m3-ink-sub)" }}
+          className="m3-label"
         >
           Kecamatan
         </label>

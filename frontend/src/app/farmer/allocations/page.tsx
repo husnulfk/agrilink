@@ -178,13 +178,13 @@ export default function FarmerAllocationsPage() {
     <AppShell requiredRole="FARMER" badgeCount={waitingCount} showTopBar={false}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-medium m-0">Pesanan Masuk dan Rekap Dana</h1>
-          <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-            Terima pesanan pembeli, laporkan stok turun, dan pantau dana cair
-          </div>
+          <h1 className="m3-page-title">Pesanan Masuk dan Rekap Dana</h1>
+          <p className="m3-page-subtitle">
+            Terima pesanan pembeli, kabari kalau stok turun, dan pantau uang masuk
+          </p>
         </div>
 
-        <Link href="/farmer/payouts" className="m3-btn m3-btn-primary-tonal w-full sm:w-auto">
+        <Link href="/farmer/payouts" className="m3-btn m3-btn-tonal m3-btn-sm w-full sm:w-auto">
           <Wallet className="w-4 h-4" aria-hidden="true" />
           <span>Rekap Dana</span>
         </Link>
@@ -253,15 +253,15 @@ export default function FarmerAllocationsPage() {
             return (
               <div key={a.allocation_id} className="m3-group-item space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={a.allocation_status} mode="hulu" />
                       {waiting ? (
                         <span
-                          className="text-xs font-medium px-2.5 py-1 rounded-full"
+                          className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none"
                           style={{
-                            backgroundColor: "var(--m3-surface-low)",
-                            color: "var(--m3-ink-sub)",
+                            backgroundColor: "var(--md-sys-color-surface-container-high)",
+                            color: "var(--md-sys-color-on-surface-variant)",
                           }}
                         >
                           Sisa waktu 18 jam
@@ -269,23 +269,28 @@ export default function FarmerAllocationsPage() {
                       ) : null}
                       <PriceBadge status={a.price_status} suffix={`(${ratio}%)`} />
                     </div>
-                    <div className="text-lg font-medium">
+                    <div className="font-display text-base font-extrabold">
                       {a.my_quota_kg} kg {a.commodity}
                     </div>
-                    <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                      Pembeli {a.buyer_area} (panen{" "}
-                      {formatDateIndo(a.harvest_deadline)} • total pool {a.total_pool_kg} kg)
+                    <div
+                      className="text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
+                      Pembeli {a.buyer_area}, panen {formatDateIndo(a.harvest_deadline)} (total pool {a.total_pool_kg} kg)
                     </div>
                   </div>
 
                   <div className="sm:text-right">
                     <div
-                      className="num text-xl font-semibold"
-                      style={{ color: "var(--m3-primary)" }}
+                      className="font-display num text-xl font-extrabold"
+                      style={{ color: "var(--md-sys-color-primary)" }}
                     >
                       {formatRupiah(a.estimated_gross_revenue)}
                     </div>
-                    <div className="num text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    <div
+                      className="num text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
                       {formatRupiah(a.offered_price_per_kg)} per kg
                     </div>
                   </div>
@@ -298,7 +303,7 @@ export default function FarmerAllocationsPage() {
                         type="button"
                         disabled={busyId === a.allocation_id}
                         onClick={() => setAcceptTarget(a)}
-                        className="m3-btn m3-btn-filled"
+                        className="m3-btn m3-btn-filled m3-btn-sm"
                       >
                         <Check className="w-4 h-4" aria-hidden="true" />
                         <span>Terima Pesanan</span>
@@ -310,7 +315,7 @@ export default function FarmerAllocationsPage() {
                             openPartialId === a.allocation_id ? null : a.allocation_id
                           )
                         }
-                        className="m3-btn m3-btn-outlined"
+                        className="m3-btn m3-btn-outlined m3-btn-sm"
                       >
                         Lapor Stok Turun
                       </button>
@@ -320,7 +325,7 @@ export default function FarmerAllocationsPage() {
                   <button
                     type="button"
                     onClick={() => openChatForAlloc(a)}
-                    className="m3-btn m3-btn-tonal"
+                    className="m3-btn m3-btn-tonal m3-btn-sm"
                   >
                     <MessageCircle className="w-4 h-4" aria-hidden="true" />
                     <span>Chat Pembeli</span>
@@ -329,16 +334,11 @@ export default function FarmerAllocationsPage() {
 
                 {waiting && openPartialId === a.allocation_id ? (
                   <div
-                    className="p-4 rounded-2xl space-y-4 mt-2"
-                    style={{ backgroundColor: "var(--m3-surface-low)" }}
+                    className="p-4 rounded-[18px] space-y-4 mt-2"
+                    style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
                   >
                     <div className="space-y-2">
-                      <div
-                        className="text-sm font-medium"
-                        style={{ color: "var(--m3-ink-sub)" }}
-                      >
-                        Pilih Alasan di Kebun
-                      </div>
+                      <div className="m3-label">Pilih Alasan di Kebun</div>
                       <div className="flex flex-wrap gap-2">
                         {QUICK_REASONS.map((chip) => (
                           <button
@@ -352,7 +352,6 @@ export default function FarmerAllocationsPage() {
                               }))
                             }
                             className={`m3-chip ${currentReason === chip ? "active" : ""}`}
-                            style={{ minHeight: 42, fontSize: 14 }}
                           >
                             {chip}
                           </button>
@@ -364,8 +363,7 @@ export default function FarmerAllocationsPage() {
                       <div className="flex-1 min-w-[200px] space-y-1.5">
                         <label
                           htmlFor={`partial-kg-${a.allocation_id}`}
-                          className="block text-sm font-medium"
-                          style={{ color: "var(--m3-ink-sub)" }}
+                          className="m3-label"
                         >
                           Jumlah Sanggup Disetor (kurang dari {a.my_quota_kg} kg)
                         </label>
@@ -407,20 +405,12 @@ export default function FarmerAllocationsPage() {
       <section className="m3-section-rule space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-medium m-0">
-              Pesan WhatsApp Pesanan Masuk
-            </h2>
-            <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-              Terima pesanan atau laporkan stok berkurang langsung dari pesan WhatsApp dalam 24 jam
-            </div>
+            <h2 className="m3-section-title">Pesan WhatsApp Pesanan Masuk</h2>
+            <p className="m3-page-subtitle">
+              Balas pesanan atau kabari stok berkurang langsung lewat WA dalam 24 jam
+            </p>
           </div>
-          <span
-            className="px-3 py-1 rounded-full text-xs font-medium"
-            style={{
-              backgroundColor: "var(--m3-primary-container)",
-              color: "var(--m3-on-primary-container)",
-            }}
-          >
+          <span className="px-2.5 py-1 rounded-full font-display text-xs font-bold leading-none m3-guard-green">
             {waLogs.length} log pesan
           </span>
         </div>
@@ -444,14 +434,17 @@ export default function FarmerAllocationsPage() {
                 <div key={log.log_id} className="m3-group-item space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                      className={`px-2.5 py-1 rounded-full font-display text-xs font-bold leading-none ${
                         log.direction === "OUTBOUND" ? "m3-guard-green" : "m3-btn-primary-tonal"
                       }`}
                     >
                       {log.direction === "OUTBOUND" ? "Pesan Masuk" : "Balasan Anda"}
                     </span>
-                    <span className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
-                      {log.phone} • {log.status}
+                    <span
+                      className="text-xs num"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
+                      {log.phone} ({log.status})
                     </span>
                   </div>
                   <div className="text-sm leading-relaxed">{log.message}</div>
@@ -461,8 +454,7 @@ export default function FarmerAllocationsPage() {
                         type="button"
                         disabled={waBusyId === log.log_id}
                         onClick={() => void handleQuickWaReply(log, "ACCEPT")}
-                        className="m3-btn m3-btn-filled"
-                        style={{ minHeight: 40, padding: "0 16px", fontSize: 13 }}
+                        className="m3-btn m3-btn-filled m3-btn-sm"
                       >
                         <Check className="w-4 h-4" aria-hidden="true" />
                         <span>Terima Pesanan</span>
@@ -471,8 +463,7 @@ export default function FarmerAllocationsPage() {
                         type="button"
                         disabled={waBusyId === log.log_id}
                         onClick={() => void handleQuickWaReply(log, "PARTIAL_OR_REJECT")}
-                        className="m3-btn m3-btn-tonal"
-                        style={{ minHeight: 40, padding: "0 16px", fontSize: 13 }}
+                        className="m3-btn m3-btn-tonal m3-btn-sm"
                       >
                         Lapor Stok Kurang 50%
                       </button>

@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agrilink-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-agrilink}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-agrilink_secret}
+      POSTGRES_DB: ${DB_NAME:-agrilink}
+      TZ: Asia/Jakarta
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - agrilink_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-agrilink} -d ${DB_NAME:-agrilink}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seed:
+    image: agrilink-backend:local
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: agrilink-seed
+    entrypoint: ["/app/seed"]
+    restart: "no"
+    env_file:
+      - path: ./Backend/.env
+        required: false
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-agrilink}
+      DB_PASSWORD: ${DB_PASSWORD:-agrilink_secret}
+      DB_NAME: ${DB_NAME:-agrilink}
+      DB_SSLMODE: disable
+      DB_TIMEZONE: Asia/Jakarta
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: agrilink-backend:local
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: agrilink-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./Backend/.env
+        required: false
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-agrilink}
+      DB_PASSWORD: ${DB_PASSWORD:-agrilink_secret}
+      DB_NAME: ${DB_NAME:-agrilink}
+      DB_SSLMODE: disable
+      DB_TIMEZONE: Asia/Jakarta
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      MEDIA_UPLOAD_DIR: /app/uploads
+      MEDIA_EVIDENCE_RETENTION_DAYS: ${MEDIA_EVIDENCE_RETENTION_DAYS:-60}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    volumes:
+      - agrilink_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        NEXT_PUBLIC_ADMIN_WA: ${NEXT_PUBLIC_ADMIN_WA:-6281200000000}
+    container_name: agrilink-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      NEXT_PUBLIC_ADMIN_WA: ${NEXT_PUBLIC_ADMIN_WA:-6281200000000}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  agrilink_pgdata:
+  agrilink_uploads:

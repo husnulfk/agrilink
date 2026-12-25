@@ -59,11 +59,20 @@ const (
 	AllocStatusCompleted = "COMPLETED"
 )
 
-// Commodity categories for marketplace filtering.
+// Commodity categories for marketplace filtering (12 categories grounded in BPS Jawa Barat 2023-2025).
 const (
-	CategoryCabai = "CABAI"
-	CategorySayur = "SAYUR"
-	CategoryUmbi  = "UMBI"
+	CategoryPangan     = "PANGAN"
+	CategoryPalawija   = "PALAWIJA"
+	CategoryCabai      = "CABAI"
+	CategorySayurDaun  = "SAYUR_DAUN"
+	CategorySayur      = "SAYUR"
+	CategoryUmbi       = "UMBI"
+	CategoryRempah     = "REMPAH"
+	CategoryBuah       = "BUAH"
+	CategoryBuahMusim  = "BUAH_MUSIM"
+	CategoryKopiTeh    = "KOPI_TEH"
+	CategoryKelapaGula = "KELAPA_GULA"
+	CategoryPerkebunan = "PERKEBUNAN"
 )
 
 // Commodity is the master catalog preventing free-text typos across Smart Pooling & Benchmarks (Audit 3.2).

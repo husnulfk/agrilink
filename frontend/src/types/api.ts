@@ -2,6 +2,19 @@ export type UserRole = "FARMER" | "BUYER";
 export type PriceStatus = "GREEN" | "YELLOW" | "RED";
 export type StorageMethod = "ROOM_TEMP" | "VENTILATED_SHADE" | "COLD_STORAGE";
 export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_CURAH";
+export type CommodityCategory =
+  | "PANGAN"
+  | "PALAWIJA"
+  | "CABAI"
+  | "SAYUR_DAUN"
+  | "SAYUR"
+  | "UMBI"
+  | "REMPAH"
+  | "BUAH"
+  | "BUAH_MUSIM"
+  | "KOPI_TEH"
+  | "KELAPA_GULA"
+  | "PERKEBUNAN";
 
 export interface ApiMeta {
   page: number;
@@ -219,7 +232,7 @@ export interface MarketplaceProductAPI {
   commodity: string;
   name: string;
   short_name: string;
-  category: "CABAI" | "SAYUR" | "UMBI" | string;
+  category: CommodityCategory | string;
   price_per_kg: number;
   market_price_per_kg: number;
   save_percent: number;

@@ -292,6 +292,57 @@ func (s *Modul1Service) UpdateFarmerStock(ctx context.Context, farmerID, stockID
 	return &stock, nil
 }
 
+// DeleteFarmerStock removes a farmer's stock listing if it has no active pending or confirmed orders.
+func (s *Modul1Service) DeleteFarmerStock(ctx context.Context, farmerID, stockID string) error {
+	var stock model.FarmerStock
+	if err := s.db.WithContext(ctx).First(&stock, "id = ?", stockID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if stock.FarmerID != farmerID {
+		return ErrForbidden
+	}
+
+	var activeCount int64
+	if err := s.db.WithContext(ctx).
+		Model(&model.OrderAllocation{}).
+		Where("stock_id = ? AND allocation_status IN ?", stockID, []string{
+			model.AllocStatusWaiting,
+			model.AllocStatusConfirmed,
+			model.AllocStatusPartial,
+		}).
+		Count(&activeCount).Error; err != nil {
+		return err
+	}
+	if activeCount > 0 {
+		return fmt.Errorf("%w: produk tidak bisa dihapus karena masih memiliki %d pesanan aktif", ErrConflict, activeCount)
+	}
+
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("stock_id = ?", stockID).Delete(&model.CartItem{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&stock).Error; err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	s.activity.recordAuditBestEffort(ctx, AuditInput{
+		ActorID:    farmerID,
+		ActorRole:  model.RoleFarmer,
+		Action:     "STOCK_DELETED",
+		EntityType: model.EntityFarmerStock,
+		EntityID:   stock.ID,
+		Metadata:   map[string]any{"commodity": stock.Commodity, "title": stock.Title},
+	})
+	return nil
+}
+
 type FarmerDashboardSummary struct {
 	DisbursedRevenue   int64   `json:"disbursed_revenue"`
 	TotalAvailableKg   float64 `json:"total_available_kg"`

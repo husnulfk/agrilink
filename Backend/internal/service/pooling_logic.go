@@ -65,6 +65,9 @@ var commodityAliases = []struct {
 }{
 	{"cabai rawit", "Cabai Rawit Merah", "cabai_rawit_merah"},
 	{"cabe rawit", "Cabai Rawit Merah", "cabai_rawit_merah"},
+	{"cabai merah besar", "Cabai Merah Besar", "cabai_merah_besar"},
+	{"cabe merah besar", "Cabai Merah Besar", "cabai_merah_besar"},
+	{"cabai besar", "Cabai Merah Besar", "cabai_merah_besar"},
 	{"cabai merah keriting", "Cabai Merah Keriting", "cabai_merah_keriting"},
 	{"cabai merah", "Cabai Merah Keriting", "cabai_merah_keriting"},
 	{"cabe merah", "Cabai Merah Keriting", "cabai_merah_keriting"},
@@ -72,11 +75,36 @@ var commodityAliases = []struct {
 	{"cabe", "Cabai Merah Keriting", "cabai_merah_keriting"},
 	{"tomat merah", "Tomat Merah", "tomat_merah"},
 	{"tomat", "Tomat Merah", "tomat_merah"},
+	{"bawang daun", "Bawang Daun Segar", "bawang_daun"},
+	{"daun bawang", "Bawang Daun Segar", "bawang_daun"},
 	{"bawang merah", "Bawang Merah", "bawang_merah"},
 	{"kentang", "Kentang", "kentang"},
 	{"kubis hijau", "Kubis Hijau Segar", "kubis_hijau"},
 	{"kubis", "Kubis Hijau Segar", "kubis_hijau"},
 	{"kol", "Kubis Hijau Segar", "kubis_hijau"},
+	{"petsai", "Petsai / Sawi Putih", "sawi_petsai"},
+	{"sawi", "Petsai / Sawi Putih", "sawi_petsai"},
+	{"wortel", "Wortel Lembang", "wortel_lembang"},
+	{"ketimun", "Ketimun Segar", "ketimun_segar"},
+	{"timun", "Ketimun Segar", "ketimun_segar"},
+	{"beras", "Beras Medium Jabar", "beras_medium_jabar"},
+	{"gabah", "Padi Gabah Kering Giling", "gabah_kering_giling"},
+	{"padi", "Padi Gabah Kering Giling", "gabah_kering_giling"},
+	{"jagung", "Jagung Manis Jabar", "jagung_manis"},
+	{"ubi", "Ubi Cilembu Sumedang", "ubi_cilembu"},
+	{"jahe", "Jahe Merah Jabar", "jahe_merah"},
+	{"kunyit", "Kunyit Segar", "kunyit_segar"},
+	{"pisang", "Pisang Ambon Jabar", "pisang_ambon"},
+	{"jeruk", "Jeruk Siam Garut", "jeruk_siam_garut"},
+	{"pepaya", "Pepaya California", "pepaya_california"},
+	{"mangga", "Mangga Gedong Gincu", "mangga_gedong_gincu"},
+	{"alpukat", "Alpukat Mentega Garut", "alpukat_mentega"},
+	{"manggis", "Manggis Tasikmalaya", "manggis_tasik"},
+	{"kopi", "Kopi Arabika Java Preanger", "kopi_arabika_jabar"},
+	{"teh", "Teh Hijau Preanger", "teh_hijau_preanger"},
+	{"kelapa", "Kelapa Tua Segar", "kelapa_tua_jabar"},
+	{"tebu", "Tebu Segar Cirebon", "tebu_cirebon"},
+	{"tembakau", "Tembakau Rajangan Garut", "tembakau_garut"},
 }
 
 var (
@@ -207,10 +235,20 @@ func CalculateBaseShelfLife(commodity, storageMethod string) int {
 	c := strings.ToLower(commodity)
 	base := [3]int{4, 7, 10} // ROOM_TEMP, VENTILATED_SHADE, COLD_STORAGE
 	switch {
-	case strings.Contains(c, "tomat"):
-		base = [3]int{5, 8, 12}
-	case strings.Contains(c, "bawang") || strings.Contains(c, "kentang"):
+	case strings.Contains(c, "kopi") || strings.Contains(c, "teh") || strings.Contains(c, "tembakau"):
+		base = [3]int{90, 180, 270}
+	case strings.Contains(c, "beras") || strings.Contains(c, "gabah") || strings.Contains(c, "padi"):
+		base = [3]int{60, 90, 120}
+	case strings.Contains(c, "kelapa") || strings.Contains(c, "jahe") || strings.Contains(c, "kunyit"):
+		base = [3]int{21, 35, 60}
+	case strings.Contains(c, "bawang daun") || strings.Contains(c, "daun bawang") || strings.Contains(c, "sawi") || strings.Contains(c, "petsai"):
+		base = [3]int{3, 6, 10}
+	case strings.Contains(c, "bawang") || strings.Contains(c, "kentang") || strings.Contains(c, "ubi"):
 		base = [3]int{14, 21, 30}
+	case strings.Contains(c, "wortel") || strings.Contains(c, "jeruk") || strings.Contains(c, "tebu"):
+		base = [3]int{7, 14, 21}
+	case strings.Contains(c, "tomat") || strings.Contains(c, "kubis") || strings.Contains(c, "ketimun") || strings.Contains(c, "timun") || strings.Contains(c, "pisang") || strings.Contains(c, "mangga") || strings.Contains(c, "alpukat") || strings.Contains(c, "manggis") || strings.Contains(c, "pepaya") || strings.Contains(c, "jagung"):
+		base = [3]int{5, 8, 12}
 	}
 
 	switch storageMethod {

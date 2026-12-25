@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Moon, Sun } from "lucide-react";
+import { AuthBackgroundCarousel } from "@/components/AuthBackgroundCarousel";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
@@ -91,13 +92,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col">
+      <AuthBackgroundCarousel />
+
       {/* Standalone Clean Auth Top Bar (Zero Buyer/Farmer nav mixing) */}
       <header
-        className="sticky top-0 z-30 px-4 sm:px-6 py-3"
+        className="m3-header-enter sticky top-0 z-30 px-4 sm:px-6 py-3"
         style={{
-          backgroundColor: "var(--m3-surface-low)",
-          borderBottom: "1px solid var(--m3-divider)",
+          backgroundColor:
+            "color-mix(in srgb, var(--md-sys-color-surface) 82%, transparent)",
+          backdropFilter: "blur(14px)",
+          borderBottom:
+            "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
         }}
       >
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
@@ -109,20 +115,17 @@ export default function LoginPage() {
               type="button"
               onClick={toggleDark}
               aria-label={dark ? "Mode terang" : "Mode gelap"}
-              className="w-11 h-11 rounded-full border-none cursor-pointer flex items-center justify-center"
+              className="android-icon-btn"
               style={{
-                backgroundColor: "var(--m3-surface)",
-                color: "var(--m3-ink)",
+                backgroundColor: "var(--md-sys-color-surface-container-low)",
+                color: "var(--md-sys-color-on-surface)",
               }}
             >
               {dark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            <Link href="/" className="m3-btn m3-btn-outlined" style={{ padding: "0 16px" }}>
+            <Link href="/" className="m3-btn m3-btn-tonal m3-btn-sm">
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Beranda</span>
-            </Link>
-            <Link href="/register" className="m3-btn m3-btn-primary-tonal">
-              Daftar
             </Link>
           </div>
         </div>
@@ -130,21 +133,21 @@ export default function LoginPage() {
 
       <main
         id="main-content"
-        className="flex-1 flex items-center justify-center px-4 py-8 sm:py-12"
+        className="relative z-10 flex-1 flex items-center justify-center px-4 pt-8 pb-16 sm:py-12"
       >
         <div
-          className="w-full max-w-md p-6 sm:p-8 rounded-[28px] space-y-6"
+          className="m3-sheet-enter m3-stagger w-full max-w-md tonal-card p-6 sm:p-8 space-y-6"
           style={{
-            backgroundColor: "var(--m3-surface)",
-            boxShadow: "var(--m3-elev-1)",
+            backgroundColor:
+              "color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent)",
+            backdropFilter: "blur(18px)",
+            boxShadow: "0 20px 50px rgba(0, 0, 0, 0.42)",
           }}
         >
-          <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-medium m-0">
-              Masuk ke AgriLink Jabar
-            </h1>
-            <p className="text-base m-0" style={{ color: "var(--m3-ink-sub)" }}>
-              Gunakan akun Petani atau Buyer Bisnis Anda.
+          <div>
+            <h1 className="m3-page-title">Masuk ke AgriLink Jabar</h1>
+            <p className="m3-page-subtitle">
+              Masuk pakai akun Petani atau Pembeli kamu ya.
             </p>
           </div>
 
@@ -188,11 +191,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label
-                htmlFor="loginEmail"
-                className="text-sm font-medium block"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
+              <label htmlFor="loginEmail" className="m3-label">
                 Email Terdaftar
               </label>
               <input
@@ -209,11 +208,7 @@ export default function LoginPage() {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label
-                  htmlFor="loginPw"
-                  className="text-sm font-medium"
-                  style={{ color: "var(--m3-ink-sub)" }}
-                >
+                <label htmlFor="loginPw" className="m3-label">
                   Kata Sandi
                 </label>
                 <button
@@ -224,13 +219,13 @@ export default function LoginPage() {
                     setResetErr(null);
                     setForgotOpen(true);
                   }}
-                  className="bg-transparent border-none text-sm font-medium cursor-pointer p-0"
-                  style={{ color: "var(--m3-primary)" }}
+                  className="bg-transparent border-none font-display text-xs font-bold cursor-pointer p-0"
+                  style={{ color: "var(--md-sys-color-primary)" }}
                 >
                   Lupa kata sandi?
                 </button>
               </div>
-              <div className="flex gap-2">
+              <div className="relative">
                 <input
                   id="loginPw"
                   type={showPassword ? "text" : "password"}
@@ -238,15 +233,22 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="m3-input flex-1 min-w-0"
+                  className="m3-input w-full pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="m3-btn m3-btn-outlined shrink-0"
-                  style={{ padding: "0 16px" }}
+                  aria-label={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                  aria-pressed={showPassword}
+                  title={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                  className="android-icon-btn absolute right-1 top-1/2 -translate-y-1/2"
+                  style={{ width: 40, height: 40, minWidth: 40 }}
                 >
-                  {showPassword ? "Sembunyi" : "Lihat"}
+                  {showPassword ? (
+                    <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
@@ -308,18 +310,18 @@ export default function LoginPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="forgot-title"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
+          className="m3-scrim-enter fixed inset-0 z-[60] flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--md-scrim)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget && !resetBusy) setForgotOpen(false);
           }}
         >
           <form
             onSubmit={handleForgotSubmit}
-            className="w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
+            className="m3-sheet-enter w-full max-w-[400px] p-6 rounded-[28px] space-y-4"
             style={{
-              backgroundColor: "var(--m3-surface-low)",
-              color: "var(--m3-ink)",
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface)",
               boxShadow: "var(--m3-elev-3)",
             }}
           >

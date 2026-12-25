@@ -1,13 +1,211 @@
-import type { Commodity, LatestBenchmarkSummary, QualityGrade } from "@/types/api";
+import type {
+  Commodity,
+  CommodityCategory,
+  LatestBenchmarkSummary,
+  QualityGrade,
+} from "@/types/api";
 
-export type CategoryFilter = "ALL" | "CABAI" | "SAYUR" | "UMBI";
+export type CategoryFilter = "ALL" | CommodityCategory;
+export type GradeFilter = "ALL" | "GRADE_A" | "GRADE_B" | "GRADE_CURAH";
 export type HarvestFilter = "ALL" | "TODAY" | "TOMORROW" | "NEXT3";
 export type PriceRangeFilter = "ALL" | "UNDER15" | "MID15_25" | "OVER25";
 export type SortOption = "RELEVANCE" | "CHEAPEST" | "NEAREST";
 
+export interface CategoryMeta {
+  code: CommodityCategory;
+  label: string;
+  shortLabel: string;
+  subsector: string;
+  sentra: string;
+  img: string;
+}
+
+export const JABAR_CATEGORIES: CategoryMeta[] = [
+  {
+    code: "PANGAN",
+    label: "Beras & Gabah",
+    shortLabel: "Beras",
+    subsector: "Tanaman Pangan",
+    sentra: "Karawang, Indramayu, Subang, Cianjur",
+    img: "/images/beras-pangan.jpg",
+  },
+  {
+    code: "PALAWIJA",
+    label: "Palawija & Kacang",
+    shortLabel: "Palawija",
+    subsector: "Tanaman Pangan",
+    sentra: "Cianjur, Sumedang, Garut, Majalengka",
+    img: "/images/jagung-manis.jpg",
+  },
+  {
+    code: "CABAI",
+    label: "Cabai & Pedas",
+    shortLabel: "Cabai",
+    subsector: "Hortikultura Sayuran",
+    sentra: "Garut, Bandung Barat, Cianjur",
+    img: "/images/chili-harvest.jpg",
+  },
+  {
+    code: "SAYUR_DAUN",
+    label: "Sayur Daun",
+    shortLabel: "Sayur Daun",
+    subsector: "Hortikultura Sayuran",
+    sentra: "Lembang, Bandung Barat, Cianjur, Garut",
+    img: "/images/kubis-hijau.jpg",
+  },
+  {
+    code: "SAYUR",
+    label: "Sayur Buah & Akar",
+    shortLabel: "Sayur Buah",
+    subsector: "Hortikultura Sayuran",
+    sentra: "Lembang, Bandung, Garut, Cianjur",
+    img: "/images/tomat-merah.jpg",
+  },
+  {
+    code: "UMBI",
+    label: "Bawang & Umbi",
+    shortLabel: "Umbi",
+    subsector: "Hortikultura Sayuran",
+    sentra: "Majalengka, Cirebon, Garut, Bandung",
+    img: "/images/bawang-merah.jpg",
+  },
+  {
+    code: "REMPAH",
+    label: "Rempah & Bumbu",
+    shortLabel: "Rempah",
+    subsector: "Biofarmaka & Rempah",
+    sentra: "Lembang, Garut, Sumedang, Cianjur",
+    img: "/images/jahe-rempah.jpg",
+  },
+  {
+    code: "BUAH",
+    label: "Buah Harian",
+    shortLabel: "Buah Harian",
+    subsector: "Buah-buahan Tahunan",
+    sentra: "Cianjur, Garut, Bogor, Sukabumi",
+    img: "/images/pisang-ambon.jpg",
+  },
+  {
+    code: "BUAH_MUSIM",
+    label: "Buah Unggulan",
+    shortLabel: "Buah Unggulan",
+    subsector: "Buah-buahan Tahunan",
+    sentra: "Indramayu, Sumedang, Tasikmalaya, Garut",
+    img: "/images/mangga-gedong.jpg",
+  },
+  {
+    code: "KOPI_TEH",
+    label: "Kopi & Teh",
+    shortLabel: "Kopi & Teh",
+    subsector: "Perkebunan Dataran Tinggi",
+    sentra: "Bandung Selatan, Garut, Cianjur, Sukabumi",
+    img: "/images/teh-jabar.jpg",
+  },
+  {
+    code: "KELAPA_GULA",
+    label: "Kelapa & Tebu",
+    shortLabel: "Kelapa & Tebu",
+    subsector: "Perkebunan",
+    sentra: "Tasikmalaya, Pangandaran, Cirebon, Subang",
+    img: "/images/kelapa-jabar.jpg",
+  },
+  {
+    code: "PERKEBUNAN",
+    label: "Perkebunan Industri",
+    shortLabel: "Perkebunan",
+    subsector: "Perkebunan",
+    sentra: "Garut, Sumedang, Majalengka, Subang",
+    img: "/images/tembakau-jabar.jpg",
+  },
+];
+
+export const CATEGORY_MAP: Record<CommodityCategory, CategoryMeta> =
+  JABAR_CATEGORIES.reduce(
+    (acc, item) => {
+      acc[item.code] = item;
+      return acc;
+    },
+    {} as Record<CommodityCategory, CategoryMeta>
+  );
+
+export function isValidCategory(v: string | null | undefined): v is CommodityCategory {
+  return (
+    v === "PANGAN" ||
+    v === "PALAWIJA" ||
+    v === "CABAI" ||
+    v === "SAYUR_DAUN" ||
+    v === "SAYUR" ||
+    v === "UMBI" ||
+    v === "REMPAH" ||
+    v === "BUAH" ||
+    v === "BUAH_MUSIM" ||
+    v === "KOPI_TEH" ||
+    v === "KELAPA_GULA" ||
+    v === "PERKEBUNAN"
+  );
+}
+
+export function inferCommodityCategory(slugOrName: string): CommodityCategory {
+  const low = (slugOrName || "").toLowerCase();
+  if (low.includes("beras") || low.includes("gabah") || low.includes("padi")) {
+    return "PANGAN";
+  }
+  if (low.includes("jagung") || low.includes("ubi") || low.includes("kedelai") || low.includes("kacang")) {
+    return "PALAWIJA";
+  }
+  if (low.includes("cabai") || low.includes("cabe") || low.includes("rawit")) {
+    return "CABAI";
+  }
+  if (
+    low.includes("bawang_daun") ||
+    low.includes("bawang daun") ||
+    low.includes("daun bawang") ||
+    low.includes("kubis") ||
+    low.includes("kol") ||
+    low.includes("sawi") ||
+    low.includes("petsai")
+  ) {
+    return "SAYUR_DAUN";
+  }
+  if (low.includes("bawang") || low.includes("kentang")) {
+    return "UMBI";
+  }
+  if (
+    low.includes("jahe") ||
+    low.includes("kunyit") ||
+    low.includes("lengkuas") ||
+    low.includes("kencur") ||
+    low.includes("serai")
+  ) {
+    return "REMPAH";
+  }
+  if (low.includes("pisang") || low.includes("jeruk") || low.includes("pepaya")) {
+    return "BUAH";
+  }
+  if (
+    low.includes("mangga") ||
+    low.includes("alpukat") ||
+    low.includes("manggis") ||
+    low.includes("durian")
+  ) {
+    return "BUAH_MUSIM";
+  }
+  if (low.includes("kopi") || low.includes("teh")) {
+    return "KOPI_TEH";
+  }
+  if (low.includes("kelapa") || low.includes("tebu") || low.includes("gula")) {
+    return "KELAPA_GULA";
+  }
+  if (low.includes("tembakau") || low.includes("karet") || low.includes("sawit")) {
+    return "PERKEBUNAN";
+  }
+  return "SAYUR";
+}
+
 export interface ProductFilterState {
   query: string;
   fCat: CategoryFilter;
+  fGrade: GradeFilter;
   fHarvest: HarvestFilter;
   fPrice: PriceRangeFilter;
   fDist: number;
@@ -17,6 +215,7 @@ export interface ProductFilterState {
 export const DEFAULT_FILTERS: ProductFilterState = {
   query: "",
   fCat: "ALL",
+  fGrade: "ALL",
   fHarvest: "ALL",
   fPrice: "ALL",
   fDist: 30,
@@ -193,6 +392,62 @@ export const FARMERS_MAP: Record<string, FarmerProfileInfo> = {
     facility: "Sortir ukuran AB dan karung jaring berventilasi",
     bio: "Pemasok kentang Granola dan cabai dataran tinggi Cisurupan Garut dengan kapasitas stok rutin mingguan.",
     img: "/images/farmer-portrait.jpg",
+  },
+  frm_krw_001: {
+    id: "frm_krw_001",
+    name: "Gapoktan Karawang Mandiri",
+    area: "Telagasari, Kab. Karawang",
+    distKm: 24,
+    rating: 4.9,
+    deals: 62,
+    joined: "Bergabung sejak 2024",
+    responseTime: "Rata-rata balas 20 menit",
+    harvestWindow: "Penggilingan & pengemasan harian",
+    facility: "Lantai jemur mekanis & penggilingan padi terpadu",
+    bio: "Gabungan kelompok tani padi lumbung beras Karawang memasok Beras Medium Jabar dan Gabah Kering Giling langsung untuk katering dan UMKM.",
+    img: "/images/gabah-padi.jpg",
+  },
+  frm_cjr_001: {
+    id: "frm_cjr_001",
+    name: "Poktan Cianjur Makmur",
+    area: "Cugenang, Kab. Cianjur",
+    distKm: 22,
+    rating: 4.8,
+    deals: 41,
+    joined: "Bergabung sejak 2024",
+    responseTime: "Rata-rata balas 15 menit",
+    harvestWindow: "Panen pagi jam 05.00 - 07.00 WIB",
+    facility: "Gudang pemeraman buah & sortir sisir pisang",
+    bio: "Sentra buah tahunan Cianjur pemasok Pisang Ambon, alpukat, dan sayuran dataran tinggi segar langsung dari kebun.",
+    img: "/images/pisang-ambon.jpg",
+  },
+  frm_idm_001: {
+    id: "frm_idm_001",
+    name: "Poktan Indramayu Harum",
+    area: "Jatibarang, Kab. Indramayu",
+    distKm: 28,
+    rating: 4.9,
+    deals: 33,
+    joined: "Bergabung sejak 2025",
+    responseTime: "Rata-rata balas 20 menit",
+    harvestWindow: "Petik matang pohon terjadwal",
+    facility: "Rumah kemas krat buah berventilasi",
+    bio: "Kelompok petani buah pantura Indramayu spesialis Mangga Gedong Gincu manis aromatik untuk restoran dan hotel.",
+    img: "/images/mangga-gedong.jpg",
+  },
+  frm_tsm_001: {
+    id: "frm_tsm_001",
+    name: "Koperasi Perkebunan Priangan",
+    area: "Pangalengan, Kab. Bandung",
+    distKm: 25,
+    rating: 4.9,
+    deals: 45,
+    joined: "Bergabung sejak 2024",
+    responseTime: "Rata-rata balas 20 menit",
+    harvestWindow: "Panen & olah pascapanen terjadwal",
+    facility: "Rumah jemur kopi, pengeringan teh, & gudang kelapa",
+    bio: "Koperasi perkebunan rakyat dataran tinggi dan selatan Priangan memasok Kopi Arabika Java Preanger, Teh Hijau Preanger, dan Kelapa Tua Segar.",
+    img: "/images/teh-jabar.jpg",
   },
 };
 
@@ -383,6 +638,114 @@ export const BASE_PRODUCTS: MarketplaceProduct[] = [
     bg: "#FCE6DC",
     bgDark: "#332018",
   },
+  {
+    slug: "beras_medium_jabar",
+    name: "Beras Medium Karawang Pulen",
+    short: "Beras Jabar",
+    promptName: "beras medium",
+    cat: "PANGAN",
+    harvestKey: "TODAY",
+    harvestLabel: "Panen Hari Ini",
+    harvestDateText: "Hari Ini",
+    storage: "Teduh Berventilasi (tahan 90 hari)",
+    price: 12200,
+    market: 14500,
+    minOrder: 25,
+    stockKg: 1200,
+    farmers: 6,
+    origin: "Telagasari, Kab. Karawang",
+    distKm: 24,
+    farmerId: "frm_krw_001",
+    farmerName: "Gapoktan Karawang Mandiri",
+    farmerRating: 4.9,
+    farmerDeals: 62,
+    shelfLifeDays: 90,
+    description:
+      "Beras medium giling baru dari lumbung padi Karawang. Pulen, bersih tanpa pemutih, kadar air 13,5 persen, siap pasok harian restoran dan katering.",
+    reviews: [
+      {
+        buyer: "Katering Sunda Rasa",
+        rating: 5,
+        date: "20 Des 2026",
+        text: "Nasi pulen dan wangi, tidak banyak menir, sangat hemat untuk porsi katering.",
+      },
+    ],
+    img: "/images/beras-pangan.jpg",
+    bg: "#F6EFE0",
+    bgDark: "#2E281C",
+  },
+  {
+    slug: "pisang_ambon",
+    name: "Pisang Ambon Cianjur Matang Pohon",
+    short: "Pisang Ambon",
+    promptName: "pisang ambon",
+    cat: "BUAH",
+    harvestKey: "TODAY",
+    harvestLabel: "Panen Hari Ini",
+    harvestDateText: "Hari Ini",
+    storage: "Teduh Berventilasi (segar 8 hari)",
+    price: 9000,
+    market: 14000,
+    minOrder: 20,
+    stockKg: 600,
+    farmers: 4,
+    origin: "Cugenang, Kab. Cianjur",
+    distKm: 22,
+    farmerId: "frm_cjr_001",
+    farmerName: "Poktan Cianjur Makmur",
+    farmerRating: 4.8,
+    farmerDeals: 41,
+    shelfLifeDays: 8,
+    description:
+      "Pisang Ambon manis harum sentra Cianjur, komoditas buah bervolume terbesar di Jawa Barat. Dipetik tua 85 persen agar aman saat pengiriman.",
+    reviews: [
+      {
+        buyer: "RM Dapur Parahyangan",
+        rating: 5,
+        date: "19 Des 2026",
+        text: "Sisir utuh mulus, matang seragam pas untuk pencuci mulut prasmanan.",
+      },
+    ],
+    img: "/images/pisang-ambon.jpg",
+    bg: "#FAF2D8",
+    bgDark: "#302B1A",
+  },
+  {
+    slug: "kopi_arabika_jabar",
+    name: "Kopi Arabika Java Preanger",
+    short: "Kopi Arabika",
+    promptName: "kopi arabika",
+    cat: "KOPI_TEH",
+    harvestKey: "NEXT3",
+    harvestLabel: "Panen 2 Hari Lagi",
+    harvestDateText: "2 Hari Lagi",
+    storage: "Teduh Berventilasi (tahan 180 hari)",
+    price: 78000,
+    market: 105000,
+    minOrder: 10,
+    stockKg: 180,
+    farmers: 3,
+    origin: "Pangalengan, Kab. Bandung",
+    distKm: 25,
+    farmerId: "frm_tsm_001",
+    farmerName: "Koperasi Perkebunan Priangan",
+    farmerRating: 4.9,
+    farmerDeals: 45,
+    shelfLifeDays: 180,
+    description:
+      "Biji kopi Arabika Java Preanger petik merah dataran tinggi Pangalengan 1.450 mdpl. Proses full wash dengan profil rasa citrus dan floral.",
+    reviews: [
+      {
+        buyer: "Kedai Kopi Braga",
+        rating: 5,
+        date: "17 Des 2026",
+        text: "Kadar air stabil dan defect sangat minim, cocok untuk house blend kafe.",
+      },
+    ],
+    img: "/images/kopi-arabika.jpg",
+    bg: "#EFE6DE",
+    bgDark: "#2B221D",
+  },
 ];
 
 export const AGRILINK_FAQS = [
@@ -463,12 +826,39 @@ export function normalizeSlug(raw: string): string {
   if (low === "cabai_merah" || low.includes("merah keriting")) {
     return "cabai_merah_keriting";
   }
+  if (low.includes("merah besar") || low === "cabai_merah_besar") {
+    return "cabai_merah_besar";
+  }
   if (low === "cabai_rawit" || low.includes("rawit")) {
     return "cabai_rawit_merah";
   }
   if (low.includes("tomat")) return "tomat_merah";
+  if (low.includes("bawang daun") || low.includes("daun bawang") || low === "bawang_daun") {
+    return "bawang_daun";
+  }
   if (low.includes("bawang")) return "bawang_merah";
   if (low.includes("kentang")) return "kentang";
+  if (low.includes("kubis") || low.includes("kol")) return "kubis_hijau";
+  if (low.includes("sawi") || low.includes("petsai")) return "sawi_petsai";
+  if (low.includes("wortel")) return "wortel_lembang";
+  if (low.includes("ketimun") || low.includes("timun")) return "ketimun_segar";
+  if (low.includes("beras")) return "beras_medium_jabar";
+  if (low.includes("gabah") || low.includes("padi")) return "gabah_kering_giling";
+  if (low.includes("jagung")) return "jagung_manis";
+  if (low.includes("ubi")) return "ubi_cilembu";
+  if (low.includes("jahe")) return "jahe_merah";
+  if (low.includes("kunyit")) return "kunyit_segar";
+  if (low.includes("pisang")) return "pisang_ambon";
+  if (low.includes("jeruk")) return "jeruk_siam_garut";
+  if (low.includes("pepaya")) return "pepaya_california";
+  if (low.includes("mangga")) return "mangga_gedong_gincu";
+  if (low.includes("alpukat")) return "alpukat_mentega";
+  if (low.includes("manggis")) return "manggis_tasik";
+  if (low.includes("kopi")) return "kopi_arabika_jabar";
+  if (low.includes("teh")) return "teh_hijau_preanger";
+  if (low.includes("kelapa")) return "kelapa_tua_jabar";
+  if (low.includes("tebu")) return "tebu_cirebon";
+  if (low.includes("tembakau")) return "tembakau_garut";
   return raw;
 }
 
@@ -516,11 +906,9 @@ export function buildCatalogProducts(
           name: apiItem?.display_name || slug.replaceAll("_", " "),
           short: apiItem?.display_name || slug.replaceAll("_", " "),
           promptName: (apiItem?.display_name || slug).toLowerCase(),
-          cat: slug.includes("cabai")
-            ? "CABAI"
-            : slug.includes("bawang") || slug.includes("kentang")
-            ? "UMBI"
-            : "SAYUR",
+          cat: isValidCategory(apiItem?.category)
+            ? apiItem.category
+            : inferCommodityCategory(slug),
           harvestKey: "TOMORROW",
           harvestLabel: "Panen Besok",
           harvestDateText: "Besok Pagi",
@@ -546,19 +934,63 @@ export function buildCatalogProducts(
               text: "Mutu segar dan pengiriman tepat waktu dari sentra Jawa Barat.",
             },
           ],
-          img: slug.includes("rawit")
-            ? "/images/cabai-rawit-merah.jpg"
-            : slug.includes("cabai")
-            ? "/images/chili-harvest.jpg"
-            : slug.includes("tomat")
-            ? "/images/tomat-merah.jpg"
-            : slug.includes("bawang")
-            ? "/images/bawang-merah.jpg"
-            : slug.includes("kentang")
-            ? "/images/kentang-granola.jpg"
-            : slug.includes("kubis")
-            ? "/images/kubis-hijau.jpg"
-            : "/images/produce-crates.jpg",
+          img:
+            apiItem?.image_url ||
+            (slug.includes("beras")
+              ? "/images/beras-pangan.jpg"
+              : slug.includes("gabah") || slug.includes("padi")
+              ? "/images/gabah-padi.jpg"
+              : slug.includes("rawit")
+              ? "/images/cabai-rawit-merah.jpg"
+              : slug.includes("cabai")
+              ? "/images/chili-harvest.jpg"
+              : slug.includes("tomat")
+              ? "/images/tomat-merah.jpg"
+              : slug.includes("bawang_daun")
+              ? "/images/bawang-daun.jpg"
+              : slug.includes("bawang")
+              ? "/images/bawang-merah.jpg"
+              : slug.includes("kentang")
+              ? "/images/kentang-granola.jpg"
+              : slug.includes("kubis")
+              ? "/images/kubis-hijau.jpg"
+              : slug.includes("sawi") || slug.includes("petsai")
+              ? "/images/sawi-petsai.jpg"
+              : slug.includes("wortel")
+              ? "/images/wortel-lembang.jpg"
+              : slug.includes("ketimun") || slug.includes("timun")
+              ? "/images/ketimun-segar.jpg"
+              : slug.includes("jagung")
+              ? "/images/jagung-manis.jpg"
+              : slug.includes("ubi")
+              ? "/images/ubi-cilembu.jpg"
+              : slug.includes("jahe")
+              ? "/images/jahe-rempah.jpg"
+              : slug.includes("kunyit")
+              ? "/images/kunyit-rempah.jpg"
+              : slug.includes("pisang")
+              ? "/images/pisang-ambon.jpg"
+              : slug.includes("jeruk")
+              ? "/images/jeruk-siam.jpg"
+              : slug.includes("pepaya")
+              ? "/images/pepaya-segar.jpg"
+              : slug.includes("mangga")
+              ? "/images/mangga-gedong.jpg"
+              : slug.includes("alpukat")
+              ? "/images/alpukat-mentega.jpg"
+              : slug.includes("manggis")
+              ? "/images/manggis-jabar.jpg"
+              : slug.includes("kopi")
+              ? "/images/kopi-arabika.jpg"
+              : slug.includes("teh")
+              ? "/images/teh-jabar.jpg"
+              : slug.includes("kelapa")
+              ? "/images/kelapa-jabar.jpg"
+              : slug.includes("tebu")
+              ? "/images/tebu-cirebon.jpg"
+              : slug.includes("tembakau")
+              ? "/images/tembakau-jabar.jpg"
+              : "/images/produce-crates.jpg"),
           bg: "#E4F3E7",
           bgDark: "#1B2E20",
         };
@@ -599,6 +1031,12 @@ export function filterProducts(
       return false;
     }
     if (filters.fCat !== "ALL" && p.cat !== filters.fCat) return false;
+    if (
+      filters.fGrade !== "ALL" &&
+      (p.qualityGrade || "GRADE_A") !== filters.fGrade
+    ) {
+      return false;
+    }
     if (filters.fHarvest !== "ALL" && p.harvestKey !== filters.fHarvest) return false;
     if (filters.fPrice === "UNDER15" && p.price >= 15000) return false;
     if (filters.fPrice === "MID15_25" && (p.price < 15000 || p.price > 25000)) {
@@ -620,6 +1058,7 @@ export function filterProducts(
 export function countActiveFilters(filters: ProductFilterState): number {
   let c = 0;
   if (filters.fCat !== "ALL") c++;
+  if (filters.fGrade !== "ALL") c++;
   if (filters.fHarvest !== "ALL") c++;
   if (filters.fPrice !== "ALL") c++;
   if (filters.fDist !== 30) c++;

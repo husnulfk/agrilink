@@ -31,7 +31,7 @@ export function PriceBadge({
   const cfg = PRICE_MAP[status] || PRICE_MAP.YELLOW;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium num ${cfg.cls}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none num ${cfg.cls}`}
     >
       <span aria-hidden="true">{cfg.icon}</span>
       <span>
@@ -183,12 +183,12 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${cls}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none ${cls}`}
       style={
         !cfg
           ? {
-              backgroundColor: "var(--m3-surface-low)",
-              color: "var(--m3-ink-sub)",
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface-variant)",
             }
           : undefined
       }
@@ -217,16 +217,62 @@ export function storageLabel(
     : "Suhu Ruang";
 }
 
+export function categoryLabel(category?: string): string {
+  switch ((category || "").toUpperCase()) {
+    case "PANGAN":
+      return "Beras & Gabah";
+    case "PALAWIJA":
+      return "Palawija & Kacang";
+    case "CABAI":
+      return "Cabai & Pedas";
+    case "SAYUR_DAUN":
+      return "Sayur Daun";
+    case "SAYUR":
+      return "Sayur Buah & Akar";
+    case "UMBI":
+      return "Bawang & Umbi";
+    case "REMPAH":
+      return "Rempah & Bumbu";
+    case "BUAH":
+      return "Buah Harian";
+    case "BUAH_MUSIM":
+      return "Buah Unggulan";
+    case "KOPI_TEH":
+      return "Kopi & Teh";
+    case "KELAPA_GULA":
+      return "Kelapa & Tebu";
+    case "PERKEBUNAN":
+      return "Perkebunan Industri";
+    default:
+      return "Hasil Panen";
+  }
+}
+
 export function commodityImage(slugOrName: string): string {
   const lower = (slugOrName || "").toLowerCase();
+  if (lower.includes("beras")) {
+    return "/images/beras-pangan.jpg";
+  }
+  if (lower.includes("gabah") || lower.includes("padi")) {
+    return "/images/gabah-padi.jpg";
+  }
+  if (lower.includes("jagung")) {
+    return "/images/jagung-manis.jpg";
+  }
+  if (lower.includes("ubi")) {
+    return "/images/ubi-cilembu.jpg";
+  }
   if (lower.includes("rawit")) {
     return "/images/cabai-rawit-merah.jpg";
   }
-  if (lower.includes("cabai") || lower.includes("chili")) {
+  if (lower.includes("cabai") || lower.includes("cabe") || lower.includes("chili")) {
     return "/images/chili-harvest.jpg";
   }
   if (lower.includes("tomat")) {
     return "/images/tomat-merah.jpg";
+  }
+  if (lower.includes("bawang_daun") || lower.includes("bawang daun") || lower.includes("daun bawang")) {
+    return "/images/bawang-daun.jpg";
   }
   if (lower.includes("bawang")) {
     return "/images/bawang-merah.jpg";
@@ -234,8 +280,56 @@ export function commodityImage(slugOrName: string): string {
   if (lower.includes("kentang")) {
     return "/images/kentang-granola.jpg";
   }
-  if (lower.includes("kubis")) {
+  if (lower.includes("kubis") || lower.includes("kol")) {
     return "/images/kubis-hijau.jpg";
+  }
+  if (lower.includes("sawi") || lower.includes("petsai")) {
+    return "/images/sawi-petsai.jpg";
+  }
+  if (lower.includes("wortel")) {
+    return "/images/wortel-lembang.jpg";
+  }
+  if (lower.includes("ketimun") || lower.includes("timun")) {
+    return "/images/ketimun-segar.jpg";
+  }
+  if (lower.includes("jahe")) {
+    return "/images/jahe-rempah.jpg";
+  }
+  if (lower.includes("kunyit")) {
+    return "/images/kunyit-rempah.jpg";
+  }
+  if (lower.includes("pisang")) {
+    return "/images/pisang-ambon.jpg";
+  }
+  if (lower.includes("jeruk")) {
+    return "/images/jeruk-siam.jpg";
+  }
+  if (lower.includes("pepaya")) {
+    return "/images/pepaya-segar.jpg";
+  }
+  if (lower.includes("mangga")) {
+    return "/images/mangga-gedong.jpg";
+  }
+  if (lower.includes("alpukat")) {
+    return "/images/alpukat-mentega.jpg";
+  }
+  if (lower.includes("manggis")) {
+    return "/images/manggis-jabar.jpg";
+  }
+  if (lower.includes("kopi")) {
+    return "/images/kopi-arabika.jpg";
+  }
+  if (lower.includes("teh")) {
+    return "/images/teh-jabar.jpg";
+  }
+  if (lower.includes("kelapa")) {
+    return "/images/kelapa-jabar.jpg";
+  }
+  if (lower.includes("tebu")) {
+    return "/images/tebu-cirebon.jpg";
+  }
+  if (lower.includes("tembakau")) {
+    return "/images/tembakau-jabar.jpg";
   }
   return "/images/produce-crates.jpg";
 }

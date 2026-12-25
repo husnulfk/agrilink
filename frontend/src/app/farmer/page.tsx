@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { Check, MessageCircle, Plus, RefreshCw, Wallet } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { CountUp } from "@/components/CountUp";
 import { PriceBarChart } from "@/components/PriceBarChart";
 import {
   PriceBadge,
   StatusBadge,
+  categoryLabel,
   commodityImage,
   formatDateIndo,
 } from "@/components/StatusBadges";
@@ -18,7 +20,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
 import { getStockPhotoLocal } from "@/lib/activity";
-import { normalizeSlug } from "@/lib/marketplace";
+import { inferCommodityCategory, normalizeSlug } from "@/lib/marketplace";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type {
   FarmerAllocation,
@@ -28,11 +30,18 @@ import type {
 } from "@/types/api";
 
 const PRICE_TABS = [
+  { slug: "beras_medium_jabar", label: "Beras" },
+  { slug: "jagung_manis", label: "Jagung" },
   { slug: "cabai_merah_keriting", label: "Cabai" },
+  { slug: "kubis_hijau", label: "Kubis" },
   { slug: "tomat_merah", label: "Tomat" },
   { slug: "bawang_merah", label: "Bawang" },
-  { slug: "kentang", label: "Kentang" },
-  { slug: "cabai_rawit_merah", label: "Rawit" },
+  { slug: "jahe_merah", label: "Jahe" },
+  { slug: "pisang_ambon", label: "Pisang" },
+  { slug: "mangga_gedong_gincu", label: "Mangga" },
+  { slug: "kopi_arabika_jabar", label: "Kopi" },
+  { slug: "kelapa_tua_jabar", label: "Kelapa" },
+  { slug: "tembakau_garut", label: "Tembakau" },
 ];
 
 const QUICK_SHORTFALL_REASONS = [
@@ -90,7 +99,7 @@ export default function FarmerDashboardPage() {
       setLoadError(
         err instanceof Error
           ? err.message
-          : "Gagal memuat data kebun. Periksa sinyal internet Anda lalu coba lagi."
+          : "Gagal memuat data kebun. Coba cek sinyal internet kamu lalu ulangi lagi."
       );
     } finally {
       setLoading(false);
@@ -210,21 +219,14 @@ export default function FarmerDashboardPage() {
       requiredRole="FARMER"
       badgeCount={waitingAllocations.length}
       showTopBar={false}
-      mobileFab={{ label: "Catat Panen", href: "/farmer/stocks/new" }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-medium m-0">
-            Kebun {user?.name || "Petani"}
-          </h1>
-          <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-            {user?.district || "Lembang"}, {user?.regency || "Kabupaten Bandung Barat"}
-          </div>
-        </div>
-        <Link href="/farmer/stocks/new" className="hidden lg:inline-flex m3-fab">
-          <Plus className="w-5 h-5" aria-hidden="true" />
-          <span>Catat Panen</span>
-        </Link>
+      <div>
+        <h1 className="m3-page-title">
+          Kebun {user?.name || "Petani"}
+        </h1>
+        <p className="m3-page-subtitle">
+          {user?.district || "Lembang"}, {user?.regency || "Kabupaten Bandung Barat"}
+        </p>
       </div>
 
       {loadError ? (
@@ -246,52 +248,65 @@ export default function FarmerDashboardPage() {
       <Link
         href="/farmer/payouts"
         aria-label="Ringkasan kebun dan pencairan dana"
-        className="p-6 rounded-[28px] flex flex-wrap items-end justify-between gap-4 no-underline"
+        className="p-5 sm:p-6 rounded-[24px] flex flex-wrap items-end justify-between gap-4 no-underline"
         style={{
-          backgroundColor: "var(--m3-primary-container)",
-          color: "var(--m3-on-primary-container)",
+          backgroundColor: "var(--md-sys-color-primary-container)",
+          color: "var(--md-sys-color-on-primary-container)",
         }}
       >
         <div>
-          <div className="text-sm font-medium opacity-85 flex items-center gap-1.5">
+          <div className="font-display text-xs font-bold opacity-85 flex items-center gap-1.5">
             <Wallet className="w-4 h-4" aria-hidden="true" />
             <span>Uang Masuk (Dana Cair)</span>
           </div>
-          <div className="num text-3xl sm:text-4xl font-semibold mt-1">
-            {formatRupiah(totalDanaCair)}
+          <div className="font-display num text-3xl sm:text-4xl font-extrabold mt-1">
+            <CountUp
+              value={totalDanaCair}
+              mode="currency"
+              duration={1.0}
+              updateDuration={0.55}
+            />
           </div>
-          <div className="text-sm font-medium mt-1 underline">
+          <div className="text-xs font-semibold mt-1.5 underline">
             Lihat rincian pencairan dana
           </div>
         </div>
-        <div className="flex gap-6 text-base">
+        <div className="flex gap-6">
           <div>
             <div className="text-xs opacity-75">Stok Tersedia</div>
-            <div className="num font-semibold">{totalAvailableKg} kg</div>
+            <div className="font-display num text-base font-extrabold">
+              <CountUp
+                value={totalAvailableKg}
+                mode="integer"
+                suffix=" kg"
+                duration={0.9}
+                delay={0.08}
+              />
+            </div>
           </div>
           <div>
             <div className="text-xs opacity-75">Menunggu</div>
-            <div className="num font-semibold">
-              {waitingAllocations.length} pesanan
+            <div className="font-display num text-base font-extrabold">
+              <CountUp
+                value={waitingAllocations.length}
+                mode="integer"
+                suffix=" pesanan"
+                duration={0.7}
+                delay={0.14}
+              />
             </div>
           </div>
         </div>
       </Link>
 
-      {/* Pesanan Masuk (Crisp Surface + High-Contrast Status Pill) */}
+      {/* Pesanan Masuk */}
       {primaryAlloc ? (
-        <section
-          className="p-5 sm:p-6 rounded-[26px] space-y-4"
-          style={{
-            backgroundColor: "var(--m3-surface)",
-            boxShadow: "var(--m3-elev-1)",
-          }}
-        >
+        <section className="tonal-card space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div
                 className="photo-tile w-16 h-16 rounded-2xl shrink-0"
-                style={{ backgroundColor: "var(--m3-surface-low)" }}
+                style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- commodity thumbnail */}
                 <img
@@ -299,37 +314,43 @@ export default function FarmerDashboardPage() {
                   alt={primaryAlloc.commodity}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={primaryAlloc.allocation_status} mode="hulu" />
                   <span
-                    className="text-xs font-medium px-2.5 py-1 rounded-full"
+                    className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none"
                     style={{
-                      backgroundColor: "var(--m3-surface-low)",
-                      color: "var(--m3-ink-sub)",
+                      backgroundColor: "var(--md-sys-color-surface-container-high)",
+                      color: "var(--md-sys-color-on-surface-variant)",
                     }}
                   >
                     Sisa waktu 18 jam
                   </span>
                   <PriceBadge status={primaryAlloc.price_status} />
                 </div>
-                <div className="text-lg font-medium">
+                <div className="font-display text-base font-extrabold">
                   {primaryAlloc.my_quota_kg} kg {primaryAlloc.commodity}
                 </div>
-                <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                  Pembeli {primaryAlloc.buyer_area} untuk panen{" "}
+                <div
+                  className="text-xs"
+                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                >
+                  Pembeli {primaryAlloc.buyer_area}, panen{" "}
                   {formatDateIndo(primaryAlloc.harvest_deadline)}
                 </div>
               </div>
             </div>
             <div className="sm:text-right">
               <div
-                className="num text-2xl font-semibold"
-                style={{ color: "var(--m3-primary)" }}
+                className="font-display num text-xl font-extrabold"
+                style={{ color: "var(--md-sys-color-primary)" }}
               >
                 {formatRupiah(primaryAlloc.estimated_gross_revenue)}
               </div>
-              <div className="num text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+              <div
+                className="num text-xs"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+              >
                 {formatRupiah(primaryAlloc.offered_price_per_kg)}/kg
               </div>
             </div>
@@ -371,10 +392,10 @@ export default function FarmerDashboardPage() {
       {/* Stok Barang (Android Segmented List) */}
       <section className="m3-section-rule space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-medium m-0">
-            Stok Barang Anda ({stocks.length})
+          <h2 className="m3-section-title">
+            Stok Barang Kamu ({stocks.length})
           </h2>
-          <Link href="/farmer/stocks" className="m3-btn m3-btn-text">
+          <Link href="/farmer/stocks" className="m3-btn m3-btn-text m3-btn-sm">
             Lihat Semua
           </Link>
         </div>
@@ -392,7 +413,7 @@ export default function FarmerDashboardPage() {
         ) : activeStocks.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <div className="text-base" style={{ color: "var(--m3-ink-sub)" }}>
-              Anda belum mencatat hasil panen.
+              Kamu belum mencatat hasil panen.
             </div>
             <Link href="/farmer/stocks/new" className="m3-btn m3-btn-filled">
               <Plus className="w-4 h-4" aria-hidden="true" />
@@ -433,33 +454,48 @@ export default function FarmerDashboardPage() {
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-base font-medium truncate">
-                          {s.commodity}
+                        <span className="font-display text-base font-bold truncate">
+                          {s.title || s.commodity}
+                        </span>
+                        <span
+                          className="font-display text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: "var(--md-sys-color-surface-container-high)",
+                            color: "var(--md-sys-color-on-surface-variant)",
+                          }}
+                        >
+                          {categoryLabel(inferCommodityCategory(s.commodity_slug || s.commodity))}
                         </span>
                         {isSoldOut ? (
-                          <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold m3-guard-red shrink-0">
+                          <span className="inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none m3-guard-red shrink-0">
                             Habis
                           </span>
                         ) : null}
                       </div>
                       <span
-                        className="num text-lg font-semibold shrink-0"
+                        className="font-display num text-base font-extrabold shrink-0"
                         style={{
                           color: isSoldOut
-                            ? "var(--m3-red-ink)"
-                            : "var(--m3-primary)",
+                            ? "var(--md-sys-color-error)"
+                            : "var(--md-sys-color-primary)",
                         }}
                       >
                         {s.available_volume_kg} kg
                       </span>
                     </div>
-                    <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                    <div
+                      className="text-xs"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
                       Panen {formatDateIndo(s.harvest_date)} (terpesan{" "}
                       {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg)
                     </div>
                     <div
-                      className="h-2 rounded-full overflow-hidden"
-                      style={{ backgroundColor: "var(--m3-surface-mid)" }}
+                      className="h-1.5 rounded-full overflow-hidden"
+                      style={{
+                        backgroundColor:
+                          "var(--md-sys-color-surface-container-highest)",
+                      }}
                     >
                       <div
                         className="h-full rounded-full"
@@ -482,7 +518,7 @@ export default function FarmerDashboardPage() {
       {/* Harga Acuan 7 Hari (Flat Section) */}
       <section className="m3-section-rule space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-medium m-0">Banding Harga Pasar</h2>
+          <h2 className="m3-section-title">Banding Harga Pasar</h2>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
             {PRICE_TABS.map((t) => (
               <button
@@ -510,7 +546,7 @@ export default function FarmerDashboardPage() {
       <ConfirmDialog
         open={Boolean(acceptTarget)}
         title={`Terima Pesanan ${acceptTarget?.my_quota_kg || 0} kg?`}
-        description="Kuota panen Anda akan dikunci sesuai jadwal pengiriman."
+        description="Kuota panen kamu akan dikunci sesuai jadwal pengiriman."
         items={
           acceptTarget
             ? [

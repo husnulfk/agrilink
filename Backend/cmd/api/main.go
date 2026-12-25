@@ -67,11 +67,15 @@ func main() {
 	marketplaceHandler := handler.NewMarketplaceHandler(service.NewMarketplaceService(db))
 	cartHandler := handler.NewCartHandler(service.NewCartService(db))
 	chatHandler := handler.NewChatHandler(service.NewChatService(db))
+	mediaSvc := service.NewMediaService(db, cfg.Media)
+	mediaHandler := handler.NewMediaHandler(mediaSvc)
 
 	// Background SLA worker auto-repools ghosted farmer allocations past 24h deadline (Audit 2.3).
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	go modul1Svc.StartAllocationSLAWorker(workerCtx, 5*time.Minute, logger)
+	// Background lifecycle worker prunes expired evidence photos to keep disk usage bounded.
+	go mediaSvc.StartCleanupWorker(workerCtx, 6*time.Hour, logger)
 
 	engine := router.New(router.Dependencies{
 		Config:             cfg,
@@ -85,6 +89,7 @@ func main() {
 		MarketplaceHandler: marketplaceHandler,
 		CartHandler:        cartHandler,
 		ChatHandler:        chatHandler,
+		MediaHandler:       mediaHandler,
 	})
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)

@@ -43,8 +43,8 @@ export function ConfirmDialog({
   return (
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
+      className="m3-scrim-enter fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      style={{ backgroundColor: "var(--md-scrim)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -53,10 +53,10 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className="w-full max-w-[400px] p-6 space-y-4 rounded-[28px]"
+        className="m3-sheet-enter w-full max-w-[440px] p-6 space-y-4 rounded-t-[28px] sm:rounded-[28px]"
         style={{
-          backgroundColor: "var(--m3-surface-low)",
-          color: "var(--m3-ink)",
+          backgroundColor: "var(--md-sys-color-surface-container-high)",
+          color: "var(--md-sys-color-on-surface)",
           boxShadow: "var(--m3-elev-3)",
         }}
       >

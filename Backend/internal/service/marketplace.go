@@ -28,7 +28,7 @@ func NewMarketplaceService(db *gorm.DB) *MarketplaceService {
 
 type ProductFilter struct {
 	Query      string
-	Category   string  // ALL | CABAI | SAYUR | UMBI
+	Category   string  // ALL | PANGAN | PALAWIJA | CABAI | SAYUR_DAUN | SAYUR | UMBI | REMPAH | BUAH | BUAH_MUSIM | KOPI_TEH | KELAPA_GULA | PERKEBUNAN
 	Grade      string  // ALL | GRADE_A | GRADE_B | GRADE_CURAH
 	Harvest    string  // ALL | TODAY | TOMORROW | NEXT3
 	PriceRange string  // ALL | UNDER15 | MID15_25 | OVER25

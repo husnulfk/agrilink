@@ -4,16 +4,21 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
+  AlertCircle,
   ArrowLeft,
   Calculator,
   Check,
   ChevronDown,
+  Clock,
   Download,
+  FileText,
+  MapPin,
   MessageCircle,
   Printer,
   Repeat,
-  ShoppingCart,
+  ShieldCheck,
   Star,
+  Truck,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -22,15 +27,28 @@ import { StatusBadge, fleetLabel, formatDateIndo } from "@/components/StatusBadg
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { buyerApi, formatRupiah, publicApi } from "@/lib/api";
+import { buyerApi, formatRupiah, mediaApi, publicApi, resolveMediaUrl } from "@/lib/api";
+import { compressEvidenceBlob } from "@/lib/activity";
 import { normalizeSlug } from "@/lib/marketplace";
 import type { BuyerOrderDetail, HandoverResult, MarketBenchmark } from "@/types/api";
+
+const ORDER_STEPS = [
+  "Pesanan Dibuat",
+  "Konfirmasi Petani",
+  "Siap Panen",
+  "Nota Terbit",
+];
+
+function getOrderStepIndex(status: string): number {
+  if (status === "COMPLETED") return 3;
+  if (status === "CONFIRMED_FOR_HARVEST") return 2;
+  return 1;
+}
 
 function BuyerOrderDetailContent() {
   const { user } = useAuth();
   const {
     products,
-    cart,
     orderMeta,
     deliveryAddress,
     deliveryNote,
@@ -60,7 +78,7 @@ function BuyerOrderDetailContent() {
   const [handoverOtp, setHandoverOtp] = useState("");
   const [handoverPhoto, setHandoverPhoto] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState("Perubahan jadwal operasional dapur");
+  const cancelReason = "Perubahan jadwal operasional dapur";
   const [cancelling, setCancelling] = useState(false);
   const [payingEscrow, setPayingEscrow] = useState(false);
   const [cmpOpen, setCmpOpen] = useState(false);
@@ -70,21 +88,28 @@ function BuyerOrderDetailContent() {
   const [cmpPhoto, setCmpPhoto] = useState("");
   const [cmpSubmitting, setCmpSubmitting] = useState(false);
 
-  const compressEvidencePhoto = (file: File, onDone: (dataUrl: string) => void) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onload = () => {
-        const scale = Math.min(1, 640 / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        onDone(canvas.toDataURL("image/jpeg", 0.65));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+  const compressEvidencePhoto = async (
+    file: File,
+    onDone: (url: string) => void,
+    category: "handover" | "complaint" = "handover"
+  ) => {
+    try {
+      const compressed = await compressEvidenceBlob(file);
+      try {
+        const uploaded = await mediaApi.uploadEvidence(
+          compressed.blob,
+          category,
+          compressed.filename
+        );
+        onDone(resolveMediaUrl(uploaded.data?.url) || compressed.dataUrl);
+      } catch {
+        onDone(compressed.dataUrl);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memproses foto bukti."
+      );
+    }
   };
 
   const loadOrder = useCallback(async () => {
@@ -239,6 +264,19 @@ function BuyerOrderDetailContent() {
   const canComplain =
     order && ["CONFIRMED_FOR_HARVEST", "COMPLETED"].includes(order.order_status);
   const liveTotalValue = order ? liveTotalWeight * order.agreed_price_per_kg : 0;
+  const shippingCost = order?.shipping_cost || 0;
+  const grandTotal = liveTotalValue + shippingCost;
+  const dpPercent = order?.escrow_dp_percent || 30;
+  const dpAmount = order?.escrow_dp_amount || 0;
+  const remainingBalance = Math.max(0, grandTotal - dpAmount);
+  const paymentMethodLabel = (order?.escrow_payment_method || "QRIS").replace("_", " ");
+  const canPayFullEscrow = Boolean(
+    order &&
+      order.escrow_status === "ESCROW_LOCKED" &&
+      dpPercent < 100 &&
+      order.order_status !== "CANCELLED" &&
+      order.order_status !== "COMPLETED"
+  );
 
   const prod = order
     ? products.find((p) => p.slug === normalizeSlug(order.commodity)) || products[0]
@@ -355,8 +393,8 @@ function BuyerOrderDetailContent() {
   </table>
   <div class="total-box">
     <div class="total-row"><span>Biaya Layanan</span><strong>Rp0</strong></div>
-    <div class="total-row"><span>Ongkos Kirim</span><strong>Konfirmasi Armada</strong></div>
-    <div class="total-grand"><span>Total</span><span>${formatRupiah(liveTotalValue)}</span></div>
+    <div class="total-row"><span>Ongkos Kirim</span><strong>${shippingCost ? formatRupiah(shippingCost) : "Konfirmasi Armada"}</strong></div>
+    <div class="total-grand"><span>Total Tagihan</span><span>${formatRupiah(grandTotal)}</span></div>
   </div>
 </body>
 </html>`);
@@ -395,146 +433,28 @@ function BuyerOrderDetailContent() {
     }
   };
 
-  const rightPanel = order ? (
-    <div
-      className="p-6 rounded-[26px] space-y-4"
-      style={{
-        backgroundColor: "var(--m3-surface)",
-        boxShadow: "var(--m3-elev-1)",
-      }}
-    >
-      <div className="text-lg font-medium">Rincian Biaya Nota</div>
-      <div className="space-y-2.5 text-base">
-        {order.allocations.map((al) => {
-          const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
-          return (
-            <div key={al.allocation_id} className="flex justify-between gap-2">
-              <span style={{ color: "var(--m3-ink-sub)" }}>
-                {al.farmer_alias} ({w} kg)
-              </span>
-              <span className="num font-medium">
-                {formatRupiah(w * order.agreed_price_per_kg)}
-              </span>
-            </div>
-          );
-        })}
-        <div className="flex justify-between">
-          <span style={{ color: "var(--m3-ink-sub)" }}>Biaya Layanan</span>
-          <span className="num font-medium" style={{ color: "var(--m3-green-ink)" }}>
-            Rp0
-          </span>
-        </div>
-        <div className="flex justify-between gap-2">
-          <span style={{ color: "var(--m3-ink-sub)" }}>
-            Ongkir ({fleetLabel(order.fleet_type)})
-          </span>
-          <span className="num font-medium">
-            {order.shipping_cost ? formatRupiah(order.shipping_cost) : "Rp0"}
-          </span>
-        </div>
-        {order.collection_hub ? (
-          <div className="flex justify-between gap-2 text-xs">
-            <span style={{ color: "var(--m3-ink-sub)" }}>Titik Kumpul</span>
-            <span className="text-right font-medium">{order.collection_hub}</span>
-          </div>
-        ) : null}
-        <div
-          className="pt-2 mt-2 space-y-1.5 text-sm"
-          style={{ borderTop: "1px solid var(--m3-divider)" }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span style={{ color: "var(--m3-ink-sub)" }}>Keamanan Dana</span>
-            <StatusBadge status={order.escrow_status || "ESCROW_LOCKED"} mode="hilir" />
-          </div>
-          <div className="flex justify-between gap-2">
-            <span style={{ color: "var(--m3-ink-sub)" }}>
-              Uang Muka ({order.escrow_dp_percent || 30}% • {(order.escrow_payment_method || "QRIS").replace("_", " ")})
-            </span>
-            <span className="num font-medium">
-              {formatRupiah(order.escrow_dp_amount || 0)}
-            </span>
-          </div>
-          {order.escrow_ref_code ? (
-            <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
-              Kode Pembayaran: {order.escrow_ref_code}
-            </div>
-          ) : null}
-        </div>
-      </div>
-      {order.escrow_status === "ESCROW_LOCKED" && (order.escrow_dp_percent || 30) < 100 && order.order_status !== "CANCELLED" && order.order_status !== "COMPLETED" ? (
-        <button
-          type="button"
-          disabled={payingEscrow}
-          onClick={() => void handlePayFullEscrow()}
-          className="m3-btn m3-btn-tonal w-full"
-        >
-          <span>{payingEscrow ? "Memproses..." : "Lunasi Pembayaran (100%)"}</span>
-        </button>
+  const currentStep = order ? getOrderStepIndex(order.order_status) : 1;
+
+  const headerLeft = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Link href="/buyer/orders" className="m3-btn m3-btn-tonal m3-btn-sm">
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+        <span>Kembali ke Pesanan</span>
+      </Link>
+      {order ? (
+        <Link href={reorderHref} className="m3-btn m3-btn-outlined m3-btn-sm">
+          <Repeat className="w-4 h-4" aria-hidden="true" />
+          <span>Pesan Lagi</span>
+        </Link>
       ) : null}
-      {canCancelOrder ? (
-        <button
-          type="button"
-          onClick={() => setCancelOpen(true)}
-          className="m3-btn w-full"
-          style={{ backgroundColor: "var(--m3-red-bg)", color: "var(--m3-red-ink)" }}
-        >
-          Batalkan Pesanan
-        </button>
-      ) : null}
-      <div className="grid grid-cols-2 gap-2.5 pt-2">
-        <button
-          type="button"
-          onClick={handlePrintPDF}
-          className="m3-btn m3-btn-filled"
-        >
-          <Printer className="w-4 h-4" aria-hidden="true" />
-          <span>Cetak PDF</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleDownloadCSV}
-          className="m3-btn m3-btn-tonal"
-        >
-          <Download className="w-4 h-4" aria-hidden="true" />
-          <span>Unduh CSV</span>
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={handleOpenOrderChat}
-        className="m3-btn m3-btn-primary-tonal w-full"
-      >
-        <MessageCircle className="w-4 h-4" aria-hidden="true" />
-        <span>Chat Petani</span>
-      </button>
     </div>
-  ) : undefined;
+  );
 
   return (
-    <AppShell requiredRole="BUYER" showTopBar={false} rightPanel={rightPanel}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/buyer/orders"
-          className="m3-btn m3-btn-outlined"
-          style={{ padding: "0 18px" }}
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Kembali ke Pesanan</span>
-        </Link>
-        <div className="flex flex-wrap gap-2">
-          <Link href={reorderHref} className="m3-btn m3-btn-tonal">
-            <Repeat className="w-4 h-4" aria-hidden="true" />
-            <span>Pesan Lagi</span>
-          </Link>
-          <Link href="/buyer/cart" className="m3-btn m3-btn-primary-tonal">
-            <ShoppingCart className="w-4 h-4" aria-hidden="true" />
-            <span>Keranjang{cart.length > 0 ? ` (${cart.length})` : ""}</span>
-          </Link>
-        </div>
-      </div>
+    <AppShell requiredRole="BUYER" showTopBar={true} headerLeft={headerLeft}>
 
       {loading ? (
-        <div className="p-6 rounded-[24px]" style={{ backgroundColor: "var(--m3-surface)" }}>
+        <div className="tonal-card text-sm" style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
           Memuat detail nota...
         </div>
       ) : !order ? (
@@ -542,44 +462,183 @@ function BuyerOrderDetailContent() {
           {error || "Pesanan tidak ditemukan."}
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-medium m-0">
-                Nota Pesanan {order.commodity}
-              </h1>
-              <div
-                className="num text-3xl font-semibold mt-1"
-                style={{ color: "var(--m3-primary)" }}
-              >
-                {formatRupiah(liveTotalValue)}
+        <div className="space-y-6">
+          {/* FULL-WIDTH ORDER STATUS HERO */}
+          <section className="tonal-card space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={order.order_status} mode="hilir" />
+                <span
+                  className="font-mono-code text-xs px-3 py-1 rounded-full"
+                  style={{
+                    backgroundColor: "var(--md-sys-color-surface-container-high)",
+                    color: "var(--md-sys-color-on-surface-variant)",
+                  }}
+                >
+                  {order.invoice_number}
+                </span>
+                <span
+                  className="text-xs font-medium"
+                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                >
+                  Kirim {formatDateIndo(order.delivery_date)}
+                </span>
               </div>
-              <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-                Nomor {order.invoice_number} dengan berat aktual {liveTotalWeight} kg (
-                {formatDateIndo(order.delivery_date)})
+
+              {order.order_status === "COMPLETED" && reviewed ? (
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold m3-guard-green">
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Ulasan Sudah Dikirim</span>
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <h1 className="text-2xl sm:text-[26px] font-extrabold m-0 leading-tight">
+                  Nota Pesanan {order.commodity}
+                </h1>
+                <div
+                  className="text-sm num"
+                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                >
+                  {liveTotalWeight} kg dari {order.origin_area} ({formatRupiah(order.agreed_price_per_kg)}/kg)
+                </div>
+              </div>
+
+              <div className="sm:text-right">
+                <div
+                  className="text-xs font-semibold"
+                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                >
+                  Total Tagihan {shippingCost > 0 ? "(termasuk ongkir)" : ""}
+                </div>
+                <div
+                  className="font-display num text-2xl sm:text-[30px] font-extrabold leading-tight mt-0.5"
+                  style={{ color: "var(--md-sys-color-primary)" }}
+                >
+                  {formatRupiah(grandTotal)}
+                </div>
               </div>
             </div>
 
-            {order.order_status === "COMPLETED" && !reviewed ? (
-              <button
-                type="button"
-                onClick={() => setReviewOpen(true)}
-                className="m3-btn m3-btn-primary-tonal"
-              >
-                <Star
-                  className="w-4 h-4 fill-current"
-                  style={{ color: "#E3A008" }}
-                  aria-hidden="true"
-                />
-                <span>Beri Ulasan Petani</span>
-              </button>
-            ) : reviewed ? (
-              <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium m3-guard-green">
-                <Check className="w-4 h-4" aria-hidden="true" />
-                <span>Ulasan Sudah Dikirim</span>
-              </span>
+            {/* Android 16 Thick 4-Step Progress Tracker */}
+            {order.order_status !== "CANCELLED" ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                {ORDER_STEPS.map((label, idx) => {
+                  const done = idx < currentStep;
+                  const active = idx === currentStep;
+                  return (
+                    <div key={label} className="space-y-2">
+                      <div
+                        className="h-2 rounded-full transition-colors"
+                        style={{
+                          backgroundColor:
+                            done || active
+                              ? "var(--md-sys-color-primary)"
+                              : "var(--md-sys-color-surface-container-highest)",
+                          opacity: done ? 0.8 : 1,
+                        }}
+                      />
+                      <div
+                        className="font-display text-xs leading-tight"
+                        style={{
+                          color: active
+                            ? "var(--md-sys-color-primary)"
+                            : done
+                            ? "var(--md-sys-color-on-surface)"
+                            : "var(--md-sys-color-on-surface-variant)",
+                          fontWeight: active ? 800 : done ? 700 : 500,
+                        }}
+                      >
+                        {label}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             ) : null}
-          </div>
+
+            {/* Calm Inline Status Note (Zero Giant Harsh Blocks) */}
+            <div
+              className="rounded-[18px] p-3.5 flex items-center gap-3"
+              style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+            >
+              {order.order_status === "CANCELLED" ? (
+                <>
+                  <div
+                    className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--md-sys-color-error-container)",
+                      color: "var(--md-sys-color-on-error-container)",
+                    }}
+                  >
+                    <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="text-sm">
+                    <strong className="font-display">Pesanan dibatalkan.</strong>{" "}
+                    <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                      {order.cancel_reason || "Dibatalkan sebelum konfirmasi panen"}. Dana pembayaran Anda dikembalikan penuh.
+                    </span>
+                  </div>
+                </>
+              ) : order.order_status === "COMPLETED" ? (
+                <>
+                  <div
+                    className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--md-sys-color-primary-container)",
+                      color: "var(--md-sys-color-on-primary-container)",
+                    }}
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="text-sm">
+                    <strong className="font-display">Serah terima selesai.</strong>{" "}
+                    <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                      Dana telah diteruskan ke petani sesuai hasil timbangan aktual.
+                    </span>
+                  </div>
+                </>
+              ) : order.order_status === "CONFIRMED_FOR_HARVEST" ? (
+                <>
+                  <div
+                    className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--md-sys-color-primary-container)",
+                      color: "var(--md-sys-color-on-primary-container)",
+                    }}
+                  >
+                    <Truck className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="text-sm">
+                    <strong className="font-display">Petani siap panen &amp; kirim.</strong>{" "}
+                    <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                      Masukkan berat aktual di bawah saat armada tiba untuk mengunci nota resmi.
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--md-sys-color-tertiary-container)",
+                      color: "var(--md-sys-color-on-tertiary-container)",
+                    }}
+                  >
+                    <Clock className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="text-sm">
+                    <strong className="font-display">Menunggu konfirmasi petani.</strong>{" "}
+                    <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                      Input timbangan aktual otomatis aktif setelah petani menyetujui kuota panen.
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
 
           {error ? (
             <div role="alert" className="p-4 rounded-2xl m3-guard-red text-sm font-medium">
@@ -594,479 +653,798 @@ function BuyerOrderDetailContent() {
             </div>
           ) : null}
 
-          {/* Transparansi Penggantian Stok Otomatis (H-3 Re-Pooling) */}
-          {order.repooling_history && order.repooling_history.length > 0 ? (
-            <div className="p-4 rounded-[20px] m3-guard-yellow space-y-1.5">
-              <div className="text-base font-medium">
-                Catatan Penggantian Stok Otomatis
-              </div>
-              {order.repooling_history.map((h, i) => (
-                <div key={i} className="text-sm">
-                  <strong>{formatDateIndo(h.timestamp)}:</strong> {h.note}
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {/* Info Alamat & Catatan Armada */}
-          <div
-            className="p-4 rounded-[20px] flex flex-wrap items-center justify-between gap-3 text-sm"
-            style={{ backgroundColor: "var(--m3-surface-low)" }}
-          >
-            <div>
-              <span style={{ color: "var(--m3-ink-sub)" }}>Alamat Kirim:</span>{" "}
-              <strong>{displayAddress}</strong>
-            </div>
-            {displayNote ? (
-              <div>
-                <span style={{ color: "var(--m3-ink-sub)" }}>Catatan:</span>{" "}
-                {displayNote}
-              </div>
-            ) : null}
-          </div>
-
-          {/* Timbang Aktual Barang Tiba */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setConfirmHandoverOpen(true);
-            }}
-            className="space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-medium m-0">Timbang Aktual Barang Tiba</h2>
-              {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
-                <button
-                  type="button"
-                  onClick={handleMatchAllQuota}
-                  className="m3-btn m3-btn-text"
-                >
-                  Sesuai Kuota
-                </button>
-              ) : null}
-            </div>
-
-            <div className="m3-group">
-              {order.allocations.map((al) => {
-                const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
-                const share =
-                  liveTotalWeight > 0 ? ((w / liveTotalWeight) * 100).toFixed(1) : "0";
-                const canWeigh = order.order_status === "CONFIRMED_FOR_HARVEST";
-                return (
-                  <div
-                    key={al.allocation_id}
-                    className="m3-group-item flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base font-medium">
-                          {al.farmer_alias}
-                        </span>
-                        <StatusBadge status={al.allocation_status} mode="hilir" />
-                      </div>
+          {/* BALANCED 2-COLUMN BODY */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN (7 cols): Operational Details */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* Transparansi Penggantian Stok Otomatis (H-3 Re-Pooling) */}
+              {order.repooling_history && order.repooling_history.length > 0 ? (
+                <section className="tonal-card space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold m3-guard-yellow">
+                      Penyesuaian Otomatis
+                    </span>
+                    <h2 className="text-sm font-extrabold m-0">
+                      Catatan Penggantian Stok Petani
+                    </h2>
+                  </div>
+                  <div className="space-y-1.5">
+                    {order.repooling_history.map((h, i) => (
                       <div
-                        className="text-sm num mt-0.5"
-                        style={{ color: "var(--m3-ink-sub)" }}
+                        key={i}
+                        className="text-sm"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                       >
-                        Kuota {al.allocated_kg} kg ({share}%) senilai{" "}
-                        {formatRupiah(w * order.agreed_price_per_kg)}
+                        <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                          {formatDateIndo(h.timestamp)}:
+                        </strong>{" "}
+                        {h.note}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {/* Card 1: Pengiriman & Alamat Dapur */}
+              <section className="tonal-card space-y-3.5">
+                <h2 className="text-base font-extrabold m-0">
+                  Pengiriman &amp; Alamat Dapur
+                </h2>
+                <div
+                  className="rounded-[18px] p-4 space-y-3.5"
+                  style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                      style={{
+                        backgroundColor: "var(--md-sys-color-surface-container-high)",
+                        color: "var(--md-sys-color-primary)",
+                      }}
+                    >
+                      <MapPin className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className="text-xs font-semibold"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                      >
+                        Alamat Tujuan
+                      </div>
+                      <div className="text-sm font-semibold mt-0.5">
+                        {displayAddress}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.5"
-                        disabled={!canWeigh}
-                        value={w}
-                        onChange={(e) =>
-                          setWeights((prev) => ({
-                            ...prev,
-                            [al.allocation_id]: Math.max(0, Number(e.target.value) || 0),
-                          }))
-                        }
-                        aria-label={`Berat aktual ${al.farmer_alias}`}
-                        className="m3-input num w-24 text-right disabled:opacity-65"
-                      />
-                      <span className="text-base" style={{ color: "var(--m3-ink-sub)" }}>
-                        kg
-                      </span>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
 
-            {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
-              <div className="space-y-3">
-                <div
-                  className="p-4 rounded-[20px] space-y-3"
-                  style={{
-                    backgroundColor: needsDualSignoff
-                      ? "var(--m3-yellow-bg)"
-                      : "var(--m3-surface-low)",
-                    color: needsDualSignoff ? "var(--m3-yellow-ink)" : "var(--m3-ink)",
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">
-                      Bukti Timbangan &amp; Kode Kurir
-                    </span>
-                    <span className="text-xs num font-medium">
-                      Selisih timbangan: {shrinkagePct.toFixed(1)}%
-                      {needsDualSignoff ? " (Wajib foto & kode kurir)" : " (Batas normal ≤3%)"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label htmlFor="otpIn" className="text-xs font-medium block">
-                        Kode Verifikasi Kurir (6 angka) {order.handover_otp ? `(Kode contoh: ${order.handover_otp})` : ""}
-                      </label>
-                      <input
-                        id="otpIn"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="Masukkan 6 angka"
-                        value={handoverOtp}
-                        onChange={(e) => setHandoverOtp(e.target.value)}
-                        className="m3-input num w-full"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label htmlFor="scalePhoto" className="text-xs font-medium block">
-                        Foto Indikator Timbangan {needsDualSignoff ? "(Wajib)" : "(Opsional)"}
-                      </label>
-                      <input
-                        id="scalePhoto"
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) compressEvidencePhoto(f, setHandoverPhoto);
+                  {order.collection_hub ? (
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-surface-container-high)",
+                          color: "var(--md-sys-color-primary)",
                         }}
-                        className="block w-full text-xs"
-                      />
-                      {handoverPhoto ? (
-                        <span className="text-xs font-medium" style={{ color: "var(--m3-green-ink)" }}>
-                          Foto bukti siap dikirim
-                        </span>
-                      ) : null}
+                      >
+                        <Truck className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <div
+                          className="text-xs font-semibold"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Armada &amp; Titik Kumpul
+                        </div>
+                        <div className="text-sm font-medium mt-0.5">
+                          {fleetLabel(order.fleet_type)}, {order.collection_hub}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="m3-btn m3-btn-filled w-full"
-                >
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                  <span>Selesaikan Pesanan &amp; Cairkan Dana Petani</span>
-                </button>
-              </div>
-            ) : order.order_status === "CANCELLED" ? (
-              <div className="p-4 rounded-[20px] m3-guard-red text-base">
-                Pesanan dibatalkan: {order.cancel_reason || "sebelum konfirmasi panen"}. Dana pembayaran Anda dikembalikan.
-              </div>
-            ) : order.order_status === "COMPLETED" ? (
-              <div className="p-4 rounded-[20px] m3-guard-green flex flex-wrap items-center justify-between gap-3">
-                <span className="text-base font-medium">
-                  Serah terima selesai dan dana telah dibagi sesuai berat aktual.
-                </span>
-                {!reviewed ? (
-                  <button
-                    type="button"
-                    onClick={() => setReviewOpen(true)}
-                    className="m3-btn m3-btn-filled"
-                  >
-                    Beri Ulasan
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              <div className="p-4 rounded-[20px] m3-guard-yellow text-base">
-                Menunggu konfirmasi petani sebelum timbangan aktual dapat dikunci.
-              </div>
-            )}
-          </form>
+                  ) : null}
 
-          {/* Kalkulator HPP per Porsi Dapur (Collapsible Accordion matching mockup) */}
-          <section
-            className="rounded-[24px] overflow-hidden"
-            style={{
-              backgroundColor: "var(--m3-surface)",
-              boxShadow: "var(--m3-elev-1)",
-            }}
-          >
-            <button
-              type="button"
-              aria-expanded={hppOpen}
-              onClick={() => setHppOpen((v) => !v)}
-              className="w-full p-5 flex items-center justify-between gap-3 bg-transparent border-none text-left cursor-pointer"
-              style={{ color: "var(--m3-ink)" }}
-            >
-              <div className="flex items-center gap-3">
-                <Calculator
-                  className="w-5 h-5 shrink-0"
-                  style={{ color: "var(--m3-primary)" }}
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="text-base font-medium">
-                    Hitung Biaya Bahan per Porsi
-                  </div>
-                  <div className="text-sm num" style={{ color: "var(--m3-ink-sub)" }}>
-                    Estimasi {formatRupiah(hppPerPortion)} per porsi (hemat{" "}
-                    {formatRupiah(savingPerPortion)} per porsi)
-                  </div>
+                  {displayNote ? (
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-surface-container-high)",
+                          color: "var(--md-sys-color-primary)",
+                        }}
+                      >
+                        <FileText className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <div
+                          className="text-xs font-semibold"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Catatan Pengantaran
+                        </div>
+                        <div
+                          className="text-sm mt-0.5"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          {displayNote}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              </div>
-              <ChevronDown
-                className="w-5 h-5 shrink-0 transition-transform"
-                style={{
-                  transform: hppOpen ? "rotate(180deg)" : "rotate(0deg)",
-                  color: "var(--m3-ink-sub)",
+              </section>
+
+              {/* Card 2: Timbang Aktual Barang Tiba */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setConfirmHandoverOpen(true);
                 }}
-                aria-hidden="true"
-              />
-            </button>
-
-            {hppOpen ? (
-              <div
-                className="px-5 pb-5 pt-3 space-y-4"
-                style={{ borderTop: "1px solid var(--m3-divider)" }}
+                className="tonal-card space-y-4"
               >
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="hppY"
-                      className="text-xs font-medium block"
-                      style={{ color: "var(--m3-ink-sub)" }}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold m-0">
+                      Timbang Aktual Barang Tiba
+                    </h2>
+                    <div
+                      className="text-xs mt-0.5"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
-                      Rendemen Matang (%)
-                    </label>
-                    <input
-                      id="hppY"
-                      type="number"
-                      min={20}
-                      max={100}
-                      value={yieldPct}
-                      onChange={(e) =>
-                        setYieldPct(Math.max(20, Math.min(100, Number(e.target.value) || 85)))
-                      }
-                      className="m3-input num w-full"
-                    />
+                      Tagihan akhir dihitung berdasarkan berat aktual saat diterima
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="hppG"
-                      className="text-xs font-medium block"
-                      style={{ color: "var(--m3-ink-sub)" }}
+                  {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
+                    <button
+                      type="button"
+                      onClick={handleMatchAllQuota}
+                      className="m3-btn m3-btn-text m3-btn-sm"
                     >
-                      Takaran per Porsi (gram)
-                    </label>
-                    <input
-                      id="hppG"
-                      type="number"
-                      min={5}
-                      max={500}
-                      step={5}
-                      value={gramsPerPortion}
-                      onChange={(e) =>
-                        setGramsPerPortion(Math.max(5, Number(e.target.value) || 25))
-                      }
-                      className="m3-input num w-full"
-                    />
-                  </div>
+                      Sesuai Kuota
+                    </button>
+                  ) : null}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div
-                    className="p-3 rounded-2xl"
-                    style={{ backgroundColor: "var(--m3-surface-low)" }}
-                  >
-                    <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-                      Berat Matang
-                    </div>
-                    <div className="num text-base font-semibold mt-0.5">
-                      {cookedWeightKg} kg
-                    </div>
-                  </div>
-                  <div
-                    className="p-3 rounded-2xl"
-                    style={{ backgroundColor: "var(--m3-surface-low)" }}
-                  >
-                    <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
-                      Jumlah Porsi
-                    </div>
-                    <div className="num text-base font-semibold mt-0.5">
-                      {estimatedPortions.toLocaleString("id-ID")}
-                    </div>
-                  </div>
-                  <div
-                    className="p-3 rounded-2xl"
-                    style={{
-                      backgroundColor: "var(--m3-primary-container)",
-                      color: "var(--m3-on-primary-container)",
-                    }}
-                  >
-                    <div className="text-xs opacity-85">Biaya per Porsi</div>
-                    <div className="num text-base font-semibold mt-0.5">
-                      {formatRupiah(hppPerPortion)}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-2xl m3-guard-green">
-                    <div className="text-xs">Hemat per Porsi</div>
-                    <div className="num text-base font-semibold mt-0.5">
-                      {formatRupiah(savingPerPortion)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </section>
+                <div className="space-y-2.5">
+                  {order.allocations.map((al) => {
+                    const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
+                    const share =
+                      liveTotalWeight > 0 ? ((w / liveTotalWeight) * 100).toFixed(1) : "0";
+                    const canWeigh = order.order_status === "CONFIRMED_FOR_HARVEST";
+                    return (
+                      <div
+                        key={al.allocation_id}
+                        className="rounded-[18px] p-4 flex flex-wrap items-center justify-between gap-3"
+                        style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display text-sm font-bold">
+                              {al.farmer_alias}
+                            </span>
+                            <StatusBadge status={al.allocation_status} mode="hilir" />
+                          </div>
+                          <div
+                            className="text-xs num mt-1"
+                            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                          >
+                            Kuota {al.allocated_kg} kg ({share}%) senilai{" "}
+                            <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                              {formatRupiah(w * order.agreed_price_per_kg)}
+                            </strong>
+                          </div>
+                        </div>
 
-          {/* Pusat Resolusi Komplain Barang Segar (SLA < 12 Jam) */}
-          {canComplain || (order.complaints && order.complaints.length > 0) ? (
-            <section
-              className="rounded-[24px] overflow-hidden"
-              style={{
-                backgroundColor: "var(--m3-surface)",
-                boxShadow: "var(--m3-elev-1)",
-              }}
-            >
-              <button
-                type="button"
-                aria-expanded={cmpOpen}
-                onClick={() => setCmpOpen((v) => !v)}
-                className="w-full p-5 flex items-center justify-between gap-3 bg-transparent border-none text-left cursor-pointer"
-                style={{ color: "var(--m3-ink)" }}
-              >
-                <div>
-                  <div className="text-base font-medium">
-                    Komplain Barang Rusak atau Kurang (Proses Maks. 12 Jam)
-                  </div>
-                  <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                    {order.complaints?.length
-                      ? `${order.complaints.length} laporan klaim tercatat`
-                      : "Laporkan barang busuk, susut, atau tidak sesuai mutu"}
-                  </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.5"
+                            disabled={!canWeigh}
+                            value={w}
+                            onChange={(e) =>
+                              setWeights((prev) => ({
+                                ...prev,
+                                [al.allocation_id]: Math.max(0, Number(e.target.value) || 0),
+                              }))
+                            }
+                            aria-label={`Berat aktual ${al.farmer_alias}`}
+                            className="m3-input num w-24 text-right disabled:opacity-65"
+                            style={{ minHeight: 42, padding: "6px 12px" }}
+                          />
+                          <span
+                            className="text-sm font-medium"
+                            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                          >
+                            kg
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <ChevronDown
-                  className="w-5 h-5 shrink-0 transition-transform"
-                  style={{
-                    transform: cmpOpen ? "rotate(180deg)" : "rotate(0deg)",
-                    color: "var(--m3-ink-sub)",
-                  }}
-                  aria-hidden="true"
-                />
-              </button>
 
-              {cmpOpen ? (
-                <div
-                  className="px-5 pb-5 pt-3 space-y-4"
-                  style={{ borderTop: "1px solid var(--m3-divider)" }}
-                >
-                  {canComplain ? (
-                    <form onSubmit={handleSubmitComplaint} className="space-y-3">
+                {order.order_status === "CONFIRMED_FOR_HARVEST" ? (
+                  <div className="space-y-3.5 pt-1">
+                    <div
+                      className="p-4 rounded-[18px] space-y-3"
+                      style={{
+                        backgroundColor: needsDualSignoff
+                          ? "var(--md-sys-color-tertiary-container)"
+                          : "var(--md-sys-color-surface-container)",
+                        color: needsDualSignoff
+                          ? "var(--md-sys-color-on-tertiary-container)"
+                          : "var(--md-sys-color-on-surface)",
+                      }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-display text-sm font-bold">
+                          Bukti Timbangan &amp; Kode Kurir
+                        </span>
+                        <span className="text-xs num font-semibold">
+                          Selisih timbangan: {shrinkagePct.toFixed(1)}%
+                          {needsDualSignoff ? " (Wajib foto & kode kurir)" : " (Batas normal ≤3%)"}
+                        </span>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <label htmlFor="cmpCat" className="text-xs font-medium block">
-                            Jenis Kendala
-                          </label>
-                          <select
-                            id="cmpCat"
-                            value={cmpCategory}
-                            onChange={(e) =>
-                              setCmpCategory(
-                                e.target.value as "BUSUK" | "SUSUT_BERAT" | "MUTU_TIDAK_SESUAI"
-                              )
-                            }
-                            className="m3-input w-full"
-                          >
-                            <option value="BUSUK">Barang Busuk / Rusak</option>
-                            <option value="SUSUT_BERAT">Susut Berat Berlebih</option>
-                            <option value="MUTU_TIDAK_SESUAI">Mutu Tidak Sesuai Grade</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label htmlFor="cmpKg" className="text-xs font-medium block">
-                            Estimasi Berat Terdampak (kg)
+                          <label htmlFor="otpIn" className="text-xs font-semibold block">
+                            Kode Verifikasi Kurir (6 angka){" "}
+                            {order.handover_otp ? `(Kode contoh: ${order.handover_otp})` : ""}
                           </label>
                           <input
-                            id="cmpKg"
-                            type="number"
-                            min={0.5}
-                            step="0.5"
-                            required
-                            value={cmpKg}
-                            onChange={(e) => setCmpKg(Math.max(0.5, Number(e.target.value) || 0.5))}
+                            id="otpIn"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            placeholder="Masukkan 6 angka"
+                            value={handoverOtp}
+                            onChange={(e) => setHandoverOtp(e.target.value)}
                             className="m3-input num w-full"
                           />
                         </div>
+                        <div className="space-y-1">
+                          <label htmlFor="scalePhoto" className="text-xs font-semibold block">
+                            Foto Indikator Timbangan {needsDualSignoff ? "(Wajib)" : "(Opsional)"}
+                          </label>
+                          <input
+                            id="scalePhoto"
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void compressEvidencePhoto(f, setHandoverPhoto, "handover");
+                            }}
+                            className="block w-full text-xs pt-2"
+                          />
+                          {handoverPhoto ? (
+                            <span
+                              className="text-xs font-semibold"
+                              style={{ color: "var(--md-sys-color-primary)" }}
+                            >
+                              Foto bukti siap dikirim
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="m3-btn m3-btn-filled m3-btn-lg w-full"
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      <span>Selesaikan Pesanan &amp; Cairkan Dana Petani</span>
+                    </button>
+                  </div>
+                ) : null}
+              </form>
+
+              {/* Card 3: Kalkulator HPP per Porsi (Collapsible Accordion) */}
+              <section className="tonal-card p-0 overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={hppOpen}
+                  onClick={() => setHppOpen((v) => !v)}
+                  className="w-full p-5 flex items-center justify-between gap-3 bg-transparent border-none text-left cursor-pointer"
+                  style={{ color: "var(--md-sys-color-on-surface)" }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: "var(--md-sys-color-surface-container-high)",
+                        color: "var(--md-sys-color-primary)",
+                      }}
+                    >
+                      <Calculator className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="font-display text-sm font-extrabold">
+                        Hitung Biaya Bahan per Porsi
+                      </div>
+                      <div
+                        className="text-xs num mt-0.5"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                      >
+                        Estimasi {formatRupiah(hppPerPortion)} per porsi (hemat{" "}
+                        {formatRupiah(savingPerPortion)} per porsi)
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className="w-5 h-5 shrink-0 transition-transform"
+                    style={{
+                      transform: hppOpen ? "rotate(180deg)" : "rotate(0deg)",
+                      color: "var(--md-sys-color-on-surface-variant)",
+                    }}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div className="m3-accordion" data-open={hppOpen}>
+                  <div>
+                    <div
+                      className="px-5 pb-5 pt-4 space-y-4"
+                      style={{
+                        borderTop:
+                          "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
+                      }}
+                    >
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="hppY"
+                          className="text-xs font-semibold block"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Rendemen Matang (%)
+                        </label>
+                        <input
+                          id="hppY"
+                          type="number"
+                          min={20}
+                          max={100}
+                          value={yieldPct}
+                          onChange={(e) =>
+                            setYieldPct(
+                              Math.max(20, Math.min(100, Number(e.target.value) || 85))
+                            )
+                          }
+                          className="m3-input num w-full"
+                        />
                       </div>
                       <div className="space-y-1">
-                        <label htmlFor="cmpDesc" className="text-xs font-medium block">
-                          Kronologi Singkat
-                        </label>
-                        <textarea
-                          id="cmpDesc"
-                          rows={2}
-                          required
-                          minLength={5}
-                          value={cmpDesc}
-                          onChange={(e) => setCmpDesc(e.target.value)}
-                          placeholder="Contoh: 4 kg cabai bagian bawah karung lembek saat tiba"
-                          className="m3-input w-full py-2"
-                        />
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          aria-label="Foto bukti komplain"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) compressEvidencePhoto(f, setCmpPhoto);
-                          }}
-                          className="text-xs"
-                        />
-                        <button
-                          type="submit"
-                          disabled={cmpSubmitting}
-                          className="m3-btn m3-btn-filled"
+                        <label
+                          htmlFor="hppG"
+                          className="text-xs font-semibold block"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                         >
-                          {cmpSubmitting ? "Mengirim..." : "Kirim Klaim Komplain"}
-                        </button>
+                          Takaran per Porsi (gram)
+                        </label>
+                        <input
+                          id="hppG"
+                          type="number"
+                          min={5}
+                          max={500}
+                          step={5}
+                          value={gramsPerPortion}
+                          onChange={(e) =>
+                            setGramsPerPortion(Math.max(5, Number(e.target.value) || 25))
+                          }
+                          className="m3-input num w-full"
+                        />
                       </div>
-                    </form>
-                  ) : null}
+                    </div>
 
-                  {order.complaints && order.complaints.length > 0 ? (
-                    <div className="m3-group">
-                      {order.complaints.map((cm) => (
-                        <div key={cm.complaint_id} className="m3-group-item space-y-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-sm font-medium">
-                              {cm.category.replaceAll("_", " ")} • {cm.damaged_kg} kg
-                            </span>
-                            <StatusBadge status={cm.status} mode="hilir" />
-                          </div>
-                          <div className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
-                            {cm.description}
-                          </div>
-                          <div className="text-xs num" style={{ color: "var(--m3-ink-muted)" }}>
-                            Perkiraan pengembalian dana: {formatRupiah(cm.claim_amount)} • Batas penanganan:{" "}
-                            {formatDateIndo(cm.sla_deadline)}
-                          </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div
+                        className="p-3 rounded-2xl"
+                        style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                      >
+                        <div
+                          className="text-xs"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Berat Matang
                         </div>
-                      ))}
+                        <div className="font-display num text-base font-extrabold mt-0.5">
+                          {cookedWeightKg} kg
+                        </div>
+                      </div>
+                      <div
+                        className="p-3 rounded-2xl"
+                        style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                      >
+                        <div
+                          className="text-xs"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Jumlah Porsi
+                        </div>
+                        <div className="font-display num text-base font-extrabold mt-0.5">
+                          {estimatedPortions.toLocaleString("id-ID")}
+                        </div>
+                      </div>
+                      <div
+                        className="p-3 rounded-2xl"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-primary-container)",
+                          color: "var(--md-sys-color-on-primary-container)",
+                        }}
+                      >
+                        <div className="text-xs opacity-85">Biaya per Porsi</div>
+                        <div className="font-display num text-base font-extrabold mt-0.5">
+                          {formatRupiah(hppPerPortion)}
+                        </div>
+                      </div>
+                      <div
+                        className="p-3 rounded-2xl"
+                        style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                      >
+                        <div
+                          className="text-xs"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          Hemat per Porsi
+                        </div>
+                        <div
+                          className="font-display num text-base font-extrabold mt-0.5"
+                          style={{ color: "var(--md-sys-color-primary)" }}
+                        >
+                          {formatRupiah(savingPerPortion)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                </div>
+              </section>
+
+              {/* Card 4: Pusat Resolusi Komplain Barang Segar (SLA < 12 Jam) */}
+              {canComplain || (order.complaints && order.complaints.length > 0) ? (
+                <section className="tonal-card p-0 overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={cmpOpen}
+                    onClick={() => setCmpOpen((v) => !v)}
+                    className="w-full p-5 flex items-center justify-between gap-3 bg-transparent border-none text-left cursor-pointer"
+                    style={{ color: "var(--md-sys-color-on-surface)" }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: "var(--md-sys-color-surface-container-high)",
+                          color: "var(--md-sys-color-tertiary)",
+                        }}
+                      >
+                        <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <div className="font-display text-sm font-extrabold">
+                          Komplain Barang Rusak atau Kurang (Maks. 12 Jam)
+                        </div>
+                        <div
+                          className="text-xs mt-0.5"
+                          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        >
+                          {order.complaints?.length
+                            ? `${order.complaints.length} laporan klaim tercatat`
+                            : "Laporkan barang busuk, susut, atau tidak sesuai mutu"}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className="w-5 h-5 shrink-0 transition-transform"
+                      style={{
+                        transform: cmpOpen ? "rotate(180deg)" : "rotate(0deg)",
+                        color: "var(--md-sys-color-on-surface-variant)",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {cmpOpen ? (
+                    <div
+                      className="px-5 pb-5 pt-4 space-y-4"
+                      style={{
+                        borderTop:
+                          "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent)",
+                      }}
+                    >
+                      {canComplain ? (
+                        <form onSubmit={handleSubmitComplaint} className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <label htmlFor="cmpCat" className="text-xs font-semibold block">
+                                Jenis Kendala
+                              </label>
+                              <select
+                                id="cmpCat"
+                                value={cmpCategory}
+                                onChange={(e) =>
+                                  setCmpCategory(
+                                    e.target.value as
+                                      | "BUSUK"
+                                      | "SUSUT_BERAT"
+                                      | "MUTU_TIDAK_SESUAI"
+                                  )
+                                }
+                                className="m3-input w-full"
+                              >
+                                <option value="BUSUK">Barang Busuk / Rusak</option>
+                                <option value="SUSUT_BERAT">Susut Berat Berlebih</option>
+                                <option value="MUTU_TIDAK_SESUAI">
+                                  Mutu Tidak Sesuai Grade
+                                </option>
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label htmlFor="cmpKg" className="text-xs font-semibold block">
+                                Estimasi Berat Terdampak (kg)
+                              </label>
+                              <input
+                                id="cmpKg"
+                                type="number"
+                                min={0.5}
+                                step="0.5"
+                                required
+                                value={cmpKg}
+                                onChange={(e) =>
+                                  setCmpKg(Math.max(0.5, Number(e.target.value) || 0.5))
+                                }
+                                className="m3-input num w-full"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <label htmlFor="cmpDesc" className="text-xs font-semibold block">
+                              Kronologi Singkat
+                            </label>
+                            <textarea
+                              id="cmpDesc"
+                              rows={2}
+                              required
+                              minLength={5}
+                              value={cmpDesc}
+                              onChange={(e) => setCmpDesc(e.target.value)}
+                              placeholder="Contoh: 4 kg cabai bagian bawah karung lembek saat tiba"
+                              className="m3-input w-full py-2"
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              aria-label="Foto bukti komplain"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) void compressEvidencePhoto(f, setCmpPhoto, "complaint");
+                              }}
+                              className="text-xs"
+                            />
+                            <button
+                              type="submit"
+                              disabled={cmpSubmitting}
+                              className="m3-btn m3-btn-filled m3-btn-sm"
+                            >
+                              {cmpSubmitting ? "Mengirim..." : "Kirim Klaim Komplain"}
+                            </button>
+                          </div>
+                        </form>
+                      ) : null}
+
+                      {order.complaints && order.complaints.length > 0 ? (
+                        <div className="space-y-2.5">
+                          {order.complaints.map((cm) => (
+                            <div
+                              key={cm.complaint_id}
+                              className="rounded-[18px] p-4 space-y-1.5"
+                              style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-display text-sm font-bold">
+                                  {cm.category.replaceAll("_", " ")} ({cm.damaged_kg} kg)
+                                </span>
+                                <StatusBadge status={cm.status} mode="hilir" />
+                              </div>
+                              <div
+                                className="text-sm"
+                                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                              >
+                                {cm.description}
+                              </div>
+                              <div
+                                className="text-xs num"
+                                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                              >
+                                Perkiraan pengembalian: {formatRupiah(cm.claim_amount)}, batas
+                                penanganan {formatDateIndo(cm.sla_deadline)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
-                </div>
+                </section>
               ) : null}
-            </section>
-          ) : null}
+            </div>
+
+            {/* RIGHT COLUMN (5 cols): Calm Sticky Financial Receipt & Disciplined Actions */}
+            <aside className="lg:col-span-5 lg:sticky lg:top-4 tonal-card space-y-5">
+              <h2 className="text-[17px] font-extrabold m-0">Rincian Biaya Nota</h2>
+
+              <div className="space-y-2.5 text-sm num">
+                {order.allocations.map((al) => {
+                  const w = Number(weights[al.allocation_id] ?? al.allocated_kg);
+                  return (
+                    <div key={al.allocation_id} className="flex justify-between gap-3">
+                      <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                        {al.farmer_alias} ({w} kg)
+                      </span>
+                      <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                        {formatRupiah(w * order.agreed_price_per_kg)}
+                      </strong>
+                    </div>
+                  );
+                })}
+                <div className="flex justify-between gap-3">
+                  <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                    Ongkir ({fleetLabel(order.fleet_type)})
+                  </span>
+                  <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                    {shippingCost ? formatRupiah(shippingCost) : "Rp0"}
+                  </strong>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                    Biaya Layanan
+                  </span>
+                  <strong style={{ color: "var(--md-sys-color-primary)" }}>Rp0</strong>
+                </div>
+              </div>
+
+              <div
+                className="pt-4 flex justify-between items-baseline gap-2 num"
+                style={{
+                  borderTop:
+                    "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)",
+                }}
+              >
+                <span className="font-display text-sm font-bold">Total Tagihan</span>
+                <strong
+                  className="font-display text-[22px] font-extrabold"
+                  style={{ color: "var(--md-sys-color-primary)" }}
+                >
+                  {formatRupiah(grandTotal)}
+                </strong>
+              </div>
+
+              {/* Escrow Status Sub-Card */}
+              <div
+                className="rounded-[20px] p-4 space-y-2.5 text-sm num"
+                style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold">
+                    <ShieldCheck
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: "var(--md-sys-color-primary)" }}
+                      aria-hidden="true"
+                    />
+                    <span>Rekening Bersama</span>
+                  </span>
+                  <StatusBadge
+                    status={order.escrow_status || "ESCROW_LOCKED"}
+                    mode="hilir"
+                  />
+                </div>
+
+                <div className="flex justify-between gap-2">
+                  <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                    {dpPercent === 100
+                      ? `Dibayar Lunas (${paymentMethodLabel})`
+                      : `Uang Muka (${dpPercent}% via ${paymentMethodLabel})`}
+                  </span>
+                  <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                    {formatRupiah(dpAmount)}
+                  </strong>
+                </div>
+
+                {dpPercent < 100 && order.order_status !== "CANCELLED" ? (
+                  <div className="flex justify-between gap-2">
+                    <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+                      Sisa Pelunasan
+                    </span>
+                    <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
+                      {formatRupiah(remainingBalance)}
+                    </strong>
+                  </div>
+                ) : null}
+
+                {order.escrow_ref_code ? (
+                  <div
+                    className="font-mono-code text-xs pt-1"
+                    style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                  >
+                    Kode Bayar: {order.escrow_ref_code}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Disciplined Action Hierarchy: 1 Primary -> Calm Utilities -> Demoted Cancel */}
+              <div className="space-y-3 pt-1">
+                {canPayFullEscrow ? (
+                  <button
+                    type="button"
+                    disabled={payingEscrow}
+                    onClick={() => void handlePayFullEscrow()}
+                    className="m3-btn m3-btn-filled m3-btn-lg w-full"
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {payingEscrow ? "Memproses..." : "Lunasi Pembayaran (100%)"}
+                    </span>
+                  </button>
+                ) : order.order_status === "COMPLETED" && !reviewed ? (
+                  <button
+                    type="button"
+                    onClick={() => setReviewOpen(true)}
+                    className="m3-btn m3-btn-filled m3-btn-lg w-full"
+                  >
+                    <Star className="w-4 h-4 fill-current" aria-hidden="true" />
+                    <span>Beri Ulasan Petani</span>
+                  </button>
+                ) : null}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handlePrintPDF}
+                    className="m3-btn m3-btn-tonal m3-btn-sm"
+                  >
+                    <Printer className="w-4 h-4" aria-hidden="true" />
+                    <span>Cetak PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCSV}
+                    className="m3-btn m3-btn-tonal m3-btn-sm"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>Unduh CSV</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleOpenOrderChat}
+                  className="m3-btn m3-btn-outlined w-full"
+                >
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  <span>Chat Petani</span>
+                </button>
+
+                {canCancelOrder ? (
+                  <div
+                    className="pt-2"
+                    style={{
+                      borderTop:
+                        "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent)",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setCancelOpen(true)}
+                      className="m3-btn m3-btn-danger-text m3-btn-sm w-full"
+                    >
+                      Batalkan Pesanan
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </aside>
+          </div>
         </div>
       )}
 

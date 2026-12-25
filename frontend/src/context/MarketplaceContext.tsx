@@ -16,6 +16,8 @@ import {
   FARMERS_MAP,
   SAVED_ADDRESSES,
   buildCatalogProducts,
+  inferCommodityCategory,
+  isValidCategory,
   normalizeSlug,
   type CartItem,
   type ChatThread,
@@ -44,6 +46,7 @@ const BANK_ACCOUNT_KEY = "agrilink_m3_bank_account_v1";
 const DEFAULT_BANK = "BRI 0412-01-009821-50-4 a.n. Asep Suryana";
 
 interface MarketplaceContextValue {
+  commodities: Commodity[];
   products: MarketplaceProduct[];
   farmers: Record<string, FarmerProfileInfo>;
   benchmarks: LatestBenchmarkSummary[];
@@ -255,7 +258,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     const [cRes, bRes, pRes] = await Promise.all([
       publicApi.commodities().catch(() => null),
       publicApi.benchmarks("jawa_barat").catch(() => null),
-      publicApi.products({ limit: 50 }).catch(() => null),
+      publicApi.products({ limit: 100 }).catch(() => null),
     ]);
     if (cRes?.data?.length) {
       setCommodities(cRes.data);
@@ -393,7 +396,9 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               name: lp.name || ov?.name || fallback?.name || lp.commodity,
               short: lp.short_name || fallback?.short || lp.commodity,
               promptName: lp.commodity || fallback?.promptName || lp.name,
-              cat: (lp.category || fallback?.cat || "SAYUR") as "CABAI" | "SAYUR" | "UMBI",
+              cat: isValidCategory(lp.category)
+                ? lp.category
+                : fallback?.cat || inferCommodityCategory(slug),
               harvestKey: (lp.harvest_key || fallback?.harvestKey || "TODAY") as
                 | "TODAY"
                 | "TOMORROW"
@@ -825,6 +830,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   return (
     <MarketplaceContext.Provider
       value={{
+        commodities,
         products,
         farmers,
         benchmarks,

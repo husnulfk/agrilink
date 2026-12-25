@@ -28,6 +28,7 @@ export default function BuyerOrdersPage() {
 
   const [orders, setOrders] = useState<BuyerOrderSummary[]>([]);
   const [filter, setFilter] = useState<string>("ALL");
+  const [orderSearch, setOrderSearch] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reviewOrder, setReviewOrder] = useState<BuyerOrderSummary | null>(null);
@@ -55,23 +56,39 @@ export default function BuyerOrdersPage() {
     }
   }, [user, loadOrders]);
 
-  const filtered =
-    filter === "ALL" ? orders : orders.filter((o) => o.order_status === filter);
+  const filtered = orders.filter((o) => {
+    if (filter !== "ALL" && o.order_status !== filter) return false;
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${o.invoice_number} ${o.commodity} ${o.origin_area} ${o.order_id}`
+      .toLowerCase()
+      .includes(q);
+  });
 
   const reviewProduct = reviewOrder
     ? products.find((p) => p.slug === normalizeSlug(reviewOrder.commodity)) || products[0]
     : null;
 
   return (
-    <AppShell requiredRole="BUYER" badgeCount={orders.length} showTopBar={false}>
+    <AppShell
+      requiredRole="BUYER"
+      badgeCount={orders.length}
+      showTopBar={true}
+      contextualSearch={{
+        value: orderSearch,
+        onChange: setOrderSearch,
+        placeholder: "Cari nomor nota, komoditas, atau daerah panen...",
+        ariaLabel: "Cari riwayat pesanan",
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-medium m-0">Riwayat Pesanan dan Nota</h1>
-          <div className="text-sm mt-0.5" style={{ color: "var(--m3-ink-sub)" }}>
-            Pantau status pengiriman, timbang aktual, dan beri ulasan petani
-          </div>
+          <h1 className="m3-page-title">Riwayat Pesanan dan Nota</h1>
+          <p className="m3-page-subtitle">
+            Cek status kiriman, timbang barang tiba, dan kasih ulasan buat petani
+          </p>
         </div>
-        <Link href="/buyer" className="m3-btn m3-btn-filled">
+        <Link href="/buyer" className="m3-btn m3-btn-filled m3-btn-sm">
           <Plus className="w-4 h-4" aria-hidden="true" />
           <span>Pesan Bahan Baku</span>
         </Link>
@@ -130,12 +147,17 @@ export default function BuyerOrdersPage() {
       ) : filtered.length === 0 ? (
         <div className="py-12 text-center space-y-3">
           <div className="text-lg font-medium">
-            Belum ada pesanan di kategori ini
+            {orderSearch.trim()
+              ? `Tidak ada pesanan yang cocok dengan "${orderSearch.trim()}"`
+              : "Belum ada pesanan di kategori ini"}
           </div>
-          {filter !== "ALL" ? (
+          {orderSearch.trim() || filter !== "ALL" ? (
             <button
               type="button"
-              onClick={() => setFilter("ALL")}
+              onClick={() => {
+                setOrderSearch("");
+                setFilter("ALL");
+              }}
               className="m3-btn m3-btn-tonal"
             >
               Tampilkan Semua
@@ -147,7 +169,7 @@ export default function BuyerOrdersPage() {
           )}
         </div>
       ) : (
-        <div className="m3-group">
+        <div className="m3-stagger m3-group">
           {filtered.map((o) => {
             const slug = normalizeSlug(o.commodity);
             const p = products.find((item) => item.slug === slug) || products[0];
@@ -182,12 +204,12 @@ export default function BuyerOrdersPage() {
                           {o.invoice_number}
                         </span>
                       </div>
-                      <div className="text-lg font-medium truncate">
+                      <div className="font-display text-base font-bold truncate">
                         {o.total_volume_kg} kg {o.commodity}
                       </div>
                       <div
-                        className="text-sm"
-                        style={{ color: "var(--m3-ink-sub)" }}
+                        className="text-xs"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                       >
                         {o.origin_area} ({formatDateIndo(o.delivery_date)})
                       </div>
@@ -195,36 +217,41 @@ export default function BuyerOrdersPage() {
                   </div>
 
                   <div className="sm:text-right">
-                    <div className="text-xs" style={{ color: "var(--m3-ink-sub)" }}>
+                    <div
+                      className="text-xs font-medium"
+                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                    >
                       Total Transaksi
                     </div>
                     <div
-                      className="num text-xl font-semibold"
-                      style={{ color: "var(--m3-primary)" }}
+                      className="font-display num text-lg font-extrabold"
+                      style={{ color: "var(--md-sys-color-primary)" }}
                     >
                       {formatRupiah(o.total_amount)}
                     </div>
                   </div>
                 </div>
 
-                {/* 4-Step Progress Tracker */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {/* Android 16 Thick 4-Step Progress Tracker */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {STEPS.map((st, sIdx) => (
-                    <div key={st} className="space-y-1">
+                    <div key={st} className="space-y-1.5">
                       <div
-                        className="h-1.5 rounded-full"
+                        className="h-2 rounded-full"
                         style={{
                           backgroundColor:
                             sIdx <= idx
-                              ? "var(--m3-primary)"
-                              : "var(--m3-surface-high)",
+                              ? "var(--md-sys-color-primary)"
+                              : "var(--md-sys-color-surface-container-highest)",
                         }}
                       />
                       <div
-                        className={`text-xs ${sIdx <= idx ? "font-medium" : ""}`}
+                        className={`text-[11px] ${sIdx <= idx ? "font-bold" : ""}`}
                         style={{
                           color:
-                            sIdx <= idx ? "var(--m3-ink)" : "var(--m3-ink-muted)",
+                            sIdx <= idx
+                              ? "var(--md-sys-color-on-surface)"
+                              : "var(--md-sys-color-on-surface-variant)",
                         }}
                       >
                         {st}

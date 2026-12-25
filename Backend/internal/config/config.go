@@ -18,6 +18,15 @@ type Config struct {
 	CORS     CORSConfig
 	Auth     AuthConfig
 	AI       AIConfig
+	Media    MediaConfig
+}
+
+type MediaConfig struct {
+	UploadDir             string
+	PublicBaseURL         string
+	MaxAvatarBytes        int64
+	MaxEvidenceBytes      int64
+	EvidenceRetentionDays int
 }
 
 type AIConfig struct {
@@ -115,6 +124,13 @@ func Load() (*Config, error) {
 			BaseURL: strings.TrimRight(getEnv("AI_SERVICE_URL", ""), "/"),
 			APIKey:  getEnv("AI_SERVICE_API_KEY", ""),
 			Timeout: getEnvDuration("AI_SERVICE_TIMEOUT", 5*time.Second),
+		},
+		Media: MediaConfig{
+			UploadDir:             getEnv("MEDIA_UPLOAD_DIR", "./uploads"),
+			PublicBaseURL:         strings.TrimRight(getEnv("MEDIA_PUBLIC_BASE_URL", ""), "/"),
+			MaxAvatarBytes:        int64(getEnvInt("MEDIA_MAX_AVATAR_BYTES", 350*1024)),
+			MaxEvidenceBytes:      int64(getEnvInt("MEDIA_MAX_EVIDENCE_BYTES", 1024*1024)),
+			EvidenceRetentionDays: getEnvInt("MEDIA_EVIDENCE_RETENTION_DAYS", 60),
 		},
 	}
 
