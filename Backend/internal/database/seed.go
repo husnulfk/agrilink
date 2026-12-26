@@ -496,6 +496,42 @@ func Seed(db *gorm.DB) error {
 				Comment: "Tomat keras dan segar, tahan simpan di chiller sampai seminggu.",
 				CreatedAt: now.Add(-56 * time.Hour),
 			},
+			{
+				ID: "rev_seed_04", StockID: "stk_8833", FarmerID: "frm_kbb_022",
+				BuyerID: "byr_bdg_095", BuyerName: "Resto Dapur Parahyangan", Rating: 5,
+				Comment: "Bawang merah kering askip bersih dari tanah, aroma tajam dan tidak banyak susut saat dikupas.",
+				CreatedAt: now.Add(-64 * time.Hour),
+			},
+			{
+				ID: "rev_seed_05", StockID: "stk_bgr_05", FarmerID: "frm_bgr_002",
+				BuyerID: "byr_bgr_001", BuyerName: "RM Segar Pagi Sukasari", Rating: 5,
+				Comment: "Kentang Granola ukuran merata dan mulus, sangat pas untuk stok perkedel dan semur mingguan.",
+				CreatedAt: now.Add(-80 * time.Hour),
+			},
+			{
+				ID: "rev_seed_06", StockID: "stk_bgr_06", FarmerID: "frm_bgr_003",
+				BuyerID: "byr_bgr_002", BuyerName: "Warteg Sifren Lodaya", Rating: 5,
+				Comment: "Rawit merah domba segar dan pedas konsisten, pengiriman dari Ciawi tepat waktu sebelum jam buka.",
+				CreatedAt: now.Add(-96 * time.Hour),
+			},
+			{
+				ID: "rev_seed_07", StockID: "stk_jbr_01", FarmerID: "frm_krw_001",
+				BuyerID: "byr_bdg_091", BuyerName: "Katering Sunda Rasa", Rating: 5,
+				Comment: "Beras giling baru Karawang pulen dan wangi alami, tanpa batu atau menir berlebih.",
+				CreatedAt: now.Add(-110 * time.Hour),
+			},
+			{
+				ID: "rev_seed_08", StockID: "stk_jbr_06", FarmerID: "frm_cjr_001",
+				BuyerID: "byr_bdg_095", BuyerName: "Resto Dapur Parahyangan", Rating: 5,
+				Comment: "Pisang Ambon Cianjur tiba masih kokoh dan matang merata dalam dua hari, cocok untuk dessert katering.",
+				CreatedAt: now.Add(-120 * time.Hour),
+			},
+			{
+				ID: "rev_seed_09", StockID: "stk_jbr_09", FarmerID: "frm_tsm_001",
+				BuyerID: "byr_bgr_001", BuyerName: "RM Segar Pagi Sukasari", Rating: 5,
+				Comment: "Green bean Arabika Java Preanger bersih dan seragam, aroma citrus keluar kuat setelah roasting medium.",
+				CreatedAt: now.Add(-132 * time.Hour),
+			},
 		}
 		if err := tx.Clauses(onConflict).Create(&reviews).Error; err != nil {
 			return err

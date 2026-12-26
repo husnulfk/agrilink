@@ -101,7 +101,7 @@ export default function FarmerPayoutsPage() {
       </div>
 
       {loadError ? (
-        <div role="alert" className="p-5 rounded-[24px] m3-guard-red space-y-3">
+        <div role="alert" className="p-5 rounded-3xl m3-guard-red space-y-3">
           <div className="text-base font-medium">{loadError}</div>
           <button
             type="button"

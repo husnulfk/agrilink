@@ -121,7 +121,7 @@ export default function ChatPage() {
           <form
             onSubmit={(e) => e.preventDefault()}
             role="search"
-            className="m3-search-bar h-11 w-full sm:w-[340px] shrink-0"
+            className="m3-search-bar h-11 w-full sm:w-85 shrink-0"
           >
             <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
             <input
@@ -228,7 +228,7 @@ export default function ChatPage() {
           {/* Ruang Chat Aktif (2-step on mobile, side-by-side on desktop) */}
           <section
             key={activeChat.id}
-            className={`m3-view-enter lg:col-span-8 rounded-[24px] overflow-hidden flex-col ${
+            className={`m3-view-enter lg:col-span-8 rounded-3xl overflow-hidden flex-col ${
               mobileRoomOpen ? "flex" : "hidden lg:flex"
             }`}
             style={{
@@ -331,7 +331,7 @@ export default function ChatPage() {
             </div>
 
             {/* Daftar Pesan */}
-            <div className="p-4 sm:p-5 space-y-3 min-h-[260px] max-h-[420px] overflow-y-auto">
+            <div className="p-4 sm:p-5 space-y-3 min-h-65 max-h-105 overflow-y-auto">
               {activeChat.messages.map((m, idx) => {
                 const mine = m.from === currentRole;
                 return (
@@ -413,7 +413,7 @@ export default function ChatPage() {
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
-                  className="m3-btn m3-btn-filled w-12 h-12 p-0 rounded-[16px] shrink-0"
+                  className="m3-btn m3-btn-filled w-12 h-12 p-0 rounded-2xl shrink-0"
                   aria-label="Kirim pesan"
                 >
                   <Send className="w-5 h-5" aria-hidden="true" />

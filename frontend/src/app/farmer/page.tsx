@@ -3,18 +3,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, MessageCircle, Plus, RefreshCw, Wallet } from "lucide-react";
+import { Plus, RefreshCw, Wallet } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FarmerIncomingCard, ShortfallModal } from "@/components/farmer/FarmerIncomingOrders";
 import { CountUp } from "@/components/CountUp";
 import { PriceBarChart } from "@/components/PriceBarChart";
-import {
-  PriceBadge,
-  StatusBadge,
-  categoryLabel,
-  commodityImage,
-  formatDateIndo,
-} from "@/components/StatusBadges";
+import { categoryLabel, commodityImage, formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -30,25 +25,17 @@ import type {
 } from "@/types/api";
 
 const PRICE_TABS = [
-  { slug: "beras_medium_jabar", label: "Beras" },
-  { slug: "jagung_manis", label: "Jagung" },
-  { slug: "cabai_merah_keriting", label: "Cabai" },
-  { slug: "kubis_hijau", label: "Kubis" },
-  { slug: "tomat_merah", label: "Tomat" },
-  { slug: "bawang_merah", label: "Bawang" },
-  { slug: "jahe_merah", label: "Jahe" },
-  { slug: "pisang_ambon", label: "Pisang" },
-  { slug: "mangga_gedong_gincu", label: "Mangga" },
-  { slug: "kopi_arabika_jabar", label: "Kopi" },
-  { slug: "kelapa_tua_jabar", label: "Kelapa" },
-  { slug: "tembakau_garut", label: "Tembakau" },
+  { slug: "beras_medium_jabar", label: "Beras" }, { slug: "jagung_manis", label: "Jagung" },
+  { slug: "cabai_merah_keriting", label: "Cabai" }, { slug: "kubis_hijau", label: "Kubis" },
+  { slug: "tomat_merah", label: "Tomat" }, { slug: "bawang_merah", label: "Bawang" },
+  { slug: "jahe_merah", label: "Jahe" }, { slug: "pisang_ambon", label: "Pisang" },
+  { slug: "mangga_gedong_gincu", label: "Mangga" }, { slug: "kopi_arabika_jabar", label: "Kopi" },
+  { slug: "kelapa_tua_jabar", label: "Kelapa" }, { slug: "tembakau_garut", label: "Tembakau" },
 ];
 
 const QUICK_SHORTFALL_REASONS = [
-  "Curah hujan tinggi di lahan",
-  "Serangan hama / penyakit",
-  "Sebagian belum matang",
-  "Kendala angkutan kebun",
+  "Curah hujan tinggi di lahan", "Serangan hama / penyakit",
+  "Sebagian belum matang", "Kendala angkutan kebun",
 ];
 
 export default function FarmerDashboardPage() {
@@ -299,94 +286,17 @@ export default function FarmerDashboardPage() {
         </div>
       </Link>
 
-      {/* Pesanan Masuk */}
       {primaryAlloc ? (
-        <section className="tonal-card space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div
-                className="photo-tile w-16 h-16 rounded-2xl shrink-0"
-                style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- commodity thumbnail */}
-                <img
-                  src={commodityImage(primaryAlloc.commodity)}
-                  alt={primaryAlloc.commodity}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={primaryAlloc.allocation_status} mode="hulu" />
-                  <span
-                    className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none"
-                    style={{
-                      backgroundColor: "var(--md-sys-color-surface-container-high)",
-                      color: "var(--md-sys-color-on-surface-variant)",
-                    }}
-                  >
-                    Sisa waktu 18 jam
-                  </span>
-                  <PriceBadge status={primaryAlloc.price_status} />
-                </div>
-                <div className="font-display text-base font-extrabold">
-                  {primaryAlloc.my_quota_kg} kg {primaryAlloc.commodity}
-                </div>
-                <div
-                  className="text-xs"
-                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                >
-                  Pembeli {primaryAlloc.buyer_area}, panen{" "}
-                  {formatDateIndo(primaryAlloc.harvest_deadline)}
-                </div>
-              </div>
-            </div>
-            <div className="sm:text-right">
-              <div
-                className="font-display num text-xl font-extrabold"
-                style={{ color: "var(--md-sys-color-primary)" }}
-              >
-                {formatRupiah(primaryAlloc.estimated_gross_revenue)}
-              </div>
-              <div
-                className="num text-xs"
-                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-              >
-                {formatRupiah(primaryAlloc.offered_price_per_kg)}/kg
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
-            <button
-              type="button"
-              disabled={busyId === primaryAlloc.allocation_id}
-              onClick={() => setAcceptTarget(primaryAlloc)}
-              className="m3-btn m3-btn-filled col-span-2 sm:col-span-1"
-            >
-              <Check className="w-4 h-4" aria-hidden="true" />
-              <span>Terima Pesanan</span>
-            </button>
-            <button
-              type="button"
-              disabled={busyId === primaryAlloc.allocation_id}
-              onClick={() => {
-                setShortfallTarget(primaryAlloc);
-                setConfirmedKg(Math.max(0, Math.round(primaryAlloc.my_quota_kg * 0.5)));
-              }}
-              className="m3-btn m3-btn-outlined"
-            >
-              Lapor Stok Turun
-            </button>
-            <button
-              type="button"
-              onClick={() => openChatForAlloc(primaryAlloc)}
-              className="m3-btn m3-btn-tonal"
-            >
-              <MessageCircle className="w-4 h-4" aria-hidden="true" />
-              <span>Chat Pembeli</span>
-            </button>
-          </div>
-        </section>
+        <FarmerIncomingCard
+          allocation={primaryAlloc}
+          busy={busyId === primaryAlloc.allocation_id}
+          onAccept={setAcceptTarget}
+          onShortfall={(a) => {
+            setShortfallTarget(a);
+            setConfirmedKg(Math.max(0, Math.round(a.my_quota_kg * 0.5)));
+          }}
+          onChat={openChatForAlloc}
+        />
       ) : null}
 
       {/* Stok Barang (Android Segmented List) */}
@@ -457,56 +367,25 @@ export default function FarmerDashboardPage() {
                         <span className="font-display text-base font-bold truncate">
                           {s.title || s.commodity}
                         </span>
-                        <span
-                          className="font-display text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0"
-                          style={{
-                            backgroundColor: "var(--md-sys-color-surface-container-high)",
-                            color: "var(--md-sys-color-on-surface-variant)",
-                          }}
-                        >
-                          {categoryLabel(inferCommodityCategory(s.commodity_slug || s.commodity))}
-                        </span>
-                        {isSoldOut ? (
-                          <span className="inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none m3-guard-red shrink-0">
-                            Habis
-                          </span>
-                        ) : null}
-                      </div>
-                      <span
-                        className="font-display num text-base font-extrabold shrink-0"
-                        style={{
-                          color: isSoldOut
-                            ? "var(--md-sys-color-error)"
-                            : "var(--md-sys-color-primary)",
-                        }}
-                      >
-                        {s.available_volume_kg} kg
+                      <span className="font-display text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                        {categoryLabel(inferCommodityCategory(s.commodity_slug || s.commodity))}
                       </span>
+                      {isSoldOut ? (
+                        <span className="inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none m3-guard-red shrink-0">
+                          Habis
+                        </span>
+                      ) : null}
                     </div>
-                    <div
-                      className="text-xs"
-                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                    >
-                      Panen {formatDateIndo(s.harvest_date)} (terpesan{" "}
-                      {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg)
-                    </div>
-                    <div
-                      className="h-1.5 rounded-full overflow-hidden"
-                      style={{
-                        backgroundColor:
-                          "var(--md-sys-color-surface-container-highest)",
-                      }}
-                    >
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${pct}%`,
-                          backgroundColor: isSoldOut
-                            ? "var(--m3-outline)"
-                            : "var(--m3-primary)",
-                        }}
-                      />
-                    </div>
+                    <span className={`font-display num text-base font-extrabold shrink-0 ${isSoldOut ? "text-[var(--md-sys-color-error)]" : "text-[var(--md-sys-color-primary)]"}`}>
+                      {s.available_volume_kg} kg
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    Panen {formatDateIndo(s.harvest_date)} (terpesan {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg)
+                  </div>
+                  <div className="h-1.5 rounded-full overflow-hidden bg-[var(--md-sys-color-surface-container-highest)]">
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: isSoldOut ? "var(--m3-outline)" : "var(--m3-primary)" }} />
+                  </div>
                   </div>
                 </Link>
               );
@@ -574,95 +453,18 @@ export default function FarmerDashboardPage() {
         onCancel={() => setAcceptTarget(null)}
       />
 
-      {shortfallTarget ? (
-        <div
-          ref={shortfallDlgRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="shortfall-modal-title"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !busyId) setShortfallTarget(null);
-          }}
-        >
-          <form
-            onSubmit={handleShortfallSubmit}
-            className="w-full max-w-[420px] p-6 rounded-[28px] space-y-5"
-            style={{
-              backgroundColor: "var(--m3-surface-low)",
-              color: "var(--m3-ink)",
-              boxShadow: "var(--m3-elev-3)",
-            }}
-          >
-            <div>
-              <h3 id="shortfall-modal-title" className="text-xl font-medium m-0">
-                Lapor Stok Turun?
-              </h3>
-              <p className="text-sm mt-1 m-0" style={{ color: "var(--m3-ink-sub)" }}>
-                Kuota awal {shortfallTarget.my_quota_kg} kg. Sisa kuota dialihkan otomatis ke petani terdekat radius 30 km tanpa denda.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="shortfall-kg"
-                className="block text-sm font-medium"
-                style={{ color: "var(--m3-ink-sub)" }}
-              >
-                Jumlah yang Sanggup Disetor (kg)
-              </label>
-              <input
-                id="shortfall-kg"
-                type="number"
-                min={0}
-                max={Math.max(0, shortfallTarget.my_quota_kg - 1)}
-                required
-                value={confirmedKg}
-                onChange={(e) => setConfirmedKg(Number(e.target.value))}
-                className="m3-input num w-full"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
-                Alasan di Kebun
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_SHORTFALL_REASONS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    aria-pressed={reason === chip}
-                    onClick={() => setReason(chip)}
-                    className={`m3-chip ${reason === chip ? "active" : ""}`}
-                    style={{ minHeight: 42, fontSize: 14 }}
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShortfallTarget(null)}
-                className="m3-btn m3-btn-text"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={busyId === shortfallTarget.allocation_id}
-                className="m3-btn m3-btn-filled"
-              >
-                {busyId ? "Mengirim..." : "Kirim Laporan"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      <ShortfallModal
+        target={shortfallTarget}
+        dialogRef={shortfallDlgRef}
+        busy={Boolean(shortfallTarget && busyId === shortfallTarget.allocation_id)}
+        confirmedKg={confirmedKg}
+        reason={reason}
+        reasons={QUICK_SHORTFALL_REASONS}
+        onConfirmedKgChange={setConfirmedKg}
+        onReasonChange={setReason}
+        onSubmit={handleShortfallSubmit}
+        onClose={() => setShortfallTarget(null)}
+      />
     </AppShell>
   );
 }

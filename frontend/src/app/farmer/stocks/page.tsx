@@ -2,22 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Calendar,
-  Camera,
-  Check,
-  Edit3,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { Check, Plus, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { RegionSelector } from "@/components/RegionSelector";
+import { FarmerStockCard } from "@/components/farmer/FarmerStockCard";
+import { FarmerStockEditView } from "@/components/farmer/FarmerStockEditView";
 import {
-  StatusBadge,
-  categoryLabel,
   commodityImage,
   formatDateIndo,
   storageLabel,
@@ -265,241 +255,38 @@ export default function FarmerStocksPage() {
   // VIEW 3D: ATUR DETAIL PRODUK (Opsi B local override)
   if (editingStock) {
     return (
-      <AppShell requiredRole="FARMER" showTopBar={false}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setEditingStock(null)}
-            className="m3-btn m3-btn-tonal m3-btn-sm"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Stok</span>
-          </button>
-          <Link href="/farmer/stocks/new" className="m3-btn m3-btn-tonal m3-btn-sm">
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Catat Panen Baru</span>
-          </Link>
-        </div>
-
-        <div className="max-w-2xl space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="m3-page-title">Atur Detail Produk</h1>
-            <span
-              className="font-display text-xs font-bold px-2.5 py-1 rounded-full"
-              style={{
-                backgroundColor: "var(--md-sys-color-secondary-container)",
-                color: "var(--md-sys-color-on-secondary-container)",
-              }}
-            >
-              {categoryLabel(stockCategory(editingStock))}
-            </span>
-          </div>
-          <p className="m3-page-subtitle">
-            Perubahan yang kamu simpan langsung tampil di katalog pembeli.
-          </p>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setConfirmSaveOpen(true);
-          }}
-          className="m3-view-enter max-w-2xl tonal-card space-y-5"
-        >
-          <div
-            className="p-4 rounded-[18px] flex flex-wrap items-center justify-between gap-4"
-            style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
-          >
-            <div className="flex items-center gap-3.5">
-              <div
-                className="photo-tile w-20 h-20 rounded-2xl shrink-0"
-                style={{ backgroundColor: "var(--md-sys-color-surface-container-high)" }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- product photo preview */}
-                <img
-                  src={
-                    resolveMediaUrl(edImg) ||
-                    commodityImage(editingStock.commodity_slug)
-                  }
-                  alt={edName}
-                />
-              </div>
-              <div>
-                <div className="font-display text-sm font-bold">Foto Produk</div>
-                <div
-                  className="text-xs mt-0.5"
-                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                >
-                  Otomatis dikompres WebP agar ringan di sinyal lemah
-                </div>
-              </div>
-            </div>
-            <label className="m3-btn m3-btn-tonal m3-btn-sm cursor-pointer">
-              <Camera className="w-4 h-4" aria-hidden="true" />
-              <span>Ganti Foto</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handlePhotoUpload}
-                className="sr-only"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="edName" className="m3-label">
-              Nama Produk
-            </label>
-            <input
-              id="edName"
-              type="text"
-              required
-              value={edName}
-              onChange={(e) => setEdName(e.target.value)}
-              className="m3-input w-full"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="edPrice" className="m3-label">
-                Harga per kg (Rp)
-              </label>
-              <input
-                id="edPrice"
-                type="number"
-                step="500"
-                min="1000"
-                required
-                value={edPrice}
-                onChange={(e) => setEdPrice(Number(e.target.value))}
-                className="m3-input num w-full"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="edStock" className="m3-label">
-                Stok Tersedia (kg)
-              </label>
-              <input
-                id="edStock"
-                type="number"
-                min="0"
-                required
-                value={edStockKg}
-                onChange={(e) => setEdStockKg(Number(e.target.value))}
-                className="m3-input num w-full"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="edMin" className="m3-label">
-                Minimal Order (kg)
-              </label>
-              <input
-                id="edMin"
-                type="number"
-                min="5"
-                required
-                value={edMinOrder}
-                onChange={(e) => setEdMinOrder(Number(e.target.value))}
-                className="m3-input num w-full"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <RegionSelector
-              idPrefix="ed-stock"
-              regency={edRegency}
-              district={edDistrict}
-              onChange={(next) => {
-                setEdRegency(next.regency);
-                setEdDistrict(next.district);
-              }}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="edHarvestDate" className="m3-label">
-                  Tanggal Panen
-                </label>
-                <input
-                  id="edHarvestDate"
-                  type="date"
-                  required
-                  value={edHarvestDate}
-                  onChange={(e) => setEdHarvestDate(e.target.value)}
-                  className="m3-input w-full"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="edStorage" className="m3-label">
-                  Metode Penyimpanan
-                </label>
-                <select
-                  id="edStorage"
-                  value={edStorageMethod}
-                  onChange={(e) => setEdStorageMethod(e.target.value as StorageMethod)}
-                  className="m3-input w-full"
-                >
-                  <option value="ROOM_TEMP">Suhu Ruang (segar 4 hari)</option>
-                  <option value="VENTILATED_SHADE">Teduh Berventilasi (segar 7 hari)</option>
-                  <option value="COLD_STORAGE">Ruang Pendingin (segar 10-12 hari)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="edDesc"
-              className="text-sm font-medium block"
-              style={{ color: "var(--m3-ink-sub)" }}
-            >
-              Deskripsi Produk
-            </label>
-            <textarea
-              id="edDesc"
-              rows={4}
-              required
-              value={edDesc}
-              onChange={(e) => setEdDesc(e.target.value)}
-              className="m3-input w-full py-3 [field-sizing:content]"
-              style={{ minHeight: 112, lineHeight: 1.5 }}
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <button type="submit" className="m3-btn m3-btn-filled">
-              <Check className="w-4 h-4" aria-hidden="true" />
-              <span>Simpan Perubahan</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditingStock(null)}
-              className="m3-btn m3-btn-outlined"
-            >
-              Batal
-            </button>
-          </div>
-        </form>
-
-        <ConfirmDialog
-          open={confirmSaveOpen}
-          title="Simpan Perubahan Produk?"
-          description="Detail produk akan langsung diperbarui di katalog pembeli."
-          items={[
-            { label: "Produk", value: edName },
-            { label: "Lokasi", value: `${edDistrict}, ${edRegency}` },
-            { label: "Harga", value: `${formatRupiah(edPrice)}/kg` },
-            { label: "Stok Tersedia", value: `${edStockKg} kg`, highlight: true },
-          ]}
-          confirmLabel="Simpan"
-          busy={savingEdit}
-          onConfirm={commitProductEdit}
-          onCancel={() => setConfirmSaveOpen(false)}
-        />
-      </AppShell>
+      <FarmerStockEditView
+        stock={editingStock}
+        category={stockCategory(editingStock)}
+        edName={edName}
+        edPrice={edPrice}
+        edStockKg={edStockKg}
+        edMinOrder={edMinOrder}
+        edRegency={edRegency}
+        edDistrict={edDistrict}
+        edHarvestDate={edHarvestDate}
+        edStorageMethod={edStorageMethod}
+        edDesc={edDesc}
+        edImg={edImg || commodityImage(editingStock.commodity_slug)}
+        confirmSaveOpen={confirmSaveOpen}
+        savingEdit={savingEdit}
+        onBack={() => setEditingStock(null)}
+        onPhotoUpload={handlePhotoUpload}
+        onNameChange={setEdName}
+        onPriceChange={setEdPrice}
+        onStockKgChange={setEdStockKg}
+        onMinOrderChange={setEdMinOrder}
+        onRegionChange={(next) => {
+          setEdRegency(next.regency);
+          setEdDistrict(next.district);
+        }}
+        onHarvestDateChange={setEdHarvestDate}
+        onStorageChange={setEdStorageMethod}
+        onDescChange={setEdDesc}
+        onOpenSave={() => setConfirmSaveOpen(true)}
+        onConfirmSave={commitProductEdit}
+        onCancelSave={() => setConfirmSaveOpen(false)}
+      />
     );
   }
 
@@ -630,146 +417,16 @@ export default function FarmerStocksPage() {
               resolveMediaUrl(s.image_url) ||
               localImg ||
               commodityImage(s.commodity_slug || s.commodity);
-            const total = Math.max(
-              1,
-              s.estimated_volume_kg || s.available_volume_kg + s.allocated_volume_kg
-            );
-            const pct = Math.min(
-              100,
-              Math.round(((s.allocated_volume_kg || 0) / total) * 100)
-            );
-            const isAvailable = s.available_volume_kg > 0;
-
             return (
-              <article
+              <FarmerStockCard
                 key={s.stock_id}
-                className="tonal-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-              >
-                {/* Left: Photo + Structured Metadata + Visual Stock Bar */}
-                <div className="flex items-start gap-4 min-w-0 flex-1">
-                  <div
-                    className="photo-tile w-20 h-20 rounded-[18px] shrink-0"
-                    style={{
-                      backgroundColor: "var(--md-sys-color-surface-container)",
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- product photo */}
-                    <img src={displayImg} alt={s.title || s.commodity} />
-                  </div>
-
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[17px] font-extrabold m-0 truncate">
-                        {s.title || s.commodity}
-                      </h2>
-                      <span
-                        className="font-display text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: "var(--md-sys-color-secondary-container)",
-                          color: "var(--md-sys-color-on-secondary-container)",
-                        }}
-                      >
-                        {categoryLabel(stockCategory(s))}
-                      </span>
-                      {isAvailable ? (
-                        <StatusBadge status="ACTIVE_IN_POOL" mode="hulu" />
-                      ) : (
-                        <span className="inline-flex items-center rounded-full px-3 py-0.5 font-display text-xs font-bold m3-guard-red">
-                          Habis
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                      style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>Panen {formatDateIndo(s.harvest_date)}</span>
-                      </span>
-                      <span
-                        className="px-2.5 py-0.5 rounded-full font-medium"
-                        style={{
-                          backgroundColor: "var(--md-sys-color-surface-container-high)",
-                        }}
-                      >
-                        {storageLabel(s.storage_method, "hulu")}
-                      </span>
-                    </div>
-
-                    {/* Visual Stock Progress Bar */}
-                    <div className="max-w-md space-y-1 pt-0.5">
-                      <div className="flex items-center justify-between gap-2 text-xs num">
-                        <span style={{ color: "var(--md-sys-color-on-surface)" }}>
-                          Tersedia <strong>{s.available_volume_kg} kg</strong>
-                        </span>
-                        <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-                          Terpesan {s.allocated_volume_kg} / {total} kg ({pct}%)
-                        </span>
-                      </div>
-                      <div
-                        className="h-1.5 w-full rounded-full overflow-hidden"
-                        style={{
-                          backgroundColor:
-                            "var(--md-sys-color-surface-container-highest)",
-                        }}
-                      >
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: isAvailable
-                              ? "var(--md-sys-color-primary)"
-                              : "var(--md-sys-color-error)",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Aligned Price + Action Pair (Atur Produk & Hapus) */}
-                <div className="flex flex-row md:flex-col items-center md:items-end justify-between gap-3 pt-3 md:pt-0 shrink-0 border-t md:border-t-0" style={{ borderColor: "color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent)" }}>
-                  {displayPrice > 0 ? (
-                    <div className="md:text-right num">
-                      <span
-                        className="font-display text-lg font-extrabold"
-                        style={{ color: "var(--md-sys-color-primary)" }}
-                      >
-                        {formatRupiah(displayPrice)}
-                      </span>
-                      <span
-                        className="text-xs font-medium ml-0.5"
-                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                      >
-                        /kg
-                      </span>
-                    </div>
-                  ) : null}
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditor(s)}
-                      className="m3-btn m3-btn-tonal m3-btn-sm"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Atur Produk</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingStock(s)}
-                      aria-label={`Hapus ${s.title || s.commodity}`}
-                      className="m3-btn m3-btn-danger-text m3-btn-sm"
-                      style={{ padding: "0 12px" }}
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span className="hidden sm:inline">Hapus</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
+                stock={s}
+                category={stockCategory(s)}
+                displayImg={displayImg}
+                displayPrice={displayPrice}
+                onEdit={openEditor}
+                onDelete={setDeletingStock}
+              />
             );
           })}
         </div>

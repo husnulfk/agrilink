@@ -11,9 +11,7 @@ import React, {
 import { useAuth } from "@/context/AuthContext";
 import { authApi, buyerApi, chatApi, farmerApi, publicApi } from "@/lib/api";
 import {
-  DEFAULT_CHATS,
   DELIVERY_NOTE_PRESETS,
-  FARMERS_MAP,
   SAVED_ADDRESSES,
   buildCatalogProducts,
   inferCommodityCategory,
@@ -197,8 +195,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const [deliveryNote, setDeliveryNote] = useState(DELIVERY_NOTE_PRESETS[0]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [chats, setChats] = useState<ChatThread[]>(DEFAULT_CHATS);
-  const [activeChatId, setActiveChatId] = useState<string>(DEFAULT_CHATS[0].id);
+  const [chats, setChats] = useState<ChatThread[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string>("");
   const [productOverrides, setProductOverrides] = useState<Record<string, ProductOverride>>({});
   const [extraReviews, setExtraReviews] = useState<Record<string, ProductReview[]>>({});
   const [orderMeta, setOrderMeta] = useState<Record<string, OrderLocalMeta>>({});
@@ -214,7 +212,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         ...c,
         checked: typeof c.checked === "boolean" ? c.checked : true,
       }));
-      const savedChats = safeReadJson<ChatThread[]>(CHATS_KEY, DEFAULT_CHATS);
+      const savedChats = safeReadJson<ChatThread[]>(CHATS_KEY, []);
       const savedOv = safeReadJson<Record<string, ProductOverride>>(OVERRIDES_KEY, {});
       const savedRev = safeReadJson<Record<string, ProductReview[]>>(REVIEWS_KEY, {});
       const savedMeta = safeReadJson<Record<string, OrderLocalMeta>>(ORDER_META_KEY, {});
@@ -352,9 +350,6 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
   const farmers = useMemo(() => {
     const merged: Record<string, FarmerProfileInfo> = {};
-    Object.entries(FARMERS_MAP).forEach(([id, info]) => {
-      merged[id] = { ...info, ...farmOverrides[id] };
-    });
     liveProducts.forEach((lp) => {
       if (!lp.farmer_id) return;
       if (!merged[lp.farmer_id]) {

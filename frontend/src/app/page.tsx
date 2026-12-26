@@ -8,17 +8,17 @@ import {
   ChevronRight,
   Info,
   Store,
-  X,
 } from "lucide-react";
 import AccordionGallery, {
   type AccordionGalleryItem,
 } from "@/components/AccordionGallery";
 import { AppShell } from "@/components/AppShell";
 import { CountUp } from "@/components/CountUp";
+import { LandingPriceInfoModal, LandingTickerModal } from "@/components/LandingPriceModals";
 import { CompactHarvestCard, ProductCard } from "@/components/ProductCard";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { formatRupiah } from "@/lib/api";
+import { pickDiverseProducts, pickRandomCategories } from "@/lib/landingHelpers";
 import {
   JABAR_CATEGORIES,
   calcSavePct,
@@ -26,61 +26,6 @@ import {
   type MarketplaceProduct,
 } from "@/lib/marketplace";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
-
-function pickRandomCategories(
-  list: CategoryMeta[],
-  count = 5
-): CategoryMeta[] {
-  const pool = [...list];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, count);
-}
-
-/**
- * Picks a diverse set of recommended listings prioritizing distinct
- * commodities first, ranked by savings vs market and distance.
- */
-function pickDiverseProducts(
-  list: MarketplaceProduct[],
-  limit = 6
-): MarketplaceProduct[] {
-  if (list.length <= limit) return list;
-
-  const scored = [...list].sort((a, b) => {
-    const scoreA =
-      calcSavePct(a) * 2 - a.distKm * 0.6 + (a.harvestKey === "TODAY" ? 8 : 0);
-    const scoreB =
-      calcSavePct(b) * 2 - b.distKm * 0.6 + (b.harvestKey === "TODAY" ? 8 : 0);
-    return scoreB - scoreA;
-  });
-
-  const picked: MarketplaceProduct[] = [];
-  const seenKeys = new Set<string>();
-  const seenSlugs = new Set<string>();
-
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    if (!seenSlugs.has(item.slug)) {
-      seenSlugs.add(item.slug);
-      seenKeys.add(item.stockId || item.slug);
-      picked.push(item);
-    }
-  }
-
-  for (const item of scored) {
-    if (picked.length >= limit) break;
-    const key = item.stockId || item.slug;
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      picked.push(item);
-    }
-  }
-
-  return picked;
-}
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -485,162 +430,18 @@ export default function LandingPage() {
         </section>
       ) : null}
 
-      {/* MODAL BOTTOM SHEET: ACUAN HARGA DETAIL */}
-      {activeTicker ? (
-        <div
-          className="m3-scrim-enter fixed inset-0 z-[60] flex items-end lg:items-center justify-center p-0 lg:p-4"
-          style={{ backgroundColor: "var(--md-scrim)" }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActiveTicker(null);
-          }}
-        >
-          <div
-            ref={tickerModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Acuan Harga ${activeTicker.short}`}
-            className="m3-sheet-enter w-full max-w-[520px] rounded-t-[28px] lg:rounded-[28px] p-6 space-y-4"
-            style={{
-              backgroundColor: "var(--md-sys-color-surface-container-high)",
-              color: "var(--md-sys-color-on-surface)",
-              boxShadow: "var(--m3-elev-3)",
-            }}
-          >
-            <div
-              className="w-8 h-1 rounded-full mx-auto opacity-55 lg:hidden"
-              style={{ backgroundColor: "var(--md-sys-color-outline)" }}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-extrabold m-0">
-                Acuan Harga: {activeTicker.short}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveTicker(null)}
-                aria-label="Tutup"
-                className="android-icon-btn"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
+      <LandingTickerModal
+        activeTicker={activeTicker}
+        dialogRef={tickerModalRef}
+        onClose={() => setActiveTicker(null)}
+        onViewStock={openProductDetail}
+      />
 
-            <div className="grid grid-cols-2 gap-2.5 num">
-              <div
-                className="rounded-[18px] p-3.5"
-                style={{
-                  backgroundColor: "var(--md-sys-color-primary-container)",
-                  color: "var(--md-sys-color-on-primary-container)",
-                }}
-              >
-                <div className="text-xs font-bold">Harga Petani Hari Ini</div>
-                <div className="font-display text-xl sm:text-[22px] font-extrabold mt-0.5">
-                  {formatRupiah(activeTicker.price)}/kg
-                </div>
-              </div>
-              <div
-                className="rounded-[18px] p-3.5"
-                style={{
-                  backgroundColor: "var(--md-sys-color-surface-container-low)",
-                }}
-              >
-                <div
-                  className="text-xs"
-                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                >
-                  Harga Pasar Konsumen
-                </div>
-                <div className="font-display text-xl sm:text-[22px] font-extrabold line-through opacity-70 mt-0.5">
-                  {formatRupiah(activeTicker.market)}/kg
-                </div>
-              </div>
-            </div>
-
-            <div
-              className="rounded-[20px] p-3.5 space-y-2"
-              style={{
-                backgroundColor: "var(--md-sys-color-surface-container-low)",
-              }}
-            >
-              <div className="font-display text-xs font-bold">
-                Grafik Mini 7 Hari (Bapanas &amp; SILINDA Jabar)
-              </div>
-              <div className="grid grid-cols-7 gap-1.5 items-end h-[72px]">
-                {[88, 91, 90, 94, 96, 98, 100].map((h, i) => (
-                  <div
-                    key={i}
-                    className="m3-bar-grow rounded-t-[8px] rounded-b-[4px]"
-                    style={{
-                      height: `${h}%`,
-                      animationDelay: `${i * 55}ms`,
-                      backgroundColor:
-                        i === 6
-                          ? "var(--md-sys-color-primary)"
-                          : "var(--md-sys-color-surface-container-highest)",
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                const target = activeTicker;
-                setActiveTicker(null);
-                openProductDetail(target);
-              }}
-              className="m3-btn m3-btn-filled w-full"
-            >
-              Lihat Stok Tersedia
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* MODAL BOTTOM SHEET: SUMBER ACUAN HARGA */}
-      {priceInfoOpen ? (
-        <div
-          className="m3-scrim-enter fixed inset-0 z-[60] flex items-end lg:items-center justify-center p-0 lg:p-4"
-          style={{ backgroundColor: "var(--md-scrim)" }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPriceInfoOpen(false);
-          }}
-        >
-          <div
-            ref={infoModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Sumber Acuan Harga Resmi"
-            className="m3-sheet-enter w-full max-w-[520px] rounded-t-[28px] lg:rounded-[28px] p-6 space-y-4"
-            style={{
-              backgroundColor: "var(--md-sys-color-surface-container-high)",
-              color: "var(--md-sys-color-on-surface)",
-              boxShadow: "var(--m3-elev-3)",
-            }}
-          >
-            <div
-              className="w-8 h-1 rounded-full mx-auto opacity-55 lg:hidden"
-              style={{ backgroundColor: "var(--md-sys-color-outline)" }}
-            />
-            <h2 className="font-display text-xl font-extrabold m-0">
-              Sumber Acuan Harga Resmi
-            </h2>
-            <p
-              className="text-sm leading-relaxed m-0"
-              style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-            >
-              Harga acuan harian AgriLink JABAR disinkronkan dari Open Data Jabar (Bapanas &amp; SILINDA) untuk menjaga transparansi antara petani Jawa Barat dan dapur usaha.
-            </p>
-            <button
-              type="button"
-              onClick={() => setPriceInfoOpen(false)}
-              className="m3-btn m3-btn-filled w-full"
-            >
-              Mengerti
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <LandingPriceInfoModal
+        open={priceInfoOpen}
+        dialogRef={infoModalRef}
+        onClose={() => setPriceInfoOpen(false)}
+      />
     </AppShell>
   );
 }

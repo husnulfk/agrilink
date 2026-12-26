@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { CartSummaryAside } from "@/components/buyer/CartSummaryAside";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -272,7 +273,7 @@ export default function BuyerCartPage() {
               return (
                 <div key={g.farmer.id} className="space-y-1">
                   <div
-                    className="px-3 py-2.5 rounded-t-[24px] rounded-b-[8px] flex items-center justify-between gap-3"
+                    className="px-3 py-2.5 rounded-t-3xl rounded-b-lg flex items-center justify-between gap-3"
                     style={{
                       backgroundColor: "var(--md-sys-color-surface-container-low)",
                     }}
@@ -398,7 +399,7 @@ export default function BuyerCartPage() {
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
-                            <span className="font-display num text-xs font-extrabold min-w-[46px] text-center">
+                            <span className="font-display num text-xs font-extrabold min-w-11.5 text-center">
                               {item.kg}kg
                             </span>
                             <button
@@ -412,7 +413,7 @@ export default function BuyerCartPage() {
                               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                           </div>
-                          <div className="text-right min-w-[100px]">
+                          <div className="text-right min-w-25">
                             <div className="font-display num text-base font-extrabold">
                               {formatRupiah(item.kg * item.bid)}
                             </div>
@@ -437,93 +438,13 @@ export default function BuyerCartPage() {
             })}
           </div>
 
-          {/* Right: Ringkasan Keranjang -> Lanjut ke Checkout */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-4 tonal-card space-y-5">
-            <div>
-              <h2 className="m3-card-title">Ringkasan Keranjang</h2>
-              <div
-                className="text-xs mt-1"
-                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-              >
-                Atur jadwal kirim, alamat, dan bayarnya di halaman checkout ya
-              </div>
-            </div>
-
-            <div className="space-y-3 text-sm num">
-              <div className="flex justify-between gap-3">
-                <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-                  Item Terpilih
-                </span>
-                <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
-                  {selectedItems.length} komoditas ({selKg} kg)
-                </strong>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-                  Subtotal Komoditas
-                </span>
-                <strong style={{ color: "var(--md-sys-color-on-surface)" }}>
-                  {formatRupiah(selVal)}
-                </strong>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-                  Biaya Layanan
-                </span>
-                <strong style={{ color: "var(--md-sys-color-primary)" }}>Rp0</strong>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-                  Ongkos Kirim
-                </span>
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-                >
-                  Dihitung di checkout
-                </span>
-              </div>
-            </div>
-
-            <div
-              className="pt-4 flex justify-between items-baseline gap-2 num"
-              style={{
-                borderTop:
-                  "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)",
-              }}
-            >
-              <span className="font-display text-sm font-bold">Estimasi Subtotal</span>
-              <strong
-                className="font-display text-[24px] font-extrabold"
-                style={{ color: "var(--md-sys-color-primary)" }}
-              >
-                {formatRupiah(selVal)}
-              </strong>
-            </div>
-
-            {selSave > 0 ? (
-              <div
-                className="rounded-[14px] px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold num"
-                style={{
-                  backgroundColor: "var(--md-sys-color-surface-container)",
-                  color: "var(--md-sys-color-primary)",
-                }}
-              >
-                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Hemat {formatRupiah(selSave)} dibanding pasar konsumen</span>
-              </div>
-            ) : null}
-
-            <button
-              type="button"
-              disabled={selectedItems.length === 0}
-              onClick={handleProceedToCheckout}
-              className="m3-btn m3-btn-filled m3-btn-lg w-full"
-            >
-              <span>Lanjut ke Checkout ({selectedItems.length})</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </aside>
+          <CartSummaryAside
+            selectedCount={selectedItems.length}
+            selKg={selKg}
+            selVal={selVal}
+            selSave={selSave}
+            onProceed={handleProceedToCheckout}
+          />
         </div>
       )}
 

@@ -115,7 +115,7 @@ export default function BuyerOrdersPage() {
       </div>
 
       {loadError ? (
-        <div role="alert" className="p-5 rounded-[24px] m3-guard-red space-y-3">
+        <div role="alert" className="p-5 rounded-3xl m3-guard-red space-y-3">
           <div className="text-base font-medium">{loadError}</div>
           <button
             type="button"
@@ -285,7 +285,7 @@ export default function BuyerOrdersPage() {
                         <span>Beri Ulasan</span>
                       </button>
                     ) : reviewed ? (
-                      <span className="inline-flex items-center gap-1.5 px-3.5 min-h-[48px] rounded-full text-sm font-medium m3-guard-green">
+                      <span className="inline-flex items-center gap-1.5 px-3.5 min-h-12 rounded-full text-sm font-medium m3-guard-green">
                         <Check className="w-4 h-4" aria-hidden="true" />
                         <span>Sudah Diulas</span>
                       </span>
