@@ -5,6 +5,7 @@ import {
   Roboto_Flex,
   Space_Grotesk,
 } from "next/font/google";
+import { AIAssistantProvider } from "@/context/AIAssistantContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { MarketplaceProvider } from "@/context/MarketplaceContext";
 import { ThemeProvider } from "@/context/ThemeContext";
@@ -69,7 +70,9 @@ export default function RootLayout({
         </a>
         <ThemeProvider>
           <AuthProvider>
-            <MarketplaceProvider>{children}</MarketplaceProvider>
+            <MarketplaceProvider>
+              <AIAssistantProvider>{children}</AIAssistantProvider>
+            </MarketplaceProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

@@ -69,6 +69,8 @@ func main() {
 	chatHandler := handler.NewChatHandler(service.NewChatService(db))
 	mediaSvc := service.NewMediaService(db, cfg.Media)
 	mediaHandler := handler.NewMediaHandler(mediaSvc)
+	agentSvc := service.NewAgentService(db, cfg.Gemini, cfg.Nvidia, logger).WithCloudflare(cfg.Cloudflare)
+	agentHandler := handler.NewAgentHandler(agentSvc)
 
 	// Background SLA worker auto-repools ghosted farmer allocations past 24h deadline (Audit 2.3).
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -90,6 +92,7 @@ func main() {
 		CartHandler:        cartHandler,
 		ChatHandler:        chatHandler,
 		MediaHandler:       mediaHandler,
+		AgentHandler:       agentHandler,
 	})
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)

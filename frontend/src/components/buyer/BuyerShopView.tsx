@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft, Check, Sparkles, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { FilterSheet } from "@/components/FilterSheet";
 import { ProductCard } from "@/components/ProductCard";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import type { MarketplaceProduct, ProductFilterState } from "@/lib/marketplace";
 
 interface BuyerShopViewProps {
@@ -37,6 +38,70 @@ export function BuyerShopView({
   onApplySuggestion,
   onSelectProduct,
 }: BuyerShopViewProps) {
+  const {
+    recommendedPicks,
+    dismissPicksHighlight,
+    hoveredStockId,
+    setHoveredStockId,
+  } = useAIAssistant();
+
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // Map AI recommendations to rank 1..3 and pin matched products to the top of the catalog grid
+  const { orderedProducts, rankByKey, pinnedCount } = useMemo(() => {
+    const rankMap = new Map<string, number>();
+    if (!recommendedPicks.length) {
+      return { orderedProducts: visibleProducts, rankByKey: rankMap, pinnedCount: 0 };
+    }
+
+    const matchRank = (p: MarketplaceProduct): number | undefined => {
+      for (let i = 0; i < recommendedPicks.length; i++) {
+        const rec = recommendedPicks[i];
+        if (rec.stock_id && p.stockId && rec.stock_id === p.stockId) {
+          return i + 1;
+        }
+        if (
+          rec.farmer_id &&
+          p.farmerId === rec.farmer_id &&
+          (!rec.commodity_slug || rec.commodity_slug === p.slug)
+        ) {
+          return i + 1;
+        }
+      }
+      return undefined;
+    };
+
+    const pinned: { product: MarketplaceProduct; rank: number }[] = [];
+    const rest: MarketplaceProduct[] = [];
+
+    for (const p of visibleProducts) {
+      const key = p.stockId || p.slug;
+      const r = matchRank(p);
+      if (r !== undefined) {
+        rankMap.set(key, r);
+        pinned.push({ product: p, rank: r });
+      } else {
+        rest.push(p);
+      }
+    }
+
+    pinned.sort((a, b) => a.rank - b.rank);
+    return {
+      orderedProducts: [...pinned.map((x) => x.product), ...rest],
+      rankByKey: rankMap,
+      pinnedCount: pinned.length,
+    };
+  }, [visibleProducts, recommendedPicks]);
+
+  // Smoothly scroll matching product card into view when user hovers a candidate in the right AI panel
+  useEffect(() => {
+    if (!hoveredStockId) return;
+    const el = cardRefs.current[hoveredStockId];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [hoveredStockId]);
+
   return (
     <AppShell requiredRole="BUYER_OR_PUBLIC" badgeCount={orderCount} showTopBar={true}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -92,7 +157,32 @@ export function BuyerShopView({
         />
       </div>
 
-      {visibleProducts.length === 0 ? (
+      {pinnedCount > 0 ? (
+        <div
+          className="rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 m3-view-enter"
+          style={{
+            backgroundColor: "var(--md-sys-color-secondary-container)",
+            color: "var(--md-sys-color-on-secondary-container)",
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0 text-xs sm:text-[13px] font-display font-bold">
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {pinnedCount} kandidat pilihan AI disematkan di atas — arahkan kursor atau ketik &ldquo;bukain #1/#2/#3&rdquo; di chat
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={dismissPicksHighlight}
+            aria-label="Tutup sorotan pilihan AI"
+            className="w-7 h-7 rounded-full border-none bg-transparent inline-flex items-center justify-center cursor-pointer shrink-0 text-current opacity-75 hover:opacity-100"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {orderedProducts.length === 0 ? (
         <div className="tonal-card py-12 text-center space-y-3">
           <div className="font-display text-lg font-extrabold">
             {activeQuery ? `Tidak ada hasil untuk "${activeQuery}"` : "Komoditas tidak ditemukan"}
@@ -120,9 +210,33 @@ export function BuyerShopView({
         </div>
       ) : (
         <div className="m3-stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {visibleProducts.map((p) => (
-            <ProductCard key={p.stockId || p.slug} product={p} onSelect={onSelectProduct} />
-          ))}
+          {orderedProducts.map((p) => {
+            const key = p.stockId || p.slug;
+            const rank = rankByKey.get(key);
+            const isHighlighted = Boolean(
+              hoveredStockId && (p.stockId === hoveredStockId || p.slug === hoveredStockId)
+            );
+            return (
+              <div
+                key={key}
+                ref={(el) => {
+                  if (p.stockId) cardRefs.current[p.stockId] = el;
+                }}
+                className="flex [&>*]:w-full"
+              >
+                <ProductCard
+                  product={p}
+                  aiRank={rank}
+                  aiHighlighted={isHighlighted}
+                  onHoverChange={(hovering) => {
+                    if (!rank) return;
+                    setHoveredStockId(hovering ? p.stockId || p.slug : null);
+                  }}
+                  onSelect={onSelectProduct}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
     </AppShell>

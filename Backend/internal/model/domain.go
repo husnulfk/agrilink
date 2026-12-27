@@ -59,19 +59,29 @@ const (
 	AllocStatusCompleted = "COMPLETED"
 )
 
-// Commodity categories for marketplace filtering (12 categories grounded in BPS Jawa Barat 2023-2025).
+// Commodity categories for marketplace filtering (20 kitchen-supply categories in 5 sectors across West Java).
 const (
-	CategoryPangan     = "PANGAN"
-	CategoryPalawija   = "PALAWIJA"
-	CategoryCabai      = "CABAI"
-	CategorySayurDaun  = "SAYUR_DAUN"
-	CategorySayur      = "SAYUR"
-	CategoryUmbi       = "UMBI"
-	CategoryRempah     = "REMPAH"
-	CategoryBuah       = "BUAH"
-	CategoryBuahMusim  = "BUAH_MUSIM"
-	CategoryKopiTeh    = "KOPI_TEH"
-	CategoryKelapaGula = "KELAPA_GULA"
+	CategoryPangan       = "PANGAN"
+	CategoryPalawija     = "PALAWIJA"
+	CategoryKacangBiji   = "KACANG_BIJI"
+	CategoryCabai        = "CABAI"
+	CategorySayurDaun    = "SAYUR_DAUN"
+	CategorySayur        = "SAYUR"
+	CategoryUmbi         = "UMBI"
+	CategoryRempah       = "REMPAH"
+	CategoryBumbuDaun    = "BUMBU_DAUN"
+	CategoryJamur        = "JAMUR"
+	CategoryBuah         = "BUAH"
+	CategoryBuahMusim    = "BUAH_MUSIM"
+	CategoryDagingUnggas = "DAGING_UNGGAS"
+	CategoryTelurSusu    = "TELUR_SUSU"
+	CategoryIkanTawar    = "IKAN_TAWAR"
+	CategoryHasilLaut    = "HASIL_LAUT"
+	CategoryTahuTempe    = "TAHU_TEMPE"
+	CategoryOlahanDapur  = "OLAHAN_DAPUR"
+	CategoryKelapaGula   = "KELAPA_GULA"
+	CategoryKopiTeh      = "KOPI_TEH"
+	// Legacy alias retained for backward compatibility with older records.
 	CategoryPerkebunan = "PERKEBUNAN"
 )
 
@@ -283,6 +293,18 @@ type WhatsAppLog struct {
 	Message      string    `gorm:"size:600;not null" json:"message"`
 	Status       string    `gorm:"size:24;not null" json:"status"` // SENT | REPLIED
 	ActionTaken  string    `gorm:"size:32;not null;default:''" json:"action_taken,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// AIChatSession stores the single active AI assistant conversation per user account.
+// Strictly one row per user_id (uniqueIndex); resetting deletes the row so the next prompt starts fresh.
+type AIChatSession struct {
+	ID           string    `gorm:"primaryKey;size:64" json:"session_id"`
+	UserID       string    `gorm:"uniqueIndex;size:64;not null" json:"user_id"`
+	Provider     string    `gorm:"size:32;not null;default:'gemini'" json:"provider"`
+	ThinkingMode string    `gorm:"size:32;not null;default:'fast'" json:"thinking_mode"`
+	MessagesJSON string    `gorm:"type:text;not null;default:'[]'" json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

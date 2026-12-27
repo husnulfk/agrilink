@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { formatRupiah } from "@/lib/api";
 import { searchProducts, type MarketplaceProduct } from "@/lib/marketplace";
 
 export function GlobalSearchBar({ homeHref }: { homeHref: string }) {
   const { products, searchQuery, setSearchQuery } = useMarketplace();
+  const { searchPulse } = useAIAssistant();
   const router = useRouter();
   const [focused, setFocused] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -57,7 +59,15 @@ export function GlobalSearchBar({ homeHref }: { homeHref: string }) {
           navigateToSearch(searchQuery);
         }}
         role="search"
-        className="m3-search-bar h-[46px] sm:h-[52px]"
+        className="m3-search-bar h-[46px] sm:h-[52px] transition-shadow duration-300"
+        style={
+          searchPulse
+            ? {
+                boxShadow:
+                  "0 0 0 2.5px var(--md-sys-color-primary), 0 8px 24px -6px color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent)",
+              }
+            : undefined
+        }
       >
         <Link href={homeHref} className="lg:hidden flex items-center shrink-0" aria-label="Beranda AgriLink">
           <BrandLogo variant="mark" sizeClass="w-7 h-7" />
@@ -71,7 +81,7 @@ export function GlobalSearchBar({ homeHref }: { homeHref: string }) {
             setSearchQuery(e.target.value);
             setFocused(true);
           }}
-          placeholder="Cari beras, cabai, buah, kopi, atau daerah panen..."
+          placeholder="Cari beras, daging, ikan, tahu, cabai, bumbu, atau daerah..."
           aria-label="Cari komoditas panen"
           className="bg-transparent border-none text-sm sm:text-[14.5px] flex-1 min-w-0 outline-none text-[var(--md-sys-color-on-surface)]"
         />

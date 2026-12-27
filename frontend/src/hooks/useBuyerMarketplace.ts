@@ -186,7 +186,10 @@ export function useBuyerUrlAndTimers({
           fGrade: qGrade === "GRADE_A" || qGrade === "GRADE_B" || qGrade === "GRADE_CURAH" ? qGrade : "ALL",
           fHarvest: qHarvest === "TODAY" || qHarvest === "TOMORROW" || qHarvest === "NEXT3" ? qHarvest : "ALL",
           fPrice: qPriceRange === "UNDER15" || qPriceRange === "MID15_25" || qPriceRange === "OVER25" ? qPriceRange : "ALL",
-          fDist: Number.isFinite(qDist) && [15, 20, 25, 30].includes(qDist) ? qDist : 30,
+          fDist:
+            Number.isFinite(qDist) && [15, 20, 25, 30, 500, 9999].includes(qDist)
+              ? qDist
+              : 30,
           fSort: qSort === "CHEAPEST" || qSort === "NEAREST" ? qSort : "RELEVANCE",
         });
         setSubView("shop");

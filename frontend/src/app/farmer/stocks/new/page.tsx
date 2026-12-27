@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FarmerMarketingAgentCard } from "@/components/farmer/FarmerMarketingAgentCard";
 import { NewStockStep1Commodity } from "@/components/farmer/NewStockStep1Commodity";
 import { NewStockStep3Photo } from "@/components/farmer/NewStockStep3Photo";
 import {
@@ -59,6 +60,10 @@ export default function NewFarmerStockPage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoSizeKb, setPhotoSizeKb] = useState<number | null>(null);
   const [compressing, setCompressing] = useState(false);
+
+  const [aiTitle, setAiTitle] = useState<string | null>(null);
+  const [aiPrice, setAiPrice] = useState<number | null>(null);
+  const [aiDescription, setAiDescription] = useState<string | null>(null);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -140,8 +145,9 @@ export default function NewFarmerStockPage() {
     try {
       const res = await farmerApi.createStock({
         commodity_slug: slug,
-        title: current.display_name,
-        price_per_kg: estPrice,
+        title: aiTitle || current.display_name,
+        price_per_kg: aiPrice || estPrice,
+        description: aiDescription || undefined,
         image_url: photoPreview || undefined,
         estimated_volume_kg: totalVolumeKg,
         harvest_date: harvestDate,
@@ -327,30 +333,48 @@ export default function NewFarmerStockPage() {
         ) : null}
 
         {step === 3 ? (
-          <NewStockStep3Photo
-            current={current}
-            totalVolumeKg={totalVolumeKg}
-            estRevenue={estRevenue}
-            harvestPreset={harvestPreset}
-            harvestDate={harvestDate}
-            qualityGrade={qualityGrade}
-            storageMethod={storageMethod}
-            photoPreview={photoPreview}
-            photoSizeKb={photoSizeKb}
-            compressing={compressing}
-            onSelectDatePreset={handleSelectDatePreset}
-            onCustomDateChange={(date) => {
-              setHarvestPreset("CUSTOM");
-              setHarvestDate(date);
-            }}
-            onQualityGradeChange={setQualityGrade}
-            onStorageMethodChange={setStorageMethod}
-            onPhotoChange={handlePhotoChange}
-            onClearPhoto={() => {
-              setPhotoPreview(null);
-              setPhotoSizeKb(null);
-            }}
-          />
+          <div className="space-y-4">
+            <NewStockStep3Photo
+              current={current}
+              totalVolumeKg={totalVolumeKg}
+              estRevenue={totalVolumeKg * (aiPrice || estPrice)}
+              harvestPreset={harvestPreset}
+              harvestDate={harvestDate}
+              qualityGrade={qualityGrade}
+              storageMethod={storageMethod}
+              photoPreview={photoPreview}
+              photoSizeKb={photoSizeKb}
+              compressing={compressing}
+              onSelectDatePreset={handleSelectDatePreset}
+              onCustomDateChange={(date) => {
+                setHarvestPreset("CUSTOM");
+                setHarvestDate(date);
+              }}
+              onQualityGradeChange={setQualityGrade}
+              onStorageMethodChange={setStorageMethod}
+              onPhotoChange={handlePhotoChange}
+              onClearPhoto={() => {
+                setPhotoPreview(null);
+                setPhotoSizeKb(null);
+              }}
+            />
+
+            <FarmerMarketingAgentCard
+              commodity={current.display_name}
+              volumeKg={totalVolumeKg}
+              harvestDate={harvestDate}
+              location={`${user?.district || "Lembang"}, ${user?.regency || "Kab. Bandung Barat"}`}
+              qualityGrade={qualityGrade}
+              storageMethod={storageMethod}
+              farmerName={user?.name}
+              photoDataUrl={photoPreview}
+              onApplyMarketing={(bundle) => {
+                setAiTitle(bundle.catalog_title);
+                setAiPrice(bundle.recommended_price_per_kg);
+                setAiDescription(bundle.catalog_description);
+              }}
+            />
+          </div>
         ) : null}
       </div>
 

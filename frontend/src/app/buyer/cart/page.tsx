@@ -3,10 +3,11 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Minus, Plus } from "lucide-react";
+import { ArrowRight, Check, Minus, Plus, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CartSummaryAside } from "@/components/buyer/CartSummaryAside";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -16,6 +17,7 @@ import type { FarmerProfileInfo } from "@/lib/marketplace";
 export default function BuyerCartPage() {
   const { user, login } = useAuth();
   const { dark, showSnack } = useTheme();
+  const { recentAICartKeys, aiCartBatchSeq } = useAIAssistant();
   const {
     products,
     farmers,
@@ -54,7 +56,10 @@ export default function BuyerCartPage() {
   const enrichedItems = useMemo(() => {
     return cart
       .map((ci) => {
-        const prod = products.find((p) => p.slug === ci.slug);
+        const prod =
+          (ci.stockId
+            ? products.find((p) => p.stockId === ci.stockId)
+            : undefined) || products.find((p) => p.slug === ci.slug);
         if (!prod) return null;
         return { ...ci, prod };
       })
@@ -73,7 +78,12 @@ export default function BuyerCartPage() {
   const selMarket = selectedItems.reduce((s, x) => s + x.kg * x.prod.market, 0);
   const selSave = Math.max(0, selMarket - selVal);
 
-  // Group cart items by farmerId
+  const recentAIKeySet = useMemo(
+    () => new Set(recentAICartKeys),
+    [recentAICartKeys]
+  );
+
+  // Group cart items by farmerId; float newly AI-added & active groups to the top so pop-in cards appear immediately in view
   const groups = useMemo(() => {
     const map = new Map<
       string,
@@ -98,8 +108,44 @@ export default function BuyerCartPage() {
       }
       map.get(fid)?.items.push(item);
     });
-    return Array.from(map.values());
-  }, [enrichedItems, farmers]);
+    const list = Array.from(map.values());
+    const hasAIItem = (g: (typeof list)[number]) =>
+      g.items.some(
+        (it) =>
+          (it.stockId && recentAIKeySet.has(it.stockId)) ||
+          recentAIKeySet.has(it.slug)
+      );
+    const hasCheckedItem = (g: (typeof list)[number]) =>
+      g.items.some((it) => it.checked);
+
+    return list.sort((a, b) => {
+      const aAI = hasAIItem(a) ? 1 : 0;
+      const bAI = hasAIItem(b) ? 1 : 0;
+      if (aAI !== bAI) return bAI - aAI;
+      const aChk = hasCheckedItem(a) ? 1 : 0;
+      const bChk = hasCheckedItem(b) ? 1 : 0;
+      return bChk - aChk;
+    });
+  }, [enrichedItems, farmers, recentAIKeySet]);
+
+  // Assign deterministic stagger indices (0, 1, 2...) across newly AI-added cards for smooth cascade entrance
+  const aiStaggerByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    if (recentAIKeySet.size === 0) return map;
+    let idx = 0;
+    for (const g of groups) {
+      for (const it of g.items) {
+        const isAI =
+          (it.stockId && recentAIKeySet.has(it.stockId)) ||
+          recentAIKeySet.has(it.slug);
+        if (isAI) {
+          map.set(it.itemId || it.stockId || it.slug, idx);
+          idx += 1;
+        }
+      }
+    }
+    return map;
+  }, [groups, recentAIKeySet]);
 
   const handleDeleteSelected = async () => {
     setDeletingSelected(true);
@@ -268,10 +314,24 @@ export default function BuyerCartPage() {
             </div>
 
             {/* Daftar Item Dikelompokkan per Petani */}
-            {groups.map((g) => {
+            {groups.map((g, gIdx) => {
               const groupAllChecked = g.items.every((x) => x.checked);
+              const groupHasAI = g.items.some((x) =>
+                aiStaggerByKey.has(x.itemId || x.stockId || x.slug)
+              );
+              const groupDelayMs = Math.min(gIdx * 55, 330);
               return (
-                <div key={g.farmer.id} className="space-y-1">
+                <div
+                  key={g.farmer.id}
+                  className={`space-y-1${groupHasAI ? " ai-cart-group-enter" : ""}`}
+                  style={
+                    groupHasAI
+                      ? ({
+                          "--ai-group-delay": `${groupDelayMs}ms`,
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                >
                   <div
                     className="px-3 py-2.5 rounded-t-3xl rounded-b-lg flex items-center justify-between gap-3"
                     style={{
@@ -325,15 +385,32 @@ export default function BuyerCartPage() {
                   </div>
 
                   <div className="m3-group">
-                    {g.items.map((item) => (
+                    {g.items.map((item) => {
+                      const itemKey = item.itemId || item.stockId || item.slug;
+                      const aiRank = aiStaggerByKey.get(itemKey);
+                      const isAIAdded = aiRank !== undefined;
+                      const cardDelayMs = isAIAdded
+                        ? Math.min(aiRank * 60, 720)
+                        : 0;
+                      return (
                       <div
-                        key={item.slug}
-                        className="m3-group-item flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        key={itemKey}
+                        data-ai-batch={isAIAdded ? aiCartBatchSeq : undefined}
+                        className={`m3-group-item flex flex-col sm:flex-row sm:items-center justify-between gap-4${
+                          isAIAdded ? " ai-cart-card-enter" : ""
+                        }`}
+                        style={
+                          isAIAdded
+                            ? ({
+                                "--ai-card-delay": `${cardDelayMs}ms`,
+                              } as React.CSSProperties)
+                            : undefined
+                        }
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <button
                             type="button"
-                            onClick={() => toggleCartItem(item.slug)}
+                            onClick={() => toggleCartItem(item.slug, item.stockId)}
                             className="m3-check-hit"
                             aria-label={`Pilih ${item.prod.name}`}
                             aria-pressed={item.checked}
@@ -350,7 +427,11 @@ export default function BuyerCartPage() {
                           <Link
                             href={`/buyer?commodity=${encodeURIComponent(
                               item.slug
-                            )}&view=detail`}
+                            )}&view=detail${
+                              item.stockId
+                                ? `&stockId=${encodeURIComponent(item.stockId)}`
+                                : ""
+                            }`}
                             className="photo-tile w-16 h-16 rounded-2xl shrink-0"
                             style={{
                               backgroundColor: dark ? item.prod.bgDark : item.prod.bg,
@@ -363,12 +444,35 @@ export default function BuyerCartPage() {
                           <Link
                             href={`/buyer?commodity=${encodeURIComponent(
                               item.slug
-                            )}&view=detail`}
+                            )}&view=detail${
+                              item.stockId
+                                ? `&stockId=${encodeURIComponent(item.stockId)}`
+                                : ""
+                            }`}
                             className="min-w-0 pl-1 no-underline"
                             style={{ color: "var(--md-sys-color-on-surface)" }}
                           >
-                            <div className="font-display text-[15px] font-bold truncate">
-                              {item.prod.name}
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-display text-[15px] font-bold truncate">
+                                {item.prod.name}
+                              </span>
+                              {isAIAdded ? (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-display font-extrabold shrink-0"
+                                  style={{
+                                    backgroundColor:
+                                      "var(--md-sys-color-primary-container)",
+                                    color:
+                                      "var(--md-sys-color-on-primary-container)",
+                                  }}
+                                >
+                                  <Sparkles
+                                    className="w-2.5 h-2.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Dari AI</span>
+                                </span>
+                              ) : null}
                             </div>
                             <div
                               className="text-xs mt-0.5"
@@ -387,51 +491,72 @@ export default function BuyerCartPage() {
                           </Link>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-3 pl-12 sm:pl-0">
-                          <div className="m3-pill-stepper">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCartQty(item.slug, -10, item.prod.minOrder)
-                              }
-                              aria-label={`Kurangi 10 kg ${item.prod.short}`}
-                              className="m3-pill-step-btn"
-                            >
-                              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                            <span className="font-display num text-xs font-extrabold min-w-11.5 text-center">
-                              {item.kg}kg
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCartQty(item.slug, 10, item.prod.minOrder)
-                              }
-                              aria-label={`Tambah 10 kg ${item.prod.short}`}
-                              className="m3-pill-step-btn"
-                            >
-                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                          <div className="text-right min-w-25">
-                            <div className="font-display num text-base font-extrabold">
-                              {formatRupiah(item.kg * item.bid)}
+                        {(() => {
+                          const stepKg =
+                            item.prod.minOrder < 5
+                              ? 1
+                              : item.prod.minOrder < 10
+                              ? 5
+                              : 10;
+                          return (
+                            <div className="flex items-center justify-between sm:justify-end gap-3 pl-12 sm:pl-0">
+                              <div className="m3-pill-stepper">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCartQty(
+                                      item.slug,
+                                      -stepKg,
+                                      item.prod.minOrder,
+                                      item.stockId
+                                    )
+                                  }
+                                  aria-label={`Kurangi ${stepKg} kg ${item.prod.short}`}
+                                  className="m3-pill-step-btn"
+                                >
+                                  <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                                <span className="font-display num text-xs font-extrabold min-w-11.5 text-center">
+                                  {item.kg}kg
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCartQty(
+                                      item.slug,
+                                      stepKg,
+                                      item.prod.minOrder,
+                                      item.stockId
+                                    )
+                                  }
+                                  aria-label={`Tambah ${stepKg} kg ${item.prod.short}`}
+                                  className="m3-pill-step-btn"
+                                >
+                                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                              <div className="text-right min-w-25">
+                                <div className="font-display num text-base font-extrabold">
+                                  {formatRupiah(item.kg * item.bid)}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    removeCartItem(item.slug, item.stockId);
+                                    showSnack(`${item.prod.short} dihapus dari Keranjang`);
+                                  }}
+                                  className="bg-transparent border-none text-xs font-bold cursor-pointer p-0 mt-0.5"
+                                  style={{ color: "var(--md-sys-color-error)" }}
+                                >
+                                  Hapus
+                                </button>
+                              </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                removeCartItem(item.slug);
-                                showSnack(`${item.prod.short} dihapus dari Keranjang`);
-                              }}
-                              className="bg-transparent border-none text-xs font-bold cursor-pointer p-0 mt-0.5"
-                              style={{ color: "var(--md-sys-color-error)" }}
-                            >
-                              Hapus
-                            </button>
-                          </div>
-                        </div>
+                          );
+                        })()}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -443,6 +568,7 @@ export default function BuyerCartPage() {
             selKg={selKg}
             selVal={selVal}
             selSave={selSave}
+            highlightPop={recentAIKeySet.size > 0}
             onProceed={handleProceedToCheckout}
           />
         </div>

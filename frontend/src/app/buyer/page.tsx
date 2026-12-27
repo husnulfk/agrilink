@@ -233,7 +233,7 @@ function BuyerMarketplaceContent() {
   };
 
   const handleResetFilters = () => {
-    setFilters({ fCat: "ALL", fGrade: "ALL", fHarvest: "ALL", fPrice: "ALL", fDist: 30, fSort: "RELEVANCE" });
+    setFilters({ fCat: "ALL", fGrade: "ALL", fHarvest: "ALL", fPrice: "ALL", fDist: 500, fSort: "RELEVANCE" });
     showSnack("Filter dikembalikan ke awal");
   };
 

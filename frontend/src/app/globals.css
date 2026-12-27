@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-body-next), "Roboto Flex", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -12,6 +13,11 @@
    ========================================================================== */
 
 /* PRESET 0: AGRILINK SIGNATURE (Based on New Logo PDF — Forest #165B33, Fresh Lime #B4DF6A, Harvest Amber #F5B335, Tomato #E04832) */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root,
 [data-palette="agrilink"][data-theme="light"] {
   --md-sys-color-primary: #165B33;
@@ -68,6 +74,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --md-scrim: rgba(0, 0, 0, 0.72);
   --m3-red-bg: #93000A;
   --m3-red-ink: #FFDAD6;
@@ -1647,6 +1654,46 @@ input[type="range"].m3-slider::-moz-range-thumb {
   cursor: pointer;
 }
 
+/* Material 3 Expressive floating thin scrollbars (no bright white tracks/arrows in dark mode) */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 10px 0;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 26%, transparent);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 48%, transparent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 32%, transparent) transparent;
+  }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -2454,6 +2501,540 @@ input[type="range"].m3-slider::-moz-range-thumb {
   100% {
     transform: scale(1);
   }
+}
+
+/* ==========================================================================
+   RIGHT SIDE PANEL (AI CHAT): SLIDE FROM RIGHT + DRAG-TO-RESIZE
+   ========================================================================== */
+.m3-side-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: none;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms ease;
+}
+
+.m3-side-panel-backdrop--open {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.m3-side-panel-wrap {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: min(92vw, 400px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.34);
+  transform: translateX(104%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    visibility 0ms linear 340ms;
+}
+
+.m3-side-panel-wrap--open {
+  transform: translateX(0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    visibility 0ms linear 0ms;
+}
+
+.m3-side-panel-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+@media (min-width: 1024px) {
+  .m3-side-panel-backdrop {
+    display: none;
+  }
+
+  .m3-side-panel-wrap {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    z-index: 10;
+    flex-shrink: 0;
+    width: 0px;
+    margin: 12px 0 12px 0;
+    border-radius: 28px;
+    box-shadow: none;
+    transform: translateX(48px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-right 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 260ms ease,
+      visibility 0ms linear 360ms;
+  }
+
+  .m3-side-panel-wrap--open {
+    width: var(--side-panel-w, 390px);
+    margin-right: 12px;
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      width 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-right 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 260ms ease,
+      visibility 0ms linear 0ms;
+  }
+
+  .m3-side-panel-wrap--resizing {
+    transition: none !important;
+  }
+
+  .m3-side-panel-inner {
+    width: var(--side-panel-w, 390px);
+    min-width: var(--side-panel-w, 390px);
+  }
+}
+
+.m3-side-panel-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 30;
+  cursor: col-resize;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+@media (min-width: 1024px) {
+  .m3-side-panel-handle {
+    display: flex;
+  }
+}
+
+.m3-side-panel-grip {
+  width: 4px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 22%, transparent);
+  transition:
+    background-color 180ms ease,
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 180ms ease;
+}
+
+.m3-side-panel-handle:hover .m3-side-panel-grip,
+.m3-side-panel-handle--active .m3-side-panel-grip {
+  width: 4px;
+  height: 68px;
+  background-color: var(--md-sys-color-primary);
+}
+
+/* AI Chat Empty Canvas (Centered Botanical Hero + Container-Responsive Starter Grid) */
+@keyframes ai-mascot-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(-1.5deg);
+  }
+}
+
+.ai-empty-canvas {
+  container-type: inline-size;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.ai-empty-mascot-badge {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--md-sys-color-primary-container) 62%, var(--md-sys-color-surface-container-high)),
+    var(--md-sys-color-surface-container-high)
+  );
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+  box-shadow:
+    0 12px 28px -12px color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #ffffff 10%, transparent);
+  animation: ai-mascot-float 4.2s ease-in-out infinite;
+}
+
+.ai-empty-mascot-glow {
+  position: absolute;
+  inset: -20px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent) 0%,
+    transparent 70%
+  );
+  filter: blur(12px);
+}
+
+.ai-empty-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@container (min-width: 400px) {
+  .ai-empty-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ai-starter-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 13px;
+  border-radius: 18px;
+  cursor: pointer;
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 30%, transparent);
+  color: var(--md-sys-color-on-surface);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    border-radius 320ms var(--md-spring-spatial),
+    transform 280ms var(--md-spring-spatial),
+    box-shadow 240ms ease;
+}
+
+.ai-starter-card:hover:not(:disabled) {
+  background-color: var(--md-sys-color-surface-container-high);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 46%, transparent);
+  border-radius: 22px;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--md-sys-color-primary) 50%, transparent);
+}
+
+.ai-starter-card:active:not(:disabled) {
+  transform: scale(0.98);
+  border-radius: 15px;
+  transition-duration: 110ms;
+}
+
+.ai-starter-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Expressive AgriLink AI Mascot Facial & Leaf Animations */
+@keyframes mascot-blink {
+  0%,
+  44%,
+  48%,
+  92%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  46%,
+  94% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes mascot-glance {
+  0%,
+  26%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  34%,
+  46% {
+    transform: translate(3px, -1px);
+  }
+  56%,
+  68% {
+    transform: translate(-3px, -1px);
+  }
+  76% {
+    transform: translate(0px, 0px);
+  }
+}
+
+@keyframes mascot-think-scan {
+  0%,
+  100% {
+    transform: translate(-3.5px, -2px);
+  }
+  50% {
+    transform: translate(3.5px, -2.5px);
+  }
+}
+
+@keyframes mascot-leaf-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes mascot-leaf-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes mascot-leaf-flutter {
+  0%,
+  100% {
+    transform: rotate(-10deg) scaleY(1.06);
+  }
+  50% {
+    transform: rotate(8deg) scaleY(0.94);
+  }
+}
+
+@keyframes mascot-happy-bounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-2.5px) scale(1.05, 0.96);
+  }
+  65% {
+    transform: translateY(0.5px) scale(0.97, 1.04);
+  }
+}
+
+@keyframes mascot-land-settle {
+  0% {
+    transform: scale(1.18, 0.82);
+  }
+  42% {
+    transform: scale(0.92, 1.1);
+  }
+  72% {
+    transform: scale(1.04, 0.97);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+.agri-mascot__leaf-left {
+  transform-box: view-box;
+  transform-origin: 59px 31px;
+  animation: mascot-leaf-left 3.6s ease-in-out infinite;
+}
+
+.agri-mascot__leaf-right {
+  transform-box: view-box;
+  transform-origin: 61px 31px;
+  animation: mascot-leaf-right 3.6s ease-in-out infinite;
+}
+
+.agri-mascot__eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 4.8s ease-in-out infinite;
+}
+
+.agri-mascot__eyes-idle {
+  animation: mascot-glance 7.2s ease-in-out infinite;
+}
+
+.agri-mascot__eyes-think {
+  animation: mascot-think-scan 1.7s ease-in-out infinite;
+}
+
+.agri-mascot__cheeks {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.agri-mascot--happy .agri-mascot__cheeks,
+.agri-mascot--jumping .agri-mascot__cheeks {
+  opacity: 0.45;
+}
+
+.agri-mascot--happy {
+  animation: mascot-happy-bounce 0.72s var(--md-spring-bouncy) 2;
+}
+
+.agri-mascot--jumping .agri-mascot__leaf-left {
+  animation: mascot-leaf-flutter 0.22s ease-in-out infinite;
+}
+
+.agri-mascot--jumping .agri-mascot__leaf-right {
+  animation: mascot-leaf-flutter 0.22s ease-in-out infinite reverse;
+}
+
+.agri-mascot--thinking .agri-mascot__leaf-left {
+  animation: mascot-leaf-left 1.3s ease-in-out infinite;
+}
+
+.agri-mascot--thinking .agri-mascot__leaf-right {
+  animation: mascot-leaf-right 1.3s ease-in-out infinite;
+}
+
+.ai-mascot-landed {
+  animation: mascot-land-settle 420ms var(--md-spring-bouncy);
+}
+
+.ai-mascot-fly-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.ai-mascot-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #b3df64;
+  box-shadow: 0 0 8px rgba(179, 223, 100, 0.75);
+  pointer-events: none;
+  z-index: 55;
+  will-change: transform, opacity;
+}
+
+/* AI Cart Card Staggered Entrance Animation */
+@keyframes ai-cart-group-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ai-cart-card-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(24px, 12px, 0) scale(0.94);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(-2px, -1px, 0) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ai-cart-card-sheen {
+  0% {
+    transform: translateX(-115%) skewX(-16deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(135%) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ai-cart-summary-pop {
+  0% {
+    transform: scale(0.975);
+  }
+  55% {
+    transform: scale(1.018);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.ai-cart-group-enter {
+  animation: ai-cart-group-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--ai-group-delay, 0ms);
+}
+
+.ai-cart-card-enter {
+  position: relative;
+  overflow: hidden;
+  animation: ai-cart-card-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--ai-card-delay, 0ms);
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-primary) 9%,
+    var(--md-sys-color-surface-container-low)
+  );
+  transition: background-color 650ms ease;
+}
+
+.ai-cart-card-enter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent) 50%,
+    transparent 80%
+  );
+  animation: ai-cart-card-sheen 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--ai-card-delay, 0ms) + 120ms);
+}
+
+.ai-cart-summary-pop {
+  animation: ai-cart-summary-pop 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

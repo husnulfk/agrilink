@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Check } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Check, Search, X } from "lucide-react";
 import { categoryLabel, commodityImage } from "@/components/StatusBadges";
 import { formatRupiah } from "@/lib/api";
 import { JABAR_CATEGORIES } from "@/lib/marketplace";
@@ -30,8 +30,48 @@ export function NewStockStep1Commodity({
   onCatFilterChange,
   onSelectSlug,
 }: NewStockStep1CommodityProps) {
+  const [search, setSearch] = useState("");
+
+  const filteredList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return visibleCommodities;
+    return commodities.filter((item) => {
+      const cat = getCommodityCat(item);
+      return `${item.display_name} ${item.short_name || ""} ${item.commodity_slug} ${categoryLabel(cat)}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [search, visibleCommodities, commodities, getCommodityCat]);
+
   return (
     <div className="space-y-3.5">
+      <div className="relative">
+        <Search
+          className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari komoditas... (misal daging, ikan nila, tahu, lengkuas, cabai)"
+          aria-label="Cari komoditas panen"
+          className="m3-input w-full pl-10 pr-9"
+        />
+        {search ? (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            aria-label="Hapus pencarian"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full inline-flex items-center justify-center bg-transparent border-none cursor-pointer"
+            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
       <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
         <button
           type="button"
@@ -62,7 +102,12 @@ export function NewStockStep1Commodity({
       </div>
 
       <div className="m3-group">
-        {visibleCommodities.map((item) => {
+        {filteredList.length === 0 ? (
+          <div className="p-6 text-center text-sm" style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
+            Komoditas tidak ditemukan untuk &ldquo;{search}&rdquo;. Coba kata kunci lain ya.
+          </div>
+        ) : null}
+        {filteredList.map((item) => {
           const active = item.commodity_slug === selectedSlug;
           const price = livePrices[item.commodity_slug] || refPrices[item.commodity_slug] || 20000;
           const itemCat = getCommodityCat(item);

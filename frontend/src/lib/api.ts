@@ -1,9 +1,13 @@
 import type {
+  AgentModelInfoAPI,
+  AgentResponseAPI,
+  AgentSessionAPI,
   ApiResponse,
   AuditLogItem,
   AuthResult,
   BuyerOrderDetail,
   BuyerOrderSummary,
+  BuyerSourcingPayload,
   CartCheckoutResultAPI,
   CartSummaryAPI,
   ChatMessageAPI,
@@ -13,6 +17,7 @@ import type {
   FAQItemAPI,
   FarmerAllocation,
   FarmerDashboardAPI,
+  FarmerMarketingPayload,
   FarmerPayoutsAPI,
   FarmerProfileAPI,
   FarmerStock,
@@ -26,6 +31,7 @@ import type {
   QualityGrade,
   RespondAllocationResult,
   ReviewAPI,
+  SaveAgentSessionPayload,
   SmartPoolSearchResult,
   StorageMethod,
   UpdateProfilePayload,
@@ -112,7 +118,10 @@ export async function apiFetch<T>(
         ...headers,
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
     throw new Error(
       "Tidak dapat terhubung ke server AgriLink (pastikan Backend berjalan di port 8080)."
     );
@@ -574,6 +583,7 @@ export const buyerApi = {
     stock_id: string;
     quantity_kg: number;
     bid_price_per_kg?: number;
+    replace_qty?: boolean;
   }) =>
     apiFetch<{ item_id: string; stock_id: string; quantity_kg: number; bid_price_per_kg: number }>(
       "/v1/buyer/cart/items",
@@ -675,4 +685,167 @@ export const activityApi = {
     apiFetch<{ updated_count: number }>("/v1/notifications/read-all", {
       method: "PATCH",
     }),
+};
+
+export const agentApi = {
+  listModels: () =>
+    apiFetch<AgentModelInfoAPI[]>("/v1/agent/models", { auth: false }),
+
+  getSession: () => apiFetch<AgentSessionAPI>("/v1/agent/session"),
+
+  saveSession: (payload: SaveAgentSessionPayload) =>
+    apiFetch<AgentSessionAPI>("/v1/agent/session", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  resetSession: () =>
+    apiFetch<{ deleted: boolean }>("/v1/agent/session", {
+      method: "DELETE",
+    }),
+
+  farmerMarketing: (payload: FarmerMarketingPayload, signal?: AbortSignal) =>
+    apiFetch<AgentResponseAPI>("/v1/agent/farmer-marketing", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    }),
+
+  buyerSourcing: (payload: BuyerSourcingPayload, signal?: AbortSignal) =>
+    apiFetch<AgentResponseAPI>("/v1/agent/buyer-sourcing", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    }),
+
+  buyerSourcingStream: async (
+    payload: BuyerSourcingPayload,
+    opts?: {
+      onStep?: (step: string) => void;
+      signal?: AbortSignal;
+    }
+  ): Promise<ApiResponse<AgentResponseAPI>> => {
+    const makeStreamRequest = async () => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      };
+      const token = getAccessToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      return fetch(`${API_BASE}/v1/agent/buyer-sourcing/stream`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: opts?.signal,
+      });
+    };
+
+    let res = await makeStreamRequest();
+
+    // Graceful fallback if an older backend binary without /stream is running
+    if (res.status === 404 || res.status === 405) {
+      return agentApi.buyerSourcing(payload, opts?.signal);
+    }
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const errCode =
+        errBody?.error_code || errBody?.error?.code || "";
+
+      // If a logged-in user's short-lived access token expired, refresh once so OptionalAuth
+      // never mistakes them for an unauthenticated guest hitting GUEST_AI_LIMIT_REACHED.
+      if (
+        res.status === 403 &&
+        errCode === "GUEST_AI_LIMIT_REACHED" &&
+        getRefreshToken()
+      ) {
+        const refreshed = await tryRefreshToken();
+        if (refreshed) {
+          res = await makeStreamRequest();
+        }
+      }
+
+      if (!res.ok) {
+        const finalErrBody = res.bodyUsed
+          ? errBody
+          : await res.json().catch(() => errBody);
+        const finalCode =
+          finalErrBody?.error_code || finalErrBody?.error?.code || errCode;
+        const prefix = finalCode ? `[${finalCode}] ` : "";
+        const msg =
+          finalErrBody?.error?.message ||
+          finalErrBody?.message ||
+          `Gagal menghubungi Asisten AI (HTTP ${res.status})`;
+        throw new Error(`${prefix}${msg}`);
+      }
+    }
+
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("text/event-stream") || !res.body) {
+      return (await res.json()) as ApiResponse<AgentResponseAPI>;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalResp: ApiResponse<AgentResponseAPI> | null = null;
+    let streamErr: string | null = null;
+
+    const processBlock = (rawBlock: string) => {
+      const lines = rawBlock.split("\n");
+      let eventName = "message";
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) return;
+      const dataText = dataLines.join("\n");
+      try {
+        const parsed = JSON.parse(dataText);
+        if (eventName === "step" && typeof parsed?.step === "string") {
+          opts?.onStep?.(parsed.step);
+        } else if (eventName === "done" && parsed?.data) {
+          finalResp = parsed as ApiResponse<AgentResponseAPI>;
+        } else if (eventName === "error" && typeof parsed?.message === "string") {
+          streamErr = parsed.message;
+        }
+      } catch {
+        // Ignore partial/malformed SSE comment frames
+      }
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let sepIdx = buffer.indexOf("\n\n");
+        while (sepIdx >= 0) {
+          const block = buffer.slice(0, sepIdx).trim();
+          buffer = buffer.slice(sepIdx + 2);
+          if (block) processBlock(block);
+          sepIdx = buffer.indexOf("\n\n");
+        }
+      }
+      if (buffer.trim()) {
+        processBlock(buffer.trim());
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    if (streamErr) {
+      throw new Error(streamErr);
+    }
+    if (!finalResp) {
+      throw new Error("Koneksi streaming AI terputus sebelum jawaban selesai.");
+    }
+    return finalResp;
+  },
 };

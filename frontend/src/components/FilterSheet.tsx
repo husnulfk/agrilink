@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import {
+  JABAR_CATEGORIES,
   countActiveFilters,
   type CategoryFilter,
   type GradeFilter,
@@ -31,18 +32,9 @@ interface PopoverPos {
 
 const CAT_OPTIONS: [CategoryFilter, string, string][] = [
   ["ALL", "Semua Jenis", "Jenis"],
-  ["PANGAN", "Beras & Gabah", "Beras"],
-  ["PALAWIJA", "Palawija & Kacang", "Palawija"],
-  ["CABAI", "Cabai & Pedas", "Cabai"],
-  ["SAYUR_DAUN", "Sayur Daun", "Sayur Daun"],
-  ["SAYUR", "Sayur Buah & Akar", "Sayur Buah"],
-  ["UMBI", "Bawang & Umbi", "Umbi"],
-  ["REMPAH", "Rempah & Bumbu", "Rempah"],
-  ["BUAH", "Buah Harian", "Buah Harian"],
-  ["BUAH_MUSIM", "Buah Unggulan", "Buah Unggulan"],
-  ["KOPI_TEH", "Kopi & Teh", "Kopi & Teh"],
-  ["KELAPA_GULA", "Kelapa & Tebu", "Kelapa & Tebu"],
-  ["PERKEBUNAN", "Perkebunan Industri", "Perkebunan"],
+  ...JABAR_CATEGORIES.map(
+    (c): [CategoryFilter, string, string] => [c.code, c.label, c.shortLabel]
+  ),
 ];
 
 const GRADE_OPTIONS: [GradeFilter, string, string][] = [
@@ -67,10 +59,12 @@ const PRICE_OPTIONS: [PriceRangeFilter, string, string][] = [
 ];
 
 const DIST_OPTIONS: [number, string][] = [
+  [500, "Semua Jabar"],
   [15, "Maksimal 15 km"],
-  [20, "Maksimal 20 km"],
   [25, "Maksimal 25 km"],
   [30, "Radius 30 km"],
+  [50, "Maksimal 50 km"],
+  [100, "Maksimal 100 km"],
 ];
 
 const SORT_OPTIONS: [SortOption, string][] = [
@@ -139,7 +133,7 @@ export function FilterSheet({
   const harvLabel = HARVEST_OPTIONS.find((o) => o[0] === filters.fHarvest)?.[2] || "Waktu Panen";
   const priceLabel = PRICE_OPTIONS.find((o) => o[0] === filters.fPrice)?.[2] || "Harga";
   const distLabel =
-    filters.fDist === 30 ? "Jarak" : `Maks. ${filters.fDist} km`;
+    filters.fDist >= 500 ? "Jarak" : `Maks. ${filters.fDist} km`;
 
   const handleOpenAll = () => {
     closePopover(false);
@@ -172,7 +166,7 @@ export function FilterSheet({
 
     if (key === "cat") {
       return (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-h-72 overflow-y-auto pr-1">
           {CAT_OPTIONS.map(([val, label]) => (
             <button
               key={val}
@@ -269,7 +263,7 @@ export function FilterSheet({
     { key: "grade", label: gradeLabel, isActive: filters.fGrade !== "ALL" },
     { key: "harvest", label: harvLabel, isActive: filters.fHarvest !== "ALL" },
     { key: "price", label: priceLabel, isActive: filters.fPrice !== "ALL" },
-    { key: "dist", label: distLabel, isActive: filters.fDist !== 30 },
+    { key: "dist", label: distLabel, isActive: filters.fDist < 500 },
   ];
 
   return (

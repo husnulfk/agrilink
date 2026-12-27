@@ -16,6 +16,7 @@ import { AppShell } from "@/components/AppShell";
 import { CountUp } from "@/components/CountUp";
 import { LandingPriceInfoModal, LandingTickerModal } from "@/components/LandingPriceModals";
 import { CompactHarvestCard, ProductCard } from "@/components/ProductCard";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { pickDiverseProducts, pickRandomCategories } from "@/lib/landingHelpers";
@@ -30,6 +31,7 @@ import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 export default function LandingPage() {
   const { user } = useAuth();
   const { products, loadingCatalog } = useMarketplace();
+  const { open: aiPanelOpen } = useAIAssistant();
   const router = useRouter();
 
   const recCarouselRef = useRef<HTMLDivElement | null>(null);
@@ -224,7 +226,13 @@ export default function LandingPage() {
           </button>
         </div>
 
-        <div className="m3-stagger flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 lg:grid-cols-5 md:overflow-visible">
+        <div
+          className={`m3-stagger flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:overflow-visible ${
+            aiPanelOpen
+              ? "md:grid md:grid-cols-3 2xl:grid-cols-5"
+              : "md:grid md:grid-cols-3 lg:grid-cols-5"
+          }`}
+        >
           {priceTickers.map((t, idx) => {
             const save = calcSavePct(t);
             return (
@@ -379,7 +387,11 @@ export default function LandingPage() {
             {recommendedProducts.map((p) => (
               <div
                 key={`rec-${p.stockId || p.slug}`}
-                className="flex-none w-[232px] sm:w-[248px] lg:w-[calc((100%-42px)/4)] snap-start flex [&>*]:w-full"
+                className={`flex-none w-[232px] sm:w-[248px] snap-start flex [&>*]:w-full ${
+                  aiPanelOpen
+                    ? "lg:w-[calc((100%-28px)/3)] 2xl:w-[calc((100%-42px)/4)]"
+                    : "lg:w-[calc((100%-42px)/4)]"
+                }`}
               >
                 <ProductCard product={p} onSelect={openProductDetail} />
               </div>

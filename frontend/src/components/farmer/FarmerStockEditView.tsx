@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Camera, Check, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FarmerMarketingAgentCard } from "@/components/farmer/FarmerMarketingAgentCard";
 import { RegionSelector } from "@/components/RegionSelector";
 import { categoryLabel, commodityImage } from "@/components/StatusBadges";
 import { formatRupiah, resolveMediaUrl } from "@/lib/api";
@@ -90,6 +91,23 @@ export function FarmerStockEditView({
           </span>
         </div>
         <p className="m3-page-subtitle">Perubahan yang kamu simpan langsung tampil di katalog pembeli.</p>
+      </div>
+
+      <div className="max-w-2xl">
+        <FarmerMarketingAgentCard
+          commodity={stock.commodity}
+          volumeKg={Math.max(10, edStockKg)}
+          harvestDate={edHarvestDate}
+          location={`${edDistrict}, ${edRegency}`}
+          qualityGrade={stock.quality_grade}
+          storageMethod={edStorageMethod}
+          photoDataUrl={edImg}
+          onApplyMarketing={(bundle) => {
+            onNameChange(bundle.catalog_title);
+            onPriceChange(bundle.recommended_price_per_kg);
+            onDescChange(bundle.catalog_description);
+          }}
+        />
       </div>
 
       <form

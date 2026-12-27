@@ -96,12 +96,78 @@ const CATEGORY_SHAPES: Record<CommodityCategory, React.ReactNode> = {
       <rect x="42" y="42" width="12" height="13" rx="4" fill="#E04832" />
     </>
   ),
-  PERKEBUNAN: (
+  KACANG_BIJI: (
     <>
-      <path d="M10 44C10 22 24 10 44 10C44 32 30 44 10 44Z" fill="#165B33" />
-      <path d="M14 40L38 16" stroke="#B4DF6A" strokeWidth="3.4" strokeLinecap="round" />
-      <circle cx="47" cy="45" r="10" fill="#F5B335" />
-      <rect x="10" y="48" width="22" height="8" rx="4" fill="#E04832" />
+      <ellipse cx="22" cy="24" rx="11" ry="14" transform="rotate(-24 22 24)" fill="#F5B335" />
+      <ellipse cx="42" cy="38" rx="11" ry="14" transform="rotate(20 42 38)" fill="#E04832" />
+      <circle cx="22" cy="46" r="8" fill="#165B33" />
+      <circle cx="44" cy="18" r="6" fill="#B4DF6A" />
+    </>
+  ),
+  BUMBU_DAUN: (
+    <>
+      <path d="M12 52L46 12" stroke="#165B33" strokeWidth="6" strokeLinecap="round" />
+      <path d="M10 34C10 20 20 12 34 12C34 26 24 34 10 34Z" fill="#B4DF6A" />
+      <path d="M54 50C38 50 30 42 30 28C46 28 54 36 54 50Z" fill="#165B33" />
+      <circle cx="46" cy="20" r="5" fill="#F5B335" />
+    </>
+  ),
+  JAMUR: (
+    <>
+      <path d="M10 34C10 18 20 10 32 10C44 10 54 18 54 34H10Z" fill="#F5B335" />
+      <rect x="24" y="34" width="16" height="20" rx="7" fill="#B4DF6A" />
+      <circle cx="23" cy="23" r="3.5" fill="#141D17" />
+      <circle cx="39" cy="21" r="4" fill="#E04832" />
+    </>
+  ),
+  DAGING_UNGGAS: (
+    <>
+      <rect x="10" y="18" width="38" height="28" rx="14" fill="#E04832" />
+      <circle cx="24" cy="32" r="7" fill="#F5B335" />
+      <circle cx="24" cy="32" r="3" fill="#141D17" />
+      <path d="M40 16C48 16 54 22 54 30C46 30 40 24 40 16Z" fill="#B4DF6A" />
+    </>
+  ),
+  TELUR_SUSU: (
+    <>
+      <path d="M22 14C29 14 34 24 34 36C34 46 29 52 22 52C15 52 10 46 10 36C10 24 15 14 22 14Z" fill="#F5B335" />
+      <rect x="38" y="20" width="16" height="32" rx="6" fill="#B4DF6A" />
+      <rect x="41" y="11" width="10" height="8" rx="3" fill="#165B33" />
+      <circle cx="22" cy="37" r="5" fill="#E04832" />
+    </>
+  ),
+  IKAN_TAWAR: (
+    <>
+      <path d="M12 32C18 18 36 16 48 32C36 48 18 46 12 32Z" fill="#165B33" />
+      <path d="M46 32L56 20V44L46 32Z" fill="#B4DF6A" />
+      <circle cx="23" cy="30" r="3.5" fill="#F5B335" />
+      <circle cx="23" cy="30" r="1.5" fill="#141D17" />
+    </>
+  ),
+  HASIL_LAUT: (
+    <>
+      <path d="M16 42C12 26 24 12 40 14C50 16 52 26 44 32C38 36 32 32 32 26" stroke="#E04832" strokeWidth="9" strokeLinecap="round" />
+      <path d="M12 48C22 44 34 44 48 48" stroke="#165B33" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="44" cy="20" r="3" fill="#141D17" />
+      <circle cx="22" cy="52" r="4" fill="#B4DF6A" />
+    </>
+  ),
+  TAHU_TEMPE: (
+    <>
+      <rect x="10" y="14" width="24" height="24" rx="5" fill="#F5B335" />
+      <rect x="30" y="26" width="24" height="24" rx="5" fill="#B4DF6A" />
+      <circle cx="38" cy="34" r="2.2" fill="#141D17" />
+      <circle cx="46" cy="38" r="2.2" fill="#141D17" />
+      <circle cx="38" cy="43" r="2.2" fill="#141D17" />
+      <path d="M38 12C46 12 52 16 54 22C46 22 40 18 38 12Z" fill="#165B33" />
+    </>
+  ),
+  OLAHAN_DAPUR: (
+    <>
+      <path d="M12 32H52C52 44 43 52 32 52C21 52 12 44 12 32Z" fill="#165B33" />
+      <rect x="16" y="18" width="32" height="12" rx="6" fill="#F5B335" />
+      <circle cx="26" cy="14" r="5" fill="#E04832" />
+      <circle cx="39" cy="14" r="4" fill="#B4DF6A" />
     </>
   ),
 };

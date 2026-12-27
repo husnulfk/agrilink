@@ -516,24 +516,6 @@ func curatedMarketPrices(now time.Time) []model.MarketPrice {
 				{4500, 7000},
 			},
 		},
-		{
-			latestID:      "mp_tembakau_garut_jabar",
-			commodity:     "Tembakau Rajangan Garut",
-			commoditySlug: "tembakau_garut",
-			region:        "Jawa Barat",
-			regionSlug:    "jawa_barat",
-			anomaly:       "NORMAL",
-			anomalyIdx:    1.2,
-			points: []dailyPoint{
-				{65000, 88000},
-				{65500, 88500},
-				{66000, 89000},
-				{66500, 89500},
-				{67000, 90000},
-				{67500, 91000},
-				{68000, 92000},
-			},
-		},
 		// SILINDA Jabar regency-level curated snapshot (Kabupaten Bandung Barat)
 		{
 			latestID:      "mp_cabai_merah_keriting_kbb",

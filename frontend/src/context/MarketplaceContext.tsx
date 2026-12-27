@@ -64,12 +64,16 @@ interface MarketplaceContextValue {
   cart: CartItem[];
   refreshCart: () => Promise<void>;
   addToCart: (slug: string, kg: number, bid: number, stockId?: string) => void;
-  toggleCartItem: (slug: string) => void;
+  addBatchToCart: (
+    entries: { slug: string; kg: number; bid: number; stockId?: string; name?: string }[],
+    options?: { uncheckOthers?: boolean; replaceExistingQty?: boolean }
+  ) => Promise<{ addedCount: number; failedItems: { name: string; reason: string }[] }>;
+  toggleCartItem: (slug: string, stockId?: string) => void;
   toggleCartAll: () => void;
   toggleFarmerCart: (farmerId: string) => void;
   removeSelectedCart: () => Promise<number>;
-  updateCartQty: (slug: string, delta: number, minOrder: number) => void;
-  removeCartItem: (slug: string) => void;
+  updateCartQty: (slug: string, delta: number, minOrder: number, stockId?: string) => void;
+  removeCartItem: (slug: string, stockId?: string) => void;
   clearCart: () => void;
 
   // Order metadata & Buyer reviews
@@ -256,7 +260,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     const [cRes, bRes, pRes] = await Promise.all([
       publicApi.commodities().catch(() => null),
       publicApi.benchmarks("jawa_barat").catch(() => null),
-      publicApi.products({ limit: 100 }).catch(() => null),
+      publicApi.products({ limit: 250 }).catch(() => null),
     ]);
     if (cRes?.data?.length) {
       setCommodities(cRes.data);
@@ -445,10 +449,14 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         stockId || products.find((p) => p.slug === slug)?.stockId;
 
       setCart((prev) => {
-        const existing = prev.find((c) => c.slug === slug);
+        const existing = prev.find((c) =>
+          resolvedStockId && c.stockId
+            ? c.stockId === resolvedStockId
+            : c.slug === slug
+        );
         const next = existing
           ? prev.map((c) =>
-              c.slug === slug
+              c === existing
                 ? { ...c, kg: c.kg + kg, bid, checked: true, stockId: resolvedStockId || c.stockId }
                 : c
             )
@@ -471,13 +479,159 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     [products, user, refreshCart]
   );
 
+  const addBatchToCart = useCallback(
+    async (
+      entries: { slug: string; kg: number; bid: number; stockId?: string; name?: string }[],
+      options?: { uncheckOthers?: boolean; replaceExistingQty?: boolean }
+    ): Promise<{ addedCount: number; failedItems: { name: string; reason: string }[] }> => {
+      const uncheckOthers = Boolean(options?.uncheckOthers);
+      const replaceExistingQty = Boolean(options?.replaceExistingQty);
+
+      const normalized = entries
+        .map((e) => {
+          const slug = normalizeSlug(e.slug);
+          const matchedProd =
+            (e.stockId
+              ? products.find((p) => p.stockId === e.stockId)
+              : undefined) || products.find((p) => p.slug === slug);
+          const resolvedStockId = e.stockId || matchedProd?.stockId;
+          const minOrder = matchedProd?.minOrder || 1;
+          let qty = Math.max(minOrder, Math.round(e.kg || minOrder));
+          if (
+            matchedProd?.stockKg &&
+            matchedProd.stockKg > 0 &&
+            qty > matchedProd.stockKg
+          ) {
+            qty = Math.max(minOrder, Math.floor(matchedProd.stockKg));
+          }
+          const bid =
+            e.bid > 0
+              ? e.bid
+              : matchedProd?.price && matchedProd.price > 0
+              ? matchedProd.price
+              : 15000;
+          return {
+            slug,
+            stockId: resolvedStockId,
+            kg: qty,
+            bid,
+            name: e.name || matchedProd?.name || slug,
+          };
+        })
+        .filter((e) => Boolean(e.slug) && e.kg > 0);
+
+      if (normalized.length === 0) {
+        return { addedCount: 0, failedItems: [] };
+      }
+
+      const incomingStockIds = new Set(
+        normalized.map((item) => item.stockId).filter(Boolean) as string[]
+      );
+      const incomingSlugs = new Set(normalized.map((item) => item.slug));
+
+      // Capture previously checked items to uncheck on backend when arranging a new AI package
+      const itemsToUncheckOnServer = uncheckOthers
+        ? cart.filter(
+            (c) =>
+              c.checked &&
+              Boolean(c.itemId) &&
+              !(c.stockId && incomingStockIds.has(c.stockId)) &&
+              !( !c.stockId && incomingSlugs.has(c.slug) )
+          )
+        : [];
+
+      setCart((prev) => {
+        const next = prev.map((c) => {
+          if (!uncheckOthers) return c;
+          const isIncoming =
+            (c.stockId && incomingStockIds.has(c.stockId)) ||
+            (!c.stockId && incomingSlugs.has(c.slug));
+          return isIncoming ? c : { ...c, checked: false };
+        });
+        for (const item of normalized) {
+          const idx = next.findIndex((c) =>
+            item.stockId && c.stockId
+              ? c.stockId === item.stockId
+              : c.slug === item.slug
+          );
+          if (idx >= 0) {
+            next[idx] = {
+              ...next[idx],
+              kg: replaceExistingQty ? item.kg : next[idx].kg + item.kg,
+              bid: item.bid,
+              checked: true,
+              stockId: item.stockId || next[idx].stockId,
+            };
+          } else {
+            next.push({
+              slug: item.slug,
+              stockId: item.stockId,
+              kg: item.kg,
+              bid: item.bid,
+              checked: true,
+            });
+          }
+        }
+        safeWriteJson(CART_KEY, next);
+        return next;
+      });
+
+      const failedItems: { name: string; reason: string }[] = [];
+      let addedCount = normalized.length;
+
+      if (user?.role === "BUYER") {
+        // 1. Uncheck unrelated previous cart items on server so DB subtotal matches AI package exactly
+        if (itemsToUncheckOnServer.length > 0) {
+          await Promise.allSettled(
+            itemsToUncheckOnServer.map((c) =>
+              buyerApi.updateCartItem(c.itemId!, { checked: false })
+            )
+          );
+        }
+
+        // 2. Sync new package items and track any rejected items explicitly (no silent vanish!)
+        const syncable = normalized.filter((e) => Boolean(e.stockId));
+        if (syncable.length > 0) {
+          const results = await Promise.allSettled(
+            syncable.map((e) =>
+              buyerApi.addCartItem({
+                stock_id: e.stockId!,
+                quantity_kg: e.kg,
+                bid_price_per_kg: e.bid,
+                replace_qty: replaceExistingQty,
+              })
+            )
+          );
+          addedCount = 0;
+          results.forEach((r, idx) => {
+            if (r.status === "fulfilled") {
+              addedCount += 1;
+            } else {
+              const reason =
+                r.reason instanceof Error
+                  ? r.reason.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
+                  : "Gagal sinkron ke server";
+              failedItems.push({ name: syncable[idx].name, reason });
+            }
+          });
+          await refreshCart();
+        }
+      }
+
+      return { addedCount, failedItems };
+    },
+    [cart, products, user, refreshCart]
+  );
+
   const toggleCartItem = useCallback(
-    (slug: string) => {
-      const target = cart.find((c) => c.slug === slug);
+    (slug: string, stockId?: string) => {
+      const matches = (c: CartItem) =>
+        stockId && c.stockId ? c.stockId === stockId : c.slug === slug;
+      const target = cart.find(matches);
       const nextChecked = target ? !target.checked : true;
       setCart((prev) => {
         const next = prev.map((c) =>
-          c.slug === slug ? { ...c, checked: !c.checked } : c
+          matches(c) ? { ...c, checked: !c.checked } : c
         );
         safeWriteJson(CART_KEY, next);
         return next;
@@ -512,14 +666,20 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
   const toggleFarmerCart = useCallback(
     (farmerId: string) => {
+      const stockToFarmer = new Map(
+        products.filter((p) => p.stockId).map((p) => [p.stockId!, p.farmerId])
+      );
       const slugToFarmer = new Map(products.map((p) => [p.slug, p.farmerId]));
-      const targets = cart.filter((c) => slugToFarmer.get(c.slug) === farmerId);
+      const getFarmerId = (c: CartItem) =>
+        (c.stockId ? stockToFarmer.get(c.stockId) : undefined) ||
+        slugToFarmer.get(c.slug);
+      const targets = cart.filter((c) => getFarmerId(c) === farmerId);
       const all = targets.length > 0 && targets.every((c) => c.checked);
       const nextChecked = !all;
 
       setCart((prev) => {
         const next = prev.map((c) =>
-          slugToFarmer.get(c.slug) === farmerId ? { ...c, checked: nextChecked } : c
+          getFarmerId(c) === farmerId ? { ...c, checked: nextChecked } : c
         );
         safeWriteJson(CART_KEY, next);
         return next;
@@ -555,12 +715,14 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   }, [cart, user]);
 
   const updateCartQty = useCallback(
-    (slug: string, delta: number, minOrder: number) => {
-      const target = cart.find((c) => c.slug === slug);
+    (slug: string, delta: number, minOrder: number, stockId?: string) => {
+      const matches = (c: CartItem) =>
+        stockId && c.stockId ? c.stockId === stockId : c.slug === slug;
+      const target = cart.find(matches);
       const nextKg = target ? Math.max(minOrder, target.kg + delta) : minOrder;
       setCart((prev) => {
         const next = prev.map((c) =>
-          c.slug === slug ? { ...c, kg: Math.max(minOrder, c.kg + delta) } : c
+          matches(c) ? { ...c, kg: Math.max(minOrder, c.kg + delta) } : c
         );
         safeWriteJson(CART_KEY, next);
         return next;
@@ -575,10 +737,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   );
 
   const removeCartItem = useCallback(
-    (slug: string) => {
-      const target = cart.find((c) => c.slug === slug);
+    (slug: string, stockId?: string) => {
+      const matches = (c: CartItem) =>
+        stockId && c.stockId ? c.stockId === stockId : c.slug === slug;
+      const target = cart.find(matches);
       setCart((prev) => {
-        const next = prev.filter((c) => c.slug !== slug);
+        const next = prev.filter((c) => !matches(c));
         safeWriteJson(CART_KEY, next);
         return next;
       });
@@ -841,6 +1005,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         cart,
         refreshCart,
         addToCart,
+        addBatchToCart,
         toggleCartItem,
         toggleCartAll,
         toggleFarmerCart,

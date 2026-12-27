@@ -12,26 +12,26 @@ type SubsectorFilter =
   | "ALL"
   | "PANGAN"
   | "SAYUR"
-  | "REMPAH"
   | "BUAH"
-  | "PERKEBUNAN";
+  | "PROTEIN"
+  | "OLAHAN";
 
 const SUBSECTOR_CHIPS: Array<{ id: SubsectorFilter; label: string }> = [
   { id: "ALL", label: "Semua" },
-  { id: "PANGAN", label: "Tanaman Pangan" },
-  { id: "SAYUR", label: "Hortikultura Sayuran" },
-  { id: "REMPAH", label: "Rempah & Biofarmaka" },
-  { id: "BUAH", label: "Buah-buahan" },
-  { id: "PERKEBUNAN", label: "Perkebunan" },
+  { id: "PANGAN", label: "Pangan & Kacang" },
+  { id: "SAYUR", label: "Sayur, Jamur & Bumbu" },
+  { id: "BUAH", label: "Buah Segar" },
+  { id: "PROTEIN", label: "Protein & Hasil Air" },
+  { id: "OLAHAN", label: "Olahan Hulu & Minuman" },
 ];
 
 function resolveSubsectorGroup(meta: CategoryMeta): SubsectorFilter {
   const s = meta.subsector.toLowerCase();
-  if (s.includes("pangan")) return "PANGAN";
-  if (s.includes("sayur")) return "SAYUR";
-  if (s.includes("rempah") || s.includes("biofarmaka")) return "REMPAH";
+  if (s.includes("pangan") || s.includes("kacang")) return "PANGAN";
+  if (s.includes("sayur") || s.includes("jamur") || s.includes("bumbu")) return "SAYUR";
   if (s.includes("buah")) return "BUAH";
-  return "PERKEBUNAN";
+  if (s.includes("protein") || s.includes("air")) return "PROTEIN";
+  return "OLAHAN";
 }
 
 export default function CategoriesPage() {

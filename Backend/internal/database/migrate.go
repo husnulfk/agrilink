@@ -26,5 +26,6 @@ func Migrate(db *gorm.DB) error {
 		&model.Review{},
 		&model.ChatThread{},
 		&model.ChatMessage{},
+		&model.AIChatSession{},
 	)
 }

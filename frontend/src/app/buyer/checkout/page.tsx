@@ -72,7 +72,10 @@ export default function BuyerCheckoutPage() {
     return cart
       .filter((ci) => ci.checked)
       .map((ci) => {
-        const prod = products.find((p) => p.slug === ci.slug);
+        const prod =
+          (ci.stockId
+            ? products.find((p) => p.stockId === ci.stockId)
+            : undefined) || products.find((p) => p.slug === ci.slug);
         if (!prod) return null;
         return { ...ci, prod };
       })

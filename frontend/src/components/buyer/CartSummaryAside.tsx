@@ -9,12 +9,13 @@ interface CartSummaryAsideProps {
   selKg: number;
   selVal: number;
   selSave: number;
+  highlightPop?: boolean;
   onProceed: () => void;
 }
 
-export function CartSummaryAside({ selectedCount, selKg, selVal, selSave, onProceed }: CartSummaryAsideProps) {
+export function CartSummaryAside({ selectedCount, selKg, selVal, selSave, highlightPop, onProceed }: CartSummaryAsideProps) {
   return (
-    <aside className="lg:col-span-5 lg:sticky lg:top-4 tonal-card space-y-5">
+    <aside className={`lg:col-span-5 lg:sticky lg:top-4 tonal-card space-y-5${highlightPop ? " ai-cart-summary-pop" : ""}`}>
       <div>
         <h2 className="m3-card-title">Ringkasan Keranjang</h2>
         <div className="text-xs mt-1 text-[var(--md-sys-color-on-surface-variant)]">

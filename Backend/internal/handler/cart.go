@@ -39,13 +39,14 @@ func (h *CartHandler) AddItem(c *gin.Context) {
 		StockID       string  `json:"stock_id" binding:"required"`
 		QuantityKg    float64 `json:"quantity_kg" binding:"required,gt=0"`
 		BidPricePerKg int64   `json:"bid_price_per_kg"`
+		ReplaceQty    bool    `json:"replace_qty"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
 		return
 	}
 
-	item, err := h.svc.AddItem(c.Request.Context(), buyerID, req.StockID, req.QuantityKg, req.BidPricePerKg)
+	item, err := h.svc.AddItemWithOptions(c.Request.Context(), buyerID, req.StockID, req.QuantityKg, req.BidPricePerKg, req.ReplaceQty)
 	if err != nil {
 		handleCartError(c, err)
 		return

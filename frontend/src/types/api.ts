@@ -5,16 +5,24 @@ export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_CURAH";
 export type CommodityCategory =
   | "PANGAN"
   | "PALAWIJA"
+  | "KACANG_BIJI"
   | "CABAI"
   | "SAYUR_DAUN"
   | "SAYUR"
   | "UMBI"
   | "REMPAH"
+  | "BUMBU_DAUN"
+  | "JAMUR"
   | "BUAH"
   | "BUAH_MUSIM"
-  | "KOPI_TEH"
+  | "DAGING_UNGGAS"
+  | "TELUR_SUSU"
+  | "IKAN_TAWAR"
+  | "HASIL_LAUT"
+  | "TAHU_TEMPE"
+  | "OLAHAN_DAPUR"
   | "KELAPA_GULA"
-  | "PERKEBUNAN";
+  | "KOPI_TEH";
 
 export interface ApiMeta {
   page: number;
@@ -546,4 +554,206 @@ export interface NotificationItem {
 export interface NotificationListResult {
   unread_count: number;
   items: NotificationItem[];
+}
+
+// ============================================================================
+// AGENTIC AI & DIGITAL MARKETING CONTRACTS (PRD SECTION 4)
+// ============================================================================
+
+export type AgentProvider = "gemini" | "nvidia";
+export type AgentThinkingMode = "fast" | "balanced" | "deep";
+
+export interface AgentThinkingModeOptionAPI {
+  id: AgentThinkingMode;
+  label: string;
+  description: string;
+}
+
+export interface AgentModelInfoAPI {
+  provider: AgentProvider;
+  label: string;
+  model: string;
+  description: string;
+  configured: boolean;
+  supports_vision: boolean;
+  supports_thinking: boolean;
+  thinking_modes?: AgentThinkingModeOptionAPI[];
+}
+
+export interface AgentRecommendationAPI {
+  stock_id?: string;
+  farmer_id: string;
+  farmer_name: string;
+  commodity?: string;
+  commodity_slug?: string;
+  origin?: string;
+  price_per_kg: number;
+  available_stock_kg: number;
+  min_order_kg?: number;
+  quality_grade?: string;
+  rating?: number;
+  reasoning: string;
+}
+
+export interface AgentMarketingBundleAPI {
+  recommended_price_per_kg: number;
+  market_producer_price: number;
+  market_consumer_price: number;
+  pricing_rationale: string;
+  catalog_title: string;
+  catalog_description: string;
+  target_segments: string[];
+  whatsapp_pitch: string;
+}
+
+export type AgentUIActionType =
+  | "OPEN_SEARCH"
+  | "OPEN_PRODUCT"
+  | "OPEN_FARMER"
+  | "OPEN_PRICES"
+  | "OPEN_CATEGORIES"
+  | "OPEN_CART"
+  | "OPEN_HOME"
+  | "ADD_TO_CART"
+  | "CONFIRM_ORDER"
+  | "NONE";
+
+export interface AgentChatTurnAPI {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface AgentOrderConfirmationItemAPI {
+  stock_id: string;
+  commodity_slug: string;
+  commodity: string;
+  farmer_id: string;
+  farmer_name: string;
+  origin?: string;
+  price_per_kg: number;
+  quantity_kg: number;
+  subtotal_rp: number;
+}
+
+export interface AgentOrderConfirmationAPI {
+  items: AgentOrderConfirmationItemAPI[];
+  total_kg: number;
+  subtotal_rp: number;
+  shipping_included: boolean;
+  note: string;
+  confirm_button_label: string;
+}
+
+export interface AgentClarificationOptionAPI {
+  label: string;
+  value?: string;
+  description?: string;
+}
+
+export interface AgentClarificationQuestionAPI {
+  id: string;
+  question: string;
+  allow_multi?: boolean;
+  manual_placeholder?: string;
+  options: AgentClarificationOptionAPI[];
+}
+
+export interface AgentCartItemActionAPI {
+  stock_id?: string;
+  commodity_slug?: string;
+  commodity?: string;
+  farmer_id?: string;
+  farmer_name?: string;
+  price_per_kg?: number;
+  quantity_kg: number;
+}
+
+export interface AgentUIActionAPI {
+  type: AgentUIActionType | string;
+  label?: string;
+  query?: string;
+  category?: string;
+  grade?: string;
+  harvest?: string;
+  price_range?: string;
+  sort?: string;
+  stock_id?: string;
+  commodity_slug?: string;
+  farmer_id?: string;
+  quantity_kg?: number;
+  replace_selection?: boolean;
+  items?: AgentCartItemActionAPI[];
+}
+
+export interface AgentCurrentCartItemAPI {
+  stock_id?: string;
+  commodity_slug?: string;
+  commodity: string;
+  farmer_name?: string;
+  quantity_kg: number;
+  price_per_kg?: number;
+  checked: boolean;
+}
+
+export interface AgentResponseAPI {
+  provider?: AgentProvider | string;
+  model?: string;
+  thinking_mode?: AgentThinkingMode | string;
+  agent_steps: string[];
+  thinking?: string;
+  reply?: string;
+  summary?: string;
+  recommendations: AgentRecommendationAPI[];
+  ui_action?: AgentUIActionAPI;
+  confirmation?: AgentOrderConfirmationAPI;
+  clarifications?: AgentClarificationQuestionAPI[];
+  marketing_copy?: string;
+  marketing?: AgentMarketingBundleAPI;
+  tools_used?: string[];
+  is_fallback: boolean;
+  cached?: boolean;
+}
+
+export interface FarmerMarketingPayload {
+  provider?: AgentProvider;
+  thinking_mode?: AgentThinkingMode;
+  commodity: string;
+  volume_kg: number;
+  harvest_date?: string;
+  location?: string;
+  quality_grade?: string;
+  storage_method?: string;
+  notes?: string;
+  farmer_name?: string;
+  photo_data_url?: string;
+}
+
+export interface BuyerSourcingPayload {
+  provider?: AgentProvider;
+  thinking_mode?: AgentThinkingMode;
+  prompt: string;
+  commodity?: string;
+  min_stock_kg?: number;
+  max_price_per_kg?: number;
+  quality_grade?: string;
+  deadline?: string;
+  buyer_city?: string;
+  buyer_lat?: number;
+  buyer_lng?: number;
+  history?: AgentChatTurnAPI[];
+  current_cart?: AgentCurrentCartItemAPI[];
+}
+
+export interface AgentSessionAPI {
+  session_id: string;
+  provider: AgentProvider | string;
+  thinking_mode: AgentThinkingMode | string;
+  messages: unknown[];
+  updated_at?: string;
+}
+
+export interface SaveAgentSessionPayload {
+  provider: AgentProvider;
+  thinking_mode: AgentThinkingMode;
+  messages: unknown[];
 }

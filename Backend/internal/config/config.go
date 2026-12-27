@@ -17,8 +17,35 @@ type Config struct {
 	Database DatabaseConfig
 	CORS     CORSConfig
 	Auth     AuthConfig
-	AI       AIConfig
-	Media    MediaConfig
+	AI         AIConfig
+	Gemini     GeminiConfig
+	Cloudflare CloudflareConfig
+	Nvidia     NvidiaConfig
+	Media      MediaConfig
+}
+
+type GeminiConfig struct {
+	APIKeys  []string
+	Model    string
+	BaseURL  string
+	Timeout  time.Duration
+	CacheTTL time.Duration
+}
+
+type CloudflareConfig struct {
+	AccountID string
+	APITokens []string
+	Model     string
+	BaseURL   string
+	Timeout   time.Duration
+}
+
+type NvidiaConfig struct {
+	APIKeys        []string
+	Model          string
+	BaseURL        string
+	Timeout        time.Duration
+	EnableThinking bool
 }
 
 type MediaConfig struct {
@@ -95,7 +122,7 @@ func Load() (*Config, error) {
 			Host:            getEnv("SERVER_HOST", "0.0.0.0"),
 			Port:            getEnv("SERVER_PORT", "8080"),
 			ReadTimeout:     getEnvDuration("SERVER_READ_TIMEOUT", 10*time.Second),
-			WriteTimeout:    getEnvDuration("SERVER_WRITE_TIMEOUT", 15*time.Second),
+			WriteTimeout:    getEnvDuration("SERVER_WRITE_TIMEOUT", 90*time.Second),
 			IdleTimeout:     getEnvDuration("SERVER_IDLE_TIMEOUT", 60*time.Second),
 			ShutdownTimeout: getEnvDuration("SERVER_SHUTDOWN_TIMEOUT", 10*time.Second),
 		},
@@ -124,6 +151,27 @@ func Load() (*Config, error) {
 			BaseURL: strings.TrimRight(getEnv("AI_SERVICE_URL", ""), "/"),
 			APIKey:  getEnv("AI_SERVICE_API_KEY", ""),
 			Timeout: getEnvDuration("AI_SERVICE_TIMEOUT", 5*time.Second),
+		},
+		Gemini: GeminiConfig{
+			APIKeys:  loadKeyList("GEMINI_API_KEYS", "GEMINI_API_KEY"),
+			Model:    getEnv("GEMINI_MODEL", "gemma-4-26b-a4b-it"),
+			BaseURL:  strings.TrimRight(getEnv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"), "/"),
+			Timeout:  getEnvDuration("GEMINI_TIMEOUT", 35*time.Second),
+			CacheTTL: getEnvDuration("GEMINI_CACHE_TTL", 5*time.Minute),
+		},
+		Cloudflare: CloudflareConfig{
+			AccountID: strings.TrimSpace(getEnv("CLOUDFLARE_ACCOUNT_ID", "")),
+			APITokens: loadKeyList("CLOUDFLARE_API_TOKENS", "CLOUDFLARE_API_TOKEN"),
+			Model:     getEnv("CLOUDFLARE_MODEL", "@cf/google/gemma-4-26b-a4b-it"),
+			BaseURL:   strings.TrimRight(getEnv("CLOUDFLARE_BASE_URL", ""), "/"),
+			Timeout:   getEnvDuration("CLOUDFLARE_TIMEOUT", 50*time.Second),
+		},
+		Nvidia: NvidiaConfig{
+			APIKeys:        loadKeyList("NVIDIA_API_KEYS", "NVIDIA_API_KEY"),
+			Model:          getEnv("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
+			BaseURL:        strings.TrimRight(getEnv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"), "/"),
+			Timeout:        getEnvDuration("NVIDIA_TIMEOUT", 65*time.Second),
+			EnableThinking: getEnvBool("NVIDIA_ENABLE_THINKING", true),
 		},
 		Media: MediaConfig{
 			UploadDir:             getEnv("MEDIA_UPLOAD_DIR", "./uploads"),
@@ -184,4 +232,31 @@ func getEnvSlice(key string, fallback []string) []string {
 		return fallback
 	}
 	return out
+}
+
+func loadKeyList(multiEnv, singleEnv string) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	for _, envName := range []string{multiEnv, singleEnv} {
+		for _, k := range getEnvSlice(envName, nil) {
+			if _, dup := seen[k]; dup {
+				continue
+			}
+			seen[k] = struct{}{}
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	val, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(val) == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(strings.TrimSpace(val))
+	if err != nil {
+		return fallback
+	}
+	return b
 }

@@ -29,6 +29,7 @@ type Dependencies struct {
 	CartHandler        *handler.CartHandler
 	ChatHandler        *handler.ChatHandler
 	MediaHandler       *handler.MediaHandler
+	AgentHandler       *handler.AgentHandler
 }
 
 func cacheControl(value string) gin.HandlerFunc {
@@ -185,6 +186,38 @@ func New(deps Dependencies) *gin.Engine {
 		mp := v1.Group("/market-prices", publicRefCache)
 		mp.GET("/benchmark", deps.MarketPriceHandler.GetBenchmark)
 		mp.GET("/benchmarks", deps.MarketPriceHandler.ListBenchmarks)
+	}
+
+	// Agentic AI & Digital Marketing (Dual Engine: Gemini Flash + NVIDIA Nemotron + SQL Fallback)
+	if deps.AgentHandler != nil {
+		agent := v1.Group("/agent")
+		agent.GET("/models", publicRefCache, deps.AgentHandler.ListModels)
+
+		// Single persisted AI chat session per authenticated user (outside LLM 20/min limiter)
+		agentSession := agent.Group("")
+		if deps.TokenManager != nil {
+			agentSession.Use(middleware.RequireAuth(deps.TokenManager))
+		}
+		agentSession.GET("/session", deps.AgentHandler.GetSession)
+		agentSession.PUT("/session", deps.AgentHandler.SaveSession)
+		agentSession.DELETE("/session", deps.AgentHandler.ResetSession)
+
+		agentLLM := agent.Group("")
+		agentLLM.Use(middleware.RateLimit(20, time.Minute))
+		if deps.TokenManager != nil {
+			agentLLM.Use(middleware.OptionalAuth(deps.TokenManager))
+		}
+		// Alur B: Smart Sourcing & Matchmaking (unlimited for logged-in users, strictly 1 prompt for unauthenticated guests)
+		buyerAgent := agentLLM.Group("")
+		buyerAgent.Use(middleware.GuestAILimit(1, 24*time.Hour))
+		buyerAgent.POST("/buyer-sourcing", deps.AgentHandler.BuyerSourcing)
+		buyerAgent.POST("/buyer-sourcing/stream", deps.AgentHandler.BuyerSourcingStream)
+		// Alur A: AI Marketing & Listing Assistant (protected for authenticated farmers)
+		farmerAgent := agentLLM.Group("")
+		if deps.TokenManager != nil {
+			farmerAgent.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleFarmer))
+		}
+		farmerAgent.POST("/farmer-marketing", deps.AgentHandler.FarmerMarketing)
 	}
 
 	// Audit Logs & In-App Notifications — authenticated FARMER and BUYER accounts (strictly scoped to own user_id)

@@ -38,6 +38,26 @@ func RequireAuth(tokens *service.TokenManager) gin.HandlerFunc {
 	}
 }
 
+// OptionalAuth attaches user identity when a valid Bearer access token is present,
+// but allows unauthenticated guest traffic to continue without aborting.
+func OptionalAuth(tokens *service.TokenManager) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if tokens == nil {
+			c.Next()
+			return
+		}
+		authHeader := c.GetHeader("Authorization")
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			rawToken := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+			if claims, err := tokens.Verify(rawToken, service.TokenTypeAccess); err == nil && claims != nil {
+				c.Set(ContextUserIDKey, claims.Sub)
+				c.Set(ContextRoleKey, claims.Role)
+			}
+		}
+		c.Next()
+	}
+}
+
 // RequireRole enforces role-based access control (FARMER / BUYER) on protected routes.
 func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Clock, MapPin, Minus, Plus } from "lucide-react";
+import { Clock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -14,6 +14,9 @@ import { gradeLabel } from "@/components/StatusBadges";
 interface ProductCardProps {
   product: MarketplaceProduct;
   selected?: boolean;
+  aiRank?: number;
+  aiHighlighted?: boolean;
+  onHoverChange?: (hovering: boolean) => void;
   onSelect: (product: MarketplaceProduct) => void;
 }
 
@@ -116,6 +119,9 @@ function shortGradeLabel(grade?: string): string {
 export function ProductCard({
   product,
   selected = false,
+  aiRank,
+  aiHighlighted = false,
+  onHoverChange,
   onSelect,
 }: ProductCardProps) {
   const save = calcSavePct(product);
@@ -127,13 +133,29 @@ export function ProductCard({
       role="button"
       tabIndex={0}
       onClick={() => onSelect(product)}
+      onMouseEnter={() => onHoverChange?.(true)}
+      onMouseLeave={() => onHoverChange?.(false)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onSelect(product);
         }
       }}
-      className={`m3-prod-card ${selected ? "selected" : ""} text-left`}
+      className={`m3-prod-card ${selected ? "selected" : ""} text-left transition-all duration-200`}
+      style={
+        aiHighlighted
+          ? {
+              boxShadow:
+                "0 0 0 2.5px var(--md-sys-color-primary), 0 14px 32px -10px color-mix(in srgb, var(--md-sys-color-primary) 50%, rgba(0, 0, 0, 0.35))",
+              transform: "translateY(-4px) scale(1.015)",
+            }
+          : aiRank
+          ? {
+              boxShadow:
+                "0 0 0 1.5px color-mix(in srgb, var(--md-sys-color-primary) 48%, transparent)",
+            }
+          : undefined
+      }
     >
       <div
         className="relative aspect-[16/10] rounded-[16px] overflow-hidden"
@@ -151,6 +173,25 @@ export function ProductCard({
         {save > 0 ? (
           <span className="pill-hemat absolute top-2.5 left-2.5">
             Hemat {save}%
+          </span>
+        ) : null}
+
+        {aiRank ? (
+          <span
+            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm"
+            style={{
+              backgroundColor:
+                aiRank === 1
+                  ? "var(--md-sys-color-primary)"
+                  : "var(--md-sys-color-primary-container)",
+              color:
+                aiRank === 1
+                  ? "var(--md-sys-color-on-primary)"
+                  : "var(--md-sys-color-on-primary-container)",
+            }}
+          >
+            <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>Pilihan AI #{aiRank}</span>
           </span>
         ) : null}
 

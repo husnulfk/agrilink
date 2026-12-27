@@ -64,6 +64,15 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       MEDIA_UPLOAD_DIR: /app/uploads
       MEDIA_EVIDENCE_RETENTION_DAYS: ${MEDIA_EVIDENCE_RETENTION_DAYS:-60}
+      GEMINI_API_KEYS: ${GEMINI_API_KEYS:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemma-4-26b-a4b-it}
+      GEMINI_TIMEOUT: ${GEMINI_TIMEOUT:-20s}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_API_KEYS: ${NVIDIA_API_KEYS:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/nemotron-3.5-super-vl-120b-a12b}
+      NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      NVIDIA_TIMEOUT: ${NVIDIA_TIMEOUT:-55s}
+      NVIDIA_ENABLE_THINKING: ${NVIDIA_ENABLE_THINKING:-true}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     volumes:

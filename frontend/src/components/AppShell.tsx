@@ -14,14 +14,17 @@ import {
   User as UserIcon,
   WifiOff,
 } from "lucide-react";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { activityApi, resolveMediaUrl } from "@/lib/api";
 import { getUserAvatar } from "@/lib/activity";
+import { AgriMascot } from "@/components/AgriMascot";
 import { DesktopRail, MobileBottomNav } from "@/components/AppShellNav";
 import { AppShellRoleGate } from "@/components/AppShellRoleGate";
 import { AppShellTopBar } from "@/components/AppShellTopBar";
+import { BerandaAIChatPanel } from "@/components/BerandaAIChatPanel";
 import { NotificationSheet } from "@/components/NotificationSheet";
 import { applyGlidePill, resolveNotifHref, type GlideRect } from "@/lib/appShellHelpers";
 import type { NotificationItem, UserRole } from "@/types/api";
@@ -46,7 +49,11 @@ interface AppShellProps {
   hideSidebar?: boolean;
   contextualSearch?: ContextualSearchConfig;
   headerLeft?: React.ReactNode;
+  topBarExtra?: React.ReactNode;
   rightPanel?: React.ReactNode;
+  sidePanel?: React.ReactNode;
+  sidePanelOpen?: boolean;
+  onSidePanelClose?: () => void;
   mobileFab?: { label: string; href: string } | null;
   mobileBottomBar?: React.ReactNode;
   children: React.ReactNode;
@@ -55,6 +62,12 @@ interface AppShellProps {
 let lastRailPill: GlideRect | null = null;
 let lastMobilePill: GlideRect | null = null;
 
+const SIDE_PANEL_WIDTH_KEY = "agrilink_ai_side_panel_width";
+const SIDE_PANEL_DEFAULT_W = 390;
+const SIDE_PANEL_MIN_W = 320;
+const SIDE_PANEL_MAX_W = 680;
+let lastSidePanelWidth = SIDE_PANEL_DEFAULT_W;
+
 export function AppShell({
   requiredRole,
   badgeCount = 0,
@@ -62,7 +75,11 @@ export function AppShell({
   hideSidebar,
   contextualSearch,
   headerLeft,
+  topBarExtra,
   rightPanel,
+  sidePanel,
+  sidePanelOpen = false,
+  onSidePanelClose,
   mobileFab = null,
   mobileBottomBar,
   children,
@@ -71,6 +88,7 @@ export function AppShell({
   const { dark, toggleDark, railExpanded, toggleRailExpanded, showSnack } =
     useTheme();
   const { cart } = useMarketplace();
+  const ai = useAIAssistant();
   const pathname = usePathname();
 
   const [scrolled, setScrolled] = useState(false);
@@ -82,6 +100,93 @@ export function AppShell({
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [switchingRole, setSwitchingRole] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
+  const [sidePanelWidth, setSidePanelWidth] = useState(lastSidePanelWidth);
+  const [isResizingPanel, setIsResizingPanel] = useState(false);
+  const sidePanelWidthRef = useRef(lastSidePanelWidth);
+
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(SIDE_PANEL_WIDTH_KEY));
+      if (Number.isFinite(saved) && saved >= SIDE_PANEL_MIN_W && saved <= SIDE_PANEL_MAX_W) {
+        lastSidePanelWidth = saved;
+        sidePanelWidthRef.current = saved;
+        Promise.resolve().then(() => setSidePanelWidth(saved));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const clampSidePanelWidth = (raw: number) => {
+    const viewportCap =
+      typeof window !== "undefined"
+        ? Math.max(SIDE_PANEL_MIN_W, Math.floor(window.innerWidth * 0.54))
+        : SIDE_PANEL_MAX_W;
+    return Math.round(
+      Math.min(Math.min(SIDE_PANEL_MAX_W, viewportCap), Math.max(SIDE_PANEL_MIN_W, raw))
+    );
+  };
+
+  const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    setIsResizingPanel(true);
+    const prevSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    const onMove = (ev: PointerEvent) => {
+      const next = clampSidePanelWidth(window.innerWidth - ev.clientX - 12);
+      lastSidePanelWidth = next;
+      sidePanelWidthRef.current = next;
+      setSidePanelWidth(next);
+    };
+
+    const onUp = () => {
+      setIsResizingPanel(false);
+      document.body.style.userSelect = prevSelect;
+      document.body.style.cursor = prevCursor;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      try {
+        localStorage.setItem(SIDE_PANEL_WIDTH_KEY, String(sidePanelWidthRef.current));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  const handleResizeReset = () => {
+    lastSidePanelWidth = SIDE_PANEL_DEFAULT_W;
+    sidePanelWidthRef.current = SIDE_PANEL_DEFAULT_W;
+    setSidePanelWidth(SIDE_PANEL_DEFAULT_W);
+    try {
+      localStorage.setItem(SIDE_PANEL_WIDTH_KEY, String(SIDE_PANEL_DEFAULT_W));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const delta = e.key === "ArrowLeft" ? 28 : -28;
+    const next = clampSidePanelWidth(sidePanelWidthRef.current + delta);
+    lastSidePanelWidth = next;
+    sidePanelWidthRef.current = next;
+    setSidePanelWidth(next);
+    try {
+      localStorage.setItem(SIDE_PANEL_WIDTH_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const railNavRef = useRef<HTMLElement | null>(null);
   const railIndicatorRef = useRef<HTMLSpanElement | null>(null);
@@ -316,6 +421,45 @@ export function AppShell({
     ? `${(user.regency || "Bandung").replace(/^Kota\s+/i, "")} · ${user.name}`
     : "Bandung · Masuk Akun";
 
+  const enableGlobalAI =
+    !isFarmerShell &&
+    !isAuthRoute &&
+    !shouldHideSidebar &&
+    pathname !== "/chat" &&
+    sidePanel === undefined;
+
+  const resolvedSidePanel = enableGlobalAI ? (
+    <BerandaAIChatPanel onClose={() => ai.setOpen(false)} />
+  ) : (
+    sidePanel
+  );
+  const resolvedSidePanelOpen = enableGlobalAI ? ai.open : sidePanelOpen;
+  const resolvedSidePanelClose = enableGlobalAI
+    ? () => ai.setOpen(false)
+    : onSidePanelClose;
+
+  const resolvedTopBarExtra =
+    topBarExtra !== undefined ? (
+      topBarExtra
+    ) : enableGlobalAI && !ai.open ? (
+      <button
+        type="button"
+        onClick={ai.toggleOpen}
+        aria-pressed={false}
+        aria-label="Buka panel Asisten AI"
+        className="group m3-view-enter inline-flex items-center gap-2 h-10 px-2.5 sm:pl-2 sm:pr-3.5 rounded-full font-display text-xs font-extrabold border-none cursor-pointer transition-all duration-200 shrink-0"
+        style={{
+          backgroundColor: "var(--md-sys-color-surface-container-low)",
+          color: "var(--md-sys-color-on-surface)",
+        }}
+      >
+        <span className="shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6">
+          <AgriMascot mood="idle" size={24} interactive />
+        </span>
+        <span className="hidden sm:inline">Asisten AI</span>
+      </button>
+    ) : null;
+
   return (
     <div className="fixed inset-0 w-full flex overflow-hidden overscroll-none bg-[var(--md-sys-color-surface-container)]">
       {!shouldHideSidebar ? (
@@ -348,6 +492,7 @@ export function AppShell({
             hasCenteredSearch={hasCenteredSearch}
             contextualSearch={contextualSearch}
             headerLeft={headerLeft}
+            topBarExtra={resolvedTopBarExtra}
             showDockedSearchBar={showDockedSearchBar}
             shouldHideSidebar={shouldHideSidebar}
             homeHref={homeHref}
@@ -460,6 +605,55 @@ export function AppShell({
           />
         ) : null}
       </div>
+
+      {/* RIGHT SIDE PANEL (Single mount: smooth slide from right + draggable desktop resize) */}
+      {resolvedSidePanel ? (
+        <>
+          <button
+            type="button"
+            aria-label="Tutup panel Asisten AI"
+            tabIndex={resolvedSidePanelOpen ? 0 : -1}
+            onClick={resolvedSidePanelClose}
+            className={`m3-side-panel-backdrop ${
+              resolvedSidePanelOpen ? "m3-side-panel-backdrop--open" : ""
+            }`}
+          />
+          <aside
+            aria-label="Panel Samping Asisten AI"
+            aria-hidden={!resolvedSidePanelOpen}
+            className={`m3-side-panel-wrap ${
+              resolvedSidePanelOpen ? "m3-side-panel-wrap--open" : ""
+            } ${isResizingPanel ? "m3-side-panel-wrap--resizing" : ""}`}
+            style={
+              {
+                "--side-panel-w": `${sidePanelWidth}px`,
+              } as React.CSSProperties
+            }
+          >
+            <div className="m3-side-panel-inner">
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Geser untuk mengubah lebar panel Asisten AI"
+                aria-valuemin={SIDE_PANEL_MIN_W}
+                aria-valuemax={SIDE_PANEL_MAX_W}
+                aria-valuenow={sidePanelWidth}
+                tabIndex={resolvedSidePanelOpen ? 0 : -1}
+                title="Geser kiri/kanan untuk ubah lebar · Klik 2x untuk reset"
+                onPointerDown={handleResizeStart}
+                onDoubleClick={handleResizeReset}
+                onKeyDown={handleResizeKeyDown}
+                className={`m3-side-panel-handle ${
+                  isResizingPanel ? "m3-side-panel-handle--active" : ""
+                }`}
+              >
+                <span className="m3-side-panel-grip" aria-hidden="true" />
+              </div>
+              {resolvedSidePanel}
+            </div>
+          </aside>
+        </>
+      ) : null}
 
       <NotificationSheet
         open={notifOpen}

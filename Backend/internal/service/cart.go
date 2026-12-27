@@ -145,6 +145,10 @@ func (s *CartService) GetCart(ctx context.Context, buyerID string) (*CartSummary
 }
 
 func (s *CartService) AddItem(ctx context.Context, buyerID, stockID string, qtyKg float64, bidPricePerKg int64) (*model.CartItem, error) {
+	return s.AddItemWithOptions(ctx, buyerID, stockID, qtyKg, bidPricePerKg, false)
+}
+
+func (s *CartService) AddItemWithOptions(ctx context.Context, buyerID, stockID string, qtyKg float64, bidPricePerKg int64, replaceQty bool) (*model.CartItem, error) {
 	var stock model.FarmerStock
 	if err := s.db.WithContext(ctx).First(&stock, "id = ?", stockID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -177,11 +181,15 @@ func (s *CartService) AddItem(ctx context.Context, buyerID, stockID string, qtyK
 	err := s.db.WithContext(ctx).First(&existing, "buyer_id = ? AND stock_id = ?", buyerID, stockID).Error
 	if err == nil {
 		nextQty := existing.QuantityKg + qtyKg
+		if replaceQty {
+			nextQty = qtyKg
+		}
 		if nextQty > stock.AvailableVolumeKg {
 			return nil, ErrInsufficientStock
 		}
 		existing.QuantityKg = nextQty
 		existing.BidPricePerKg = bidPricePerKg
+		existing.Checked = true
 		if err := s.db.WithContext(ctx).Save(&existing).Error; err != nil {
 			return nil, err
 		}

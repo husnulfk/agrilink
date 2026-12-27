@@ -22,101 +22,170 @@ export interface CategoryMeta {
 }
 
 export const JABAR_CATEGORIES: CategoryMeta[] = [
+  // Sektor 1: Pangan & Kacang
   {
     code: "PANGAN",
     label: "Beras & Gabah",
     shortLabel: "Beras",
-    subsector: "Tanaman Pangan",
-    sentra: "Karawang, Indramayu, Subang, Cianjur",
+    subsector: "Pangan & Kacang",
+    sentra: "Karawang, Cianjur, Indramayu, Subang",
     img: "/images/beras-pangan.webp",
   },
   {
     code: "PALAWIJA",
-    label: "Palawija & Kacang",
+    label: "Jagung, Ubi & Singkong",
     shortLabel: "Palawija",
-    subsector: "Tanaman Pangan",
-    sentra: "Cianjur, Sumedang, Garut, Majalengka",
+    subsector: "Pangan & Kacang",
+    sentra: "Sumedang, Bogor, Cianjur, Garut",
     img: "/images/jagung-manis.webp",
   },
+  {
+    code: "KACANG_BIJI",
+    label: "Kacang & Biji-bijian",
+    shortLabel: "Kacang",
+    subsector: "Pangan & Kacang",
+    sentra: "Majalengka, Indramayu, Sukabumi, Sumedang",
+    img: "/images/kacang-biji.webp",
+  },
+  // Sektor 2: Sayur, Jamur & Bumbu
   {
     code: "CABAI",
     label: "Cabai & Pedas",
     shortLabel: "Cabai",
-    subsector: "Hortikultura Sayuran",
-    sentra: "Garut, Bandung Barat, Cianjur",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Garut, Bandung Barat, Cianjur, Bogor",
     img: "/images/chili-harvest.webp",
   },
   {
     code: "SAYUR_DAUN",
     label: "Sayur Daun",
     shortLabel: "Sayur Daun",
-    subsector: "Hortikultura Sayuran",
-    sentra: "Lembang, Bandung Barat, Cianjur, Garut",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Lembang, Ciwidey, Bogor, Cianjur",
     img: "/images/kubis-hijau.webp",
   },
   {
     code: "SAYUR",
     label: "Sayur Buah & Akar",
     shortLabel: "Sayur Buah",
-    subsector: "Hortikultura Sayuran",
-    sentra: "Lembang, Bandung, Garut, Cianjur",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Lembang, Ciwidey, Garut, Cianjur",
     img: "/images/tomat-merah.webp",
   },
   {
     code: "UMBI",
     label: "Bawang & Umbi",
-    shortLabel: "Umbi",
-    subsector: "Hortikultura Sayuran",
-    sentra: "Majalengka, Cirebon, Garut, Bandung",
+    shortLabel: "Bawang & Umbi",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Majalengka, Parongpong, Ciwidey, Garut",
     img: "/images/bawang-merah.webp",
   },
   {
     code: "REMPAH",
-    label: "Rempah & Bumbu",
+    label: "Rempah & Rimpang",
     shortLabel: "Rempah",
-    subsector: "Biofarmaka & Rempah",
-    sentra: "Lembang, Garut, Sumedang, Cianjur",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Sukabumi, Lembang, Garut, Sumedang",
     img: "/images/jahe-rempah.webp",
   },
+  {
+    code: "BUMBU_DAUN",
+    label: "Bumbu Daun & Aromatik",
+    shortLabel: "Bumbu Daun",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Sukabumi, Ciwidey, Lembang, Bogor",
+    img: "/images/bumbu-daun.webp",
+  },
+  {
+    code: "JAMUR",
+    label: "Jamur Segar",
+    shortLabel: "Jamur",
+    subsector: "Sayur, Jamur & Bumbu",
+    sentra: "Ciwidey, Cisarua, Lembang, Karawang",
+    img: "/images/jamur-segar.webp",
+  },
+  // Sektor 3: Buah Segar
   {
     code: "BUAH",
     label: "Buah Harian",
     shortLabel: "Buah Harian",
-    subsector: "Buah-buahan Tahunan",
-    sentra: "Cianjur, Garut, Bogor, Sukabumi",
+    subsector: "Buah Segar",
+    sentra: "Cianjur, Subang, Garut, Bogor",
     img: "/images/pisang-ambon.webp",
   },
   {
     code: "BUAH_MUSIM",
     label: "Buah Unggulan",
     shortLabel: "Buah Unggulan",
-    subsector: "Buah-buahan Tahunan",
-    sentra: "Indramayu, Sumedang, Tasikmalaya, Garut",
+    subsector: "Buah Segar",
+    sentra: "Indramayu, Ciwidey, Tasikmalaya, Garut",
     img: "/images/mangga-gedong.webp",
   },
+  // Sektor 4: Protein & Hasil Air
   {
-    code: "KOPI_TEH",
-    label: "Kopi & Teh",
-    shortLabel: "Kopi & Teh",
-    subsector: "Perkebunan Dataran Tinggi",
-    sentra: "Bandung Selatan, Garut, Cianjur, Sukabumi",
-    img: "/images/teh-jabar.webp",
+    code: "DAGING_UNGGAS",
+    label: "Daging & Unggas",
+    shortLabel: "Daging",
+    subsector: "Protein & Hasil Air",
+    sentra: "Pangalengan, Ciamis, Garut, Bandung",
+    img: "/images/daging-unggas.webp",
+  },
+  {
+    code: "TELUR_SUSU",
+    label: "Telur & Susu Segar",
+    shortLabel: "Telur & Susu",
+    subsector: "Protein & Hasil Air",
+    sentra: "Pangalengan, Ciamis, Indramayu, Garut",
+    img: "/images/telur-susu.webp",
+  },
+  {
+    code: "IKAN_TAWAR",
+    label: "Ikan Air Tawar",
+    shortLabel: "Ikan Tawar",
+    subsector: "Protein & Hasil Air",
+    sentra: "Cirata Purwakarta, Subang, Bogor, Cianjur",
+    img: "/images/ikan-tawar.webp",
+  },
+  {
+    code: "HASIL_LAUT",
+    label: "Hasil Laut & Tambak",
+    shortLabel: "Hasil Laut",
+    subsector: "Protein & Hasil Air",
+    sentra: "Cirebon, Indramayu, Pangandaran, Subang",
+    img: "/images/hasil-laut.webp",
+  },
+  // Sektor 5: Olahan Hulu & Minuman
+  {
+    code: "TAHU_TEMPE",
+    label: "Tahu, Tempe & Tauge",
+    shortLabel: "Tahu & Tempe",
+    subsector: "Olahan Hulu & Minuman",
+    sentra: "Cibuntu Bandung, Sumedang, Bogor",
+    img: "/images/tahu-tempe.webp",
+  },
+  {
+    code: "OLAHAN_DAPUR",
+    label: "Santan, Tepung & Bahan Masak",
+    shortLabel: "Bahan Masak",
+    subsector: "Olahan Hulu & Minuman",
+    sentra: "Pangandaran, Cirebon, Karawang, Garut",
+    img: "/images/olahan-dapur.webp",
   },
   {
     code: "KELAPA_GULA",
-    label: "Kelapa & Tebu",
-    shortLabel: "Kelapa & Tebu",
-    subsector: "Perkebunan",
-    sentra: "Tasikmalaya, Pangandaran, Cirebon, Subang",
+    label: "Kelapa, Gula & Madu",
+    shortLabel: "Kelapa & Gula",
+    subsector: "Olahan Hulu & Minuman",
+    sentra: "Cianjur, Sukabumi, Pangandaran, Cirebon",
     img: "/images/kelapa-jabar.webp",
   },
   {
-    code: "PERKEBUNAN",
-    label: "Perkebunan Industri",
-    shortLabel: "Perkebunan",
-    subsector: "Perkebunan",
-    sentra: "Garut, Sumedang, Majalengka, Subang",
-    img: "/images/tembakau-jabar.webp",
+    code: "KOPI_TEH",
+    label: "Kopi, Teh & Kakao",
+    shortLabel: "Kopi & Teh",
+    subsector: "Olahan Hulu & Minuman",
+    sentra: "Pangalengan, Garut, Sukabumi, Cianjur",
+    img: "/images/teh-jabar.webp",
   },
 ];
 
@@ -130,32 +199,38 @@ export const CATEGORY_MAP: Record<CommodityCategory, CategoryMeta> =
   );
 
 export function isValidCategory(v: string | null | undefined): v is CommodityCategory {
-  return (
-    v === "PANGAN" ||
-    v === "PALAWIJA" ||
-    v === "CABAI" ||
-    v === "SAYUR_DAUN" ||
-    v === "SAYUR" ||
-    v === "UMBI" ||
-    v === "REMPAH" ||
-    v === "BUAH" ||
-    v === "BUAH_MUSIM" ||
-    v === "KOPI_TEH" ||
-    v === "KELAPA_GULA" ||
-    v === "PERKEBUNAN"
-  );
+  return Boolean(v && v in CATEGORY_MAP);
 }
 
 export function inferCommodityCategory(slugOrName: string): CommodityCategory {
   const low = (slugOrName || "").toLowerCase();
-  if (low.includes("beras") || low.includes("gabah") || low.includes("padi")) {
+  if (low.includes("beras") || low.includes("gabah") || low.includes("padi") || low.includes("ketan")) {
     return "PANGAN";
   }
-  if (low.includes("jagung") || low.includes("ubi") || low.includes("kedelai") || low.includes("kacang")) {
+  if (low.includes("jagung") || low.includes("ubi") || low.includes("singkong") || low.includes("talas")) {
     return "PALAWIJA";
+  }
+  if (low.includes("kedelai") || low.includes("kacang_tanah") || low.includes("kacang tanah") || low.includes("kacang_hijau") || low.includes("kacang hijau") || low.includes("kemiri")) {
+    return "KACANG_BIJI";
   }
   if (low.includes("cabai") || low.includes("cabe") || low.includes("rawit")) {
     return "CABAI";
+  }
+  if (low.includes("jamur")) {
+    return "JAMUR";
+  }
+  if (
+    low.includes("serai") ||
+    low.includes("sereh") ||
+    low.includes("daun_jeruk") ||
+    low.includes("daun jeruk") ||
+    low.includes("daun_salam") ||
+    low.includes("daun salam") ||
+    low.includes("kemangi") ||
+    low.includes("pandan") ||
+    low.includes("seledri")
+  ) {
+    return "BUMBU_DAUN";
   }
   if (
     low.includes("bawang_daun") ||
@@ -164,7 +239,11 @@ export function inferCommodityCategory(slugOrName: string): CommodityCategory {
     low.includes("kubis") ||
     low.includes("kol") ||
     low.includes("sawi") ||
-    low.includes("petsai")
+    low.includes("petsai") ||
+    low.includes("pakcoy") ||
+    low.includes("bayam") ||
+    low.includes("kangkung") ||
+    low.includes("selada")
   ) {
     return "SAYUR_DAUN";
   }
@@ -176,29 +255,87 @@ export function inferCommodityCategory(slugOrName: string): CommodityCategory {
     low.includes("kunyit") ||
     low.includes("lengkuas") ||
     low.includes("kencur") ||
-    low.includes("serai")
+    low.includes("lada") ||
+    low.includes("cengkeh") ||
+    low.includes("pala") ||
+    low.includes("kayu_manis") ||
+    low.includes("kayu manis")
   ) {
     return "REMPAH";
   }
-  if (low.includes("pisang") || low.includes("jeruk") || low.includes("pepaya")) {
+  if (
+    low.includes("daging") ||
+    low.includes("sapi") ||
+    low.includes("tetelan") ||
+    low.includes("ayam") ||
+    low.includes("domba")
+  ) {
+    if (low.includes("telur")) return "TELUR_SUSU";
+    if (low.includes("susu")) return "TELUR_SUSU";
+    return "DAGING_UNGGAS";
+  }
+  if (low.includes("telur") || low.includes("susu")) {
+    return "TELUR_SUSU";
+  }
+  if (
+    low.includes("nila") ||
+    low.includes("ikan_mas") ||
+    low.includes("ikan mas") ||
+    low.includes("lele") ||
+    low.includes("gurame") ||
+    low.includes("patin")
+  ) {
+    return "IKAN_TAWAR";
+  }
+  if (
+    low.includes("udang") ||
+    low.includes("bandeng") ||
+    low.includes("kembung") ||
+    low.includes("cumi") ||
+    low.includes("jambal") ||
+    low.includes("ikan_asin")
+  ) {
+    if (low.includes("terasi")) return "OLAHAN_DAPUR";
+    if (low.includes("kerupuk")) return "OLAHAN_DAPUR";
+    return "HASIL_LAUT";
+  }
+  if (
+    low.includes("tahu") ||
+    low.includes("tempe") ||
+    low.includes("oncom") ||
+    low.includes("tauge") ||
+    low.includes("toge")
+  ) {
+    return "TAHU_TEMPE";
+  }
+  if (
+    low.includes("santan") ||
+    low.includes("tapioka") ||
+    low.includes("asam_jawa") ||
+    low.includes("asam jawa") ||
+    low.includes("terasi") ||
+    low.includes("kerupuk")
+  ) {
+    return "OLAHAN_DAPUR";
+  }
+  if (low.includes("pisang") || low.includes("jeruk") || low.includes("pepaya") || low.includes("nanas")) {
     return "BUAH";
   }
   if (
     low.includes("mangga") ||
     low.includes("alpukat") ||
     low.includes("manggis") ||
+    low.includes("stroberi") ||
+    low.includes("salak") ||
     low.includes("durian")
   ) {
     return "BUAH_MUSIM";
   }
-  if (low.includes("kopi") || low.includes("teh")) {
+  if (low.includes("kopi") || low.includes("teh") || low.includes("kakao")) {
     return "KOPI_TEH";
   }
-  if (low.includes("kelapa") || low.includes("tebu") || low.includes("gula")) {
+  if (low.includes("kelapa") || low.includes("tebu") || low.includes("gula") || low.includes("madu")) {
     return "KELAPA_GULA";
-  }
-  if (low.includes("tembakau") || low.includes("karet") || low.includes("sawit")) {
-    return "PERKEBUNAN";
   }
   return "SAYUR";
 }
@@ -219,7 +356,7 @@ export const DEFAULT_FILTERS: ProductFilterState = {
   fGrade: "ALL",
   fHarvest: "ALL",
   fPrice: "ALL",
-  fDist: 30,
+  fDist: 500,
   fSort: "RELEVANCE",
 };
 
@@ -338,26 +475,34 @@ export interface ChatThread {
 }
 
 export function normalizeSlug(raw: string): string {
-  const low = (raw || "").toLowerCase();
-  if (low === "cabai_merah" || low.includes("merah keriting")) {
-    return "cabai_merah_keriting";
+  const low = (raw || "").trim().toLowerCase();
+  if (!low) return "";
+  // Legacy short aliases that map to canonical slugs
+  if (low === "cabai_merah") return "cabai_merah_keriting";
+  if (low === "cabai_rawit") return "cabai_rawit_merah";
+  // Preserve valid canonical snake_case slugs verbatim so new commodities
+  // (e.g. daun_jeruk_purut, santan_kelapa_segar, bawang_putih, beras_pandan_wangi)
+  // are never overwritten by generic substring fallbacks.
+  if (/^[a-z0-9]+_[a-z0-9_]+$/.test(low)) {
+    return low;
   }
-  if (low.includes("merah besar") || low === "cabai_merah_besar") {
-    return "cabai_merah_besar";
-  }
-  if (low === "cabai_rawit" || low.includes("rawit")) {
-    return "cabai_rawit_merah";
-  }
+  if (low.includes("merah keriting")) return "cabai_merah_keriting";
+  if (low.includes("merah besar")) return "cabai_merah_besar";
+  if (low.includes("rawit hijau")) return "cabai_rawit_hijau";
+  if (low.includes("rawit")) return "cabai_rawit_merah";
   if (low.includes("tomat")) return "tomat_merah";
-  if (low.includes("bawang daun") || low.includes("daun bawang") || low === "bawang_daun") {
-    return "bawang_daun";
-  }
+  if (low.includes("bawang daun") || low.includes("daun bawang")) return "bawang_daun";
+  if (low.includes("bawang putih")) return "bawang_putih";
+  if (low.includes("bawang bombay")) return "bawang_bombay";
   if (low.includes("bawang")) return "bawang_merah";
   if (low.includes("kentang")) return "kentang";
   if (low.includes("kubis") || low.includes("kol")) return "kubis_hijau";
   if (low.includes("sawi") || low.includes("petsai")) return "sawi_petsai";
   if (low.includes("wortel")) return "wortel_lembang";
   if (low.includes("ketimun") || low.includes("timun")) return "ketimun_segar";
+  if (low.includes("pandan wangi")) return "beras_pandan_wangi";
+  if (low.includes("beras merah")) return "beras_merah_organik";
+  if (low.includes("ketan")) return "beras_ketan_putih";
   if (low.includes("beras")) return "beras_medium_jabar";
   if (low.includes("gabah") || low.includes("padi")) return "gabah_kering_giling";
   if (low.includes("jagung")) return "jagung_manis";
@@ -365,16 +510,21 @@ export function normalizeSlug(raw: string): string {
   if (low.includes("jahe")) return "jahe_merah";
   if (low.includes("kunyit")) return "kunyit_segar";
   if (low.includes("pisang")) return "pisang_ambon";
+  if (low.includes("daun jeruk")) return "daun_jeruk_purut";
+  if (low.includes("jeruk nipis")) return "jeruk_nipis";
   if (low.includes("jeruk")) return "jeruk_siam_garut";
   if (low.includes("pepaya")) return "pepaya_california";
   if (low.includes("mangga")) return "mangga_gedong_gincu";
   if (low.includes("alpukat")) return "alpukat_mentega";
   if (low.includes("manggis")) return "manggis_tasik";
+  if (low.includes("kopi robusta")) return "kopi_robusta_jabar";
   if (low.includes("kopi")) return "kopi_arabika_jabar";
   if (low.includes("teh")) return "teh_hijau_preanger";
+  if (low.includes("santan")) return "santan_kelapa_segar";
+  if (low.includes("kelapa parut")) return "kelapa_parut_segar";
+  if (low.includes("gula merah")) return "gula_merah_kelapa";
   if (low.includes("kelapa")) return "kelapa_tua_jabar";
   if (low.includes("tebu")) return "tebu_cirebon";
-  if (low.includes("tembakau")) return "tembakau_garut";
   return raw;
 }
 
@@ -696,7 +846,7 @@ export function countActiveFilters(filters: ProductFilterState): number {
   if (filters.fGrade !== "ALL") c++;
   if (filters.fHarvest !== "ALL") c++;
   if (filters.fPrice !== "ALL") c++;
-  if (filters.fDist !== 30) c++;
+  if (filters.fDist < 500) c++;
   if (filters.fSort !== "RELEVANCE") c++;
   return c;
 }

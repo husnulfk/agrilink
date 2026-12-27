@@ -19,6 +19,7 @@ interface AppShellTopBarProps {
   hasCenteredSearch: boolean;
   contextualSearch?: ContextualSearch;
   headerLeft?: React.ReactNode;
+  topBarExtra?: React.ReactNode;
   showDockedSearchBar: boolean;
   shouldHideSidebar: boolean;
   homeHref: string;
@@ -36,6 +37,7 @@ export function AppShellTopBar({
   hasCenteredSearch,
   contextualSearch,
   headerLeft,
+  topBarExtra,
   showDockedSearchBar,
   shouldHideSidebar,
   homeHref,
@@ -103,10 +105,11 @@ export function AppShellTopBar({
       <div
         className={
           hasCenteredSearch
-            ? "flex items-center gap-1 sm:gap-2 ml-auto md:ml-0 md:justify-self-end min-w-0 max-w-full shrink-0"
-            : "flex items-center gap-1 sm:gap-2 ml-auto shrink-0"
+            ? "flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0 md:justify-self-end min-w-0 max-w-full shrink-0"
+            : "flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0"
         }
       >
+        {topBarExtra}
         {!user ? (
           <Link href="/login" className="m3-btn m3-btn-filled m3-btn-sm">
             <LogIn className="w-4 h-4" aria-hidden="true" />
