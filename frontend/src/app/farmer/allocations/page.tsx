@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, MessageCircle, RefreshCw, Wallet } from "lucide-react";
+import { Check, MessageCircle, MessageSquareText, RefreshCw, Wallet, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AllocationWaLogs } from "@/components/farmer/AllocationWaLogs";
@@ -13,6 +13,7 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah } from "@/lib/api";
 import { normalizeSlug } from "@/lib/marketplace";
+import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type { FarmerAllocation, WhatsAppLogAPI } from "@/types/api";
 
 const QUICK_REASONS = [
@@ -41,6 +42,8 @@ export default function FarmerAllocationsPage() {
   const [acceptTarget, setAcceptTarget] = useState<FarmerAllocation | null>(null);
   const [shortfallConfirmTarget, setShortfallConfirmTarget] =
     useState<FarmerAllocation | null>(null);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const waDialogRef = useDialogFocusTrap(waModalOpen, () => setWaModalOpen(false));
 
   const loadAllocations = useCallback(async () => {
     setLoading(true);
@@ -158,6 +161,12 @@ export default function FarmerAllocationsPage() {
   const waitingCount = allocations.filter(
     (a) => a.allocation_status === "WAITING_CONFIRMATION"
   ).length;
+  const confirmedCount = allocations.filter(
+    (a) =>
+      a.allocation_status === "CONFIRMED" ||
+      a.allocation_status === "CONFIRMED_FOR_HARVEST" ||
+      a.allocation_status === "PARTIAL_CONFIRMED"
+  ).length;
   const completedCount = allocations.filter(
     (a) => a.allocation_status === "COMPLETED"
   ).length;
@@ -185,10 +194,20 @@ export default function FarmerAllocationsPage() {
           </p>
         </div>
 
-        <Link href="/farmer/payouts" className="m3-btn m3-btn-tonal m3-btn-sm w-full sm:w-auto">
-          <Wallet className="w-4 h-4" aria-hidden="true" />
-          <span>Rekap Dana</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setWaModalOpen(true)}
+            className="m3-btn m3-btn-outlined m3-btn-sm flex-1 sm:flex-initial"
+          >
+            <MessageSquareText className="w-4 h-4" aria-hidden="true" />
+            <span>Simulasi WA Bot ({waLogs.length})</span>
+          </button>
+          <Link href="/farmer/payouts" className="m3-btn m3-btn-tonal m3-btn-sm flex-1 sm:flex-initial">
+            <Wallet className="w-4 h-4" aria-hidden="true" />
+            <span>Rekap Dana</span>
+          </Link>
+        </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
@@ -196,7 +215,7 @@ export default function FarmerAllocationsPage() {
           [
             ["ALL", `Semua (${allocations.length})`],
             ["WAITING", `Menunggu Konfirmasi (${waitingCount})`],
-            ["CONFIRMED", "Siap Panen"],
+            ["CONFIRMED", `Siap Panen (${confirmedCount})`],
             ["COMPLETED", `Selesai & Cair (${completedCount})`],
           ] as const
         ).map(([key, label]) => (
@@ -249,6 +268,10 @@ export default function FarmerAllocationsPage() {
               ? Math.round((a.offered_price_per_kg / a.reference_price_per_kg) * 100)
               : 100;
             const waiting = a.allocation_status === "WAITING_CONFIRMATION";
+            const readyForHarvest =
+              a.allocation_status === "CONFIRMED" ||
+              a.allocation_status === "CONFIRMED_FOR_HARVEST" ||
+              a.allocation_status === "PARTIAL_CONFIRMED";
             const currentReason = reasonMap[a.allocation_id] || QUICK_REASONS[0];
 
             return (
@@ -268,7 +291,9 @@ export default function FarmerAllocationsPage() {
                           Sisa waktu 18 jam
                         </span>
                       ) : null}
-                      <PriceBadge status={a.price_status} suffix={`(${ratio}%)`} />
+                      {waiting ? (
+                        <PriceBadge status={a.price_status} suffix={`(${ratio}%)`} />
+                      ) : null}
                     </div>
                     <div className="font-display text-base font-extrabold">
                       {a.my_quota_kg} kg {a.commodity}
@@ -279,6 +304,14 @@ export default function FarmerAllocationsPage() {
                     >
                       Pembeli {a.buyer_area}, panen {formatDateIndo(a.harvest_deadline)} (total pool {a.total_pool_kg} kg)
                     </div>
+                    {readyForHarvest ? (
+                      <div
+                        className="text-xs font-medium"
+                        style={{ color: "var(--md-sys-color-primary)" }}
+                      >
+                        Siapkan barang untuk panen {formatDateIndo(a.harvest_deadline)} • Menunggu serah terima &amp; timbang aktual dari pembeli agar dana cair.
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="sm:text-right">
@@ -403,12 +436,53 @@ export default function FarmerAllocationsPage() {
         </div>
       )}
 
-      <AllocationWaLogs
-        waLogs={waLogs}
-        allocations={allocations}
-        waBusyId={waBusyId}
-        onReply={(log, action) => void handleQuickWaReply(log, action)}
-      />
+      {waModalOpen ? (
+        <div
+          ref={waDialogRef}
+          className="m3-scrim-enter fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          style={{ backgroundColor: "var(--md-scrim)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Simulasi WA Bot Pesanan Masuk"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setWaModalOpen(false);
+          }}
+        >
+          <div
+            className="m3-sheet-enter w-full max-w-[640px] max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4 rounded-t-[28px] sm:rounded-[28px]"
+            style={{
+              backgroundColor: "var(--md-sys-color-surface-container-high)",
+              color: "var(--md-sys-color-on-surface)",
+              boxShadow: "var(--m3-elev-3)",
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-extrabold m-0">
+                  Simulasi WA Bot ({waLogs.length})
+                </h2>
+                <p className="text-xs m-0 mt-1" style={{ color: "var(--m3-ink-sub)" }}>
+                  Log pesan &amp; balasan cepat WhatsApp untuk konfirmasi pesanan
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal WhatsApp"
+                onClick={() => setWaModalOpen(false)}
+                className="m3-icon-btn shrink-0"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <AllocationWaLogs
+              waLogs={waLogs}
+              allocations={allocations}
+              waBusyId={waBusyId}
+              onReply={(log, action) => void handleQuickWaReply(log, action)}
+            />
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(acceptTarget)}

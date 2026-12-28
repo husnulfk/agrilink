@@ -317,10 +317,19 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   }, [user]);
 
   const refreshCatalog = useCallback(async () => {
+    const productParams: Parameters<typeof publicApi.products>[0] = { limit: 250 };
+    if (user?.lat && user?.lng) {
+      productParams.lat = user.lat;
+      productParams.lng = user.lng;
+    } else if (user?.role === "BUYER" || !user) {
+      // Default to Coblong, Kota Bandung when guest/unset
+      productParams.lat = -6.8915;
+      productParams.lng = 107.6107;
+    }
     const [cRes, bRes, pRes] = await Promise.all([
       publicApi.commodities().catch(() => null),
       publicApi.benchmarks("jawa_barat").catch(() => null),
-      publicApi.products({ limit: 250 }).catch(() => null),
+      publicApi.products(productParams).catch(() => null),
     ]);
     if (cRes?.data?.length) {
       setCommodities(cRes.data);
@@ -335,7 +344,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setIsLiveApi(true);
     }
     setLoadingCatalog(false);
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -478,7 +487,10 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               stockKg: lp.available_volume_kg,
               minOrder: lp.min_order_kg || fallback?.minOrder || 10,
               origin: lp.origin || fallback?.origin || "Jawa Barat",
-              distKm: typeof lp.dist_km === "number" && lp.dist_km > 0 ? lp.dist_km : fallback?.distKm || 12,
+              distKm:
+                typeof lp.dist_km === "number" && lp.dist_km > 0
+                  ? lp.dist_km
+                  : 0,
               description: lp.description || ov?.description || fallback?.description || "",
               img: lp.image_url || ov?.img || fallback?.img || "/images/produce-crates.webp",
               farmerId: lp.farmer_id || fallback?.farmerId || "frm_kbb_014",

@@ -74,6 +74,10 @@ func TestFreshnessAndRadius(t *testing.T) {
 	if dist := service.HaversineKm(-6.6156, 106.8116, -6.5060, 107.1290); dist <= service.MaxPoolingRadiusKm {
 		t.Fatalf("expected Cariu outside 30km of Sukasari, got %.2f km", dist)
 	}
+	// Kota Bandung (Coblong) -> Dramaga Kab. Bogor road distance (~105 km straight-line * 1.25 ≈ 130 km)
+	if dist := service.HaversineKm(-6.8915, 107.6107, -6.5600, 106.7300); dist < 120 || dist > 140 {
+		t.Fatalf("expected Bandung (Coblong) to Dramaga road distance ~130km, got %.2f km", dist)
+	}
 
 	harvest := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	delivery := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)

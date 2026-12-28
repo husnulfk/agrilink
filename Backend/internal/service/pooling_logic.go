@@ -722,15 +722,18 @@ func CalculateArrivalFreshnessDays(stocks []model.FarmerStock, deliveryDate time
 	return minRemaining
 }
 
-// HaversineKm returns the great-circle distance in kilometers between two coordinates.
+// HaversineKm returns the estimated road distance in kilometers between two coordinates
+// by applying a 1.25 road tortuosity factor to the great-circle (Haversine) distance.
 func HaversineKm(lat1, lng1, lat2, lng2 float64) float64 {
 	const earthRadiusKm = 6371.0
+	const roadDistanceFactor = 1.25
 	dLat := (lat2 - lat1) * math.Pi / 180
 	dLng := (lng2 - lng1) * math.Pi / 180
 	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
 		math.Cos(lat1*math.Pi/180)*math.Cos(lat2*math.Pi/180)*
 			math.Sin(dLng/2)*math.Sin(dLng/2)
-	return 2 * earthRadiusKm * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+	straightLineKm := 2 * earthRadiusKm * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+	return straightLineKm * roadDistanceFactor
 }
 
 // AllocationWeight pairs an allocation with its actual weighed delivery.
