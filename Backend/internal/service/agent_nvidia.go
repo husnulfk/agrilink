@@ -167,8 +167,10 @@ FORMAT OUTPUT JSON KETAT (kembalikan HANYA objek JSON valid tanpa teks pembuka/p
     }
   ],
   "ui_action": {
-    "type": "OPEN_PRODUCT atau OPEN_SEARCH atau OPEN_FARMER atau OPEN_PRICES atau OPEN_CATEGORIES atau OPEN_CART atau CONFIRM_ORDER atau ADD_TO_CART atau NONE",
+    "type": "DISPLAY_RECOMMENDED_PRODUCTS atau OPEN_PRODUCT atau OPEN_SEARCH atau OPEN_FARMER atau OPEN_PRICES atau OPEN_CATEGORIES atau OPEN_CART atau CONFIRM_ORDER atau ADD_TO_CART atau NONE",
     "label": "ringkasan aksi yang dilakukan pada layar",
+    "title": "judul grid dinamis jika DISPLAY_RECOMMENDED_PRODUCTS (contoh: Rekomendasi AI: Bahan Booth Jus)",
+    "product_ids": ["stock_id_1", "stock_id_2"],
     "query": "kata kunci jika OPEN_SEARCH",
     "stock_id": "stock_id PERSIS dari tool jika OPEN_PRODUCT / CONFIRM_ORDER / ADD_TO_CART",
     "commodity_slug": "commodity_slug PERSIS dari tool",
@@ -279,8 +281,30 @@ func openaiBuyerSourcingTools() []nvidiaToolDef {
 		{
 			Type: "function",
 			Function: nvidiaToolFunction{
+				Name:        "display_recommended_products",
+				Description: "Menampilkan daftar beberapa produk rekomendasi AI sekaligus dalam satu grid di layar utama marketplace dengan judul dinamis dan badge Pilihan AI #1 s/d #N. WAJIB dipakai untuk prompt eksploratif/konsultatif atau saat merekomendasikan beberapa produk sekaligus (menggantikan OPEN_SEARCH/OPEN_PRODUCT).",
+				Parameters: map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"product_ids": map[string]any{
+							"type":        "array",
+							"description": "Daftar stock_id PERSIS dari tool DB secara berurutan (#1..#N)",
+							"items":       map[string]any{"type": "string"},
+						},
+						"title": map[string]any{
+							"type":        "string",
+							"description": "Judul dinamis grid rekomendasi (contoh: Rekomendasi AI: Bahan Booth Jus)",
+						},
+					},
+					"required": []string{"product_ids", "title"},
+				},
+			},
+		},
+		{
+			Type: "function",
+			Function: nvidiaToolFunction{
 				Name:        "control_marketplace_ui",
-				Description: "Menggerakkan layar aplikasi AgriLink: OPEN_SEARCH, OPEN_PRODUCT, OPEN_FARMER, OPEN_PRICES, OPEN_CATEGORIES, OPEN_CART, OPEN_HOME, CONFIRM_ORDER (wajib untuk aksi pesan), ADD_TO_CART, atau NONE.",
+				Description: "Menggerakkan layar aplikasi AgriLink: OPEN_SEARCH (hanya bila user minta cari/filter katalog umum), OPEN_PRODUCT (hanya bila user eksplisit pilih 1 produk spesifik), OPEN_FARMER, OPEN_PRICES, OPEN_CATEGORIES, OPEN_CART, OPEN_HOME, CONFIRM_ORDER (wajib untuk aksi pesan), ADD_TO_CART, atau NONE.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -341,37 +365,28 @@ func (s *AgentService) runNvidiaBuyerSourcing(ctx context.Context, in BuyerSourc
 }
 
 func appendOpenAIHistoryMessages(messages []nvidiaChatMessage, history []AgentChatTurn, userContent any) []nvidiaChatMessage {
-	if len(history) > 0 {
-		start := 0
-		if len(history) > maxAgentHistoryTurns {
-			start = len(history) - maxAgentHistoryTurns
+	hasUserTurn := false
+	for _, turn := range trimHistoryForLLM(history) {
+		txt := turn.Text
+		role := "user"
+		if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
+			role = "assistant"
 		}
-		hasUserTurn := false
-		for _, turn := range history[start:] {
-			txt := truncateText(turn.Text, maxAgentHistoryCharsPerTurn)
-			if txt == "" {
+		// Strict chat templates (Gemma 4 / Nemotron) require first non-system turn to be "user".
+		if !hasUserTurn && role != "user" {
+			continue
+		}
+		if role == "user" {
+			hasUserTurn = true
+		}
+		// Merge consecutive turns of the same role so alternation stays strictly valid.
+		if len(messages) > 0 && messages[len(messages)-1].Role == role {
+			if prevStr, ok := messages[len(messages)-1].Content.(string); ok {
+				messages[len(messages)-1].Content = prevStr + "\n\n" + txt
 				continue
 			}
-			role := "user"
-			if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
-				role = "assistant"
-			}
-			// Strict chat templates (Gemma 4 / Nemotron) require first non-system turn to be "user".
-			if !hasUserTurn && role != "user" {
-				continue
-			}
-			if role == "user" {
-				hasUserTurn = true
-			}
-			// Merge consecutive turns of the same role so alternation stays strictly valid.
-			if len(messages) > 0 && messages[len(messages)-1].Role == role {
-				if prevStr, ok := messages[len(messages)-1].Content.(string); ok {
-					messages[len(messages)-1].Content = prevStr + "\n\n" + txt
-					continue
-				}
-			}
-			messages = append(messages, nvidiaChatMessage{Role: role, Content: txt})
 		}
+		messages = append(messages, nvidiaChatMessage{Role: role, Content: txt})
 	}
 	if len(messages) > 0 && messages[len(messages)-1].Role == "user" {
 		if prevStr, okPrev := messages[len(messages)-1].Content.(string); okPrev {

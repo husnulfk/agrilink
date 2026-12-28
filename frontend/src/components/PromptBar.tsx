@@ -13,7 +13,6 @@ import React, {
 import {
   ArrowUp,
   Check,
-  ChevronDown,
   Mic,
   MicOff,
   Paperclip,
@@ -39,20 +38,6 @@ export interface PromptBarCommand {
   template?: string;
 }
 
-export interface PromptBarModel {
-  key: string;
-  name: string;
-  tag?: string;
-  description?: string;
-  live?: boolean;
-}
-
-export interface PromptBarEffortOption {
-  id: string;
-  label: string;
-  description?: string;
-}
-
 export interface PromptBarAttachment {
   id: string;
   name: string;
@@ -64,8 +49,6 @@ export interface PromptBarAttachment {
 export interface PromptBarSendMeta {
   attachments: PromptBarAttachment[];
   sources: string[];
-  model: PromptBarModel;
-  effort: string;
 }
 
 export interface PromptBarProps {
@@ -74,10 +57,6 @@ export interface PromptBarProps {
   placeholder?: string;
   sources?: PromptBarSource[];
   commands?: PromptBarCommand[];
-  models: PromptBarModel[];
-  efforts?: (string | PromptBarEffortOption)[];
-  defaultModelKey?: string;
-  defaultEffort?: string;
   busy?: boolean;
   listening?: boolean;
   attachments?: PromptBarAttachment[];
@@ -86,8 +65,6 @@ export interface PromptBarProps {
   onStop?: () => void;
   onAttach?: () => void;
   onDictate?: () => void;
-  onModelChange?: (modelKey: string) => void;
-  onEffortChange?: (effortId: string) => void;
   radius?: number;
   maxRows?: number;
   morphDuration?: number;
@@ -98,24 +75,12 @@ export interface PromptBarProps {
   className?: string;
 }
 
-type OpenMenu = null | "sources" | "models" | "efforts";
-
-const BREEZE_LEAVES = [
-  { top: "22%", size: 11, dur: "8.4s", delay: "-1.2s", sway: "4px", flut: "3.2s", alpha: "0.26" },
-  { top: "54%", size: 9, dur: "9.8s", delay: "-4.9s", sway: "-4px", flut: "3.8s", alpha: "0.20" },
-  { top: "36%", size: 10, dur: "7.8s", delay: "-6.6s", sway: "3px", flut: "3.4s", alpha: "0.22" },
-] as const;
-
 export function PromptBar({
   value,
   onValueChange,
   placeholder = "Tanya kebutuhan panen atau harga...",
   sources = [],
   commands = [],
-  models,
-  efforts = ["Cepat", "Seimbang", "Mendalam"],
-  defaultModelKey,
-  defaultEffort,
   busy = false,
   listening = false,
   attachments = [],
@@ -124,8 +89,6 @@ export function PromptBar({
   onStop,
   onAttach,
   onDictate,
-  onModelChange,
-  onEffortChange,
   radius = 22,
   maxRows = 5,
   morphDuration = 240,
@@ -141,42 +104,14 @@ export function PromptBar({
     if (value === undefined) setInternalText(next);
     onValueChange?.(next);
   };
-  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const normalizedEfforts = useMemo<PromptBarEffortOption[]>(
-    () =>
-      efforts.map((ef) =>
-        typeof ef === "string" ? { id: ef, label: ef } : ef
-      ),
-    [efforts]
-  );
-
-  const [selectedModelKey, setSelectedModelKey] = useState(
-    () => defaultModelKey || models[0]?.key || ""
-  );
-  const [selectedEffortId, setSelectedEffortId] = useState(
-    () => defaultEffort || normalizedEfforts[0]?.id || ""
-  );
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [activeSources, setActiveSources] = useState<string[]>([]);
   const [cmdIndex, setCmdIndex] = useState(0);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const sliderTrackRef = useRef<HTMLDivElement | null>(null);
 
-  const activeModel = useMemo(
-    () => models.find((m) => m.key === selectedModelKey) || models[0],
-    [models, selectedModelKey]
-  );
-
-  const activeEffortOption = useMemo(
-    () =>
-      normalizedEfforts.find((ef) => ef.id === selectedEffortId) ||
-      normalizedEfforts[0],
-    [normalizedEfforts, selectedEffortId]
-  );
-
-  // Slash command matching when user types "/" at start of message
   const slashMatches = useMemo(() => {
     if (!commands.length || !text.startsWith("/") || text.includes(" ")) {
       return [];
@@ -206,23 +141,22 @@ export function PromptBar({
       el.style.height = "";
       return;
     }
-    const lineHeight = 20;
-    const maxHeight = maxRows * lineHeight + 24;
+    const maxHeight = maxRows * 20 + 24;
     const nextHeight = Math.max(44, Math.min(el.scrollHeight, maxHeight));
     el.style.height = `${nextHeight}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [text, maxRows]);
 
-  // Close popovers on outside click or Escape
+  // Close sources popover on outside click or Escape
   useEffect(() => {
-    if (!openMenu) return;
+    if (!sourcesOpen) return;
     const handleOutside = (e: globalThis.MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
+        setSourcesOpen(false);
       }
     };
     const handleEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenu(null);
+      if (e.key === "Escape") setSourcesOpen(false);
     };
     window.addEventListener("mousedown", handleOutside);
     window.addEventListener("keydown", handleEsc);
@@ -230,7 +164,7 @@ export function PromptBar({
       window.removeEventListener("mousedown", handleOutside);
       window.removeEventListener("keydown", handleEsc);
     };
-  }, [openMenu]);
+  }, [sourcesOpen]);
 
   const handlePointerMove = (e: MouseEvent<HTMLDivElement>) => {
     const el = shellRef.current;
@@ -243,15 +177,14 @@ export function PromptBar({
   };
 
   const applySlashCommand = (cmd: PromptBarCommand) => {
-    const nextText = cmd.template ?? `${cmd.name} `;
-    setText(nextText);
+    setText(cmd.template ?? `${cmd.name} `);
     setCmdIndex(0);
     textareaRef.current?.focus();
   };
 
   const toggleSource = (src: PromptBarSource) => {
     if (src.attach) {
-      setOpenMenu(null);
+      setSourcesOpen(false);
       onAttach?.();
       return;
     }
@@ -260,28 +193,17 @@ export function PromptBar({
         ? prev.filter((k) => k !== src.key)
         : [...prev, src.key]
     );
-    setOpenMenu(null);
-  };
-
-  const handleSelectModel = (key: string) => {
-    setSelectedModelKey(key);
-    onModelChange?.(key);
-    setOpenMenu(null);
+    setSourcesOpen(false);
   };
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !busy;
 
   const triggerSend = () => {
     const trimmed = text.trim();
-    if ((!trimmed && attachments.length === 0) || busy || !activeModel) return;
+    if ((!trimmed && attachments.length === 0) || busy) return;
     setText("");
-    setOpenMenu(null);
-    void onSend(trimmed, {
-      attachments,
-      sources: activeSources,
-      model: activeModel,
-      effort: activeEffortOption?.id || "",
-    });
+    setSourcesOpen(false);
+    void onSend(trimmed, { attachments, sources: activeSources });
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -314,58 +236,6 @@ export function PromptBar({
       triggerSend();
     }
   };
-
-  const activeEffortIndex = useMemo(() => {
-    if (!activeEffortOption) return 0;
-    const idx = normalizedEfforts.findIndex(
-      (ef) => ef.id === activeEffortOption.id
-    );
-    return idx >= 0 ? idx : 0;
-  }, [normalizedEfforts, activeEffortOption]);
-
-  const selectEffortByIndex = (idx: number) => {
-    const clamped = Math.max(0, Math.min(normalizedEfforts.length - 1, idx));
-    const picked = normalizedEfforts[clamped];
-    if (!picked) return;
-    setSelectedEffortId(picked.id);
-    onEffortChange?.(picked.id);
-  };
-
-  const updateSliderFromClientX = (clientX: number) => {
-    const track = sliderTrackRef.current;
-    if (!track || normalizedEfforts.length <= 1) return;
-    const rect = track.getBoundingClientRect();
-    const inset = 16;
-    const usable = Math.max(1, rect.width - inset * 2);
-    const ratio = Math.min(1, Math.max(0, (clientX - (rect.left + inset)) / usable));
-    const snapped = Math.round(ratio * (normalizedEfforts.length - 1));
-    selectEffortByIndex(snapped);
-  };
-
-  const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    updateSliderFromClientX(e.clientX);
-  };
-
-  const handleSliderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    updateSliderFromClientX(e.clientX);
-  };
-
-  const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-      e.preventDefault();
-      selectEffortByIndex(activeEffortIndex + 1);
-    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-      e.preventDefault();
-      selectEffortByIndex(activeEffortIndex - 1);
-    }
-  };
-
-  const sliderCount = normalizedEfforts.length;
-  const sliderRatio = sliderCount > 1 ? activeEffortIndex / (sliderCount - 1) : 1;
-  const isMaxEffort = sliderCount > 1 && activeEffortIndex === sliderCount - 1;
 
   const rootStyle = {
     "--pb-radius": `${radius}px`,
@@ -423,7 +293,7 @@ export function PromptBar({
       ) : null}
 
       {/* SOURCES (+) POPOVER */}
-      {openMenu === "sources" && sources.length > 0 ? (
+      {sourcesOpen && sources.length > 0 ? (
         <div className="pb-popover" role="menu" aria-label="Sumber & lampiran">
           <div
             className="px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider"
@@ -485,137 +355,6 @@ export function PromptBar({
         </div>
       ) : null}
 
-      {/* MODEL PICKER POPOVER */}
-      {openMenu === "models" && models.length > 0 ? (
-        <div className="pb-popover" role="menu" aria-label="Pilih model AI">
-          <div
-            className="px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider"
-            style={{ color: "var(--md-sys-color-on-surface-variant)" }}
-          >
-            Mesin Agent AI
-          </div>
-          {models.map((m) => {
-            const selected = activeModel?.key === m.key;
-            return (
-              <button
-                key={m.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                onClick={() => handleSelectModel(m.key)}
-                className={`pb-menu-item ${selected ? "pb-menu-item--selected" : ""}`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-display text-xs font-extrabold truncate">
-                      {m.name}
-                    </span>
-                    {m.tag ? (
-                      <span
-                        className="text-[9.5px] font-display font-bold px-1.5 py-0.5 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: m.live
-                            ? "var(--md-sys-color-secondary-container)"
-                            : "var(--md-sys-color-surface-container)",
-                          color: m.live
-                            ? "var(--md-sys-color-on-secondary-container)"
-                            : "var(--md-sys-color-on-surface-variant)",
-                        }}
-                      >
-                        {m.tag}
-                      </span>
-                    ) : null}
-                  </div>
-                  {m.description ? (
-                    <div
-                      className="text-[10.5px] truncate mt-0.5"
-                      style={{
-                        color: "var(--md-sys-color-on-surface-variant)",
-                      }}
-                    >
-                      {m.description}
-                    </div>
-                  ) : null}
-                </div>
-                {selected ? (
-                  <Check
-                    className="w-3.5 h-3.5 shrink-0"
-                    style={{ color: "var(--md-sys-color-primary)" }}
-                    aria-hidden="true"
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* EFFORT / THINKING MODE SLIDER POPOVER */}
-      {openMenu === "efforts" && activeEffortOption && sliderCount > 0 ? (
-        <div
-          className="pb-popover pb-popover--center pb-slider-card"
-          role="dialog"
-          aria-label="Atur mode thinking AI"
-        >
-          <div className="pb-slider-head">
-            <div className="pb-slider-title font-display">
-              {activeEffortOption.label}
-            </div>
-          </div>
-
-          <div
-            ref={sliderTrackRef}
-            role="slider"
-            tabIndex={0}
-            aria-label={`Mode thinking ${activeModel?.name || "AI"}`}
-            aria-valuemin={0}
-            aria-valuemax={Math.max(0, sliderCount - 1)}
-            aria-valuenow={activeEffortIndex}
-            aria-valuetext={activeEffortOption.label}
-            onPointerDown={handleSliderPointerDown}
-            onPointerMove={handleSliderPointerMove}
-            onKeyDown={handleSliderKeyDown}
-            className="pb-slider-track"
-          >
-            <div
-              className="pb-slider-fill"
-              style={{
-                width: `calc(32px + (100% - 32px) * ${sliderRatio})`,
-              }}
-              aria-hidden="true"
-            />
-            {normalizedEfforts.map((ef, i) => {
-              const dotRatio = sliderCount > 1 ? i / (sliderCount - 1) : 0.5;
-              const isCurrent = i === activeEffortIndex;
-              const isPassed = i < activeEffortIndex;
-              return (
-                <span
-                  key={ef.id}
-                  className={`pb-slider-dot ${
-                    isCurrent
-                      ? "pb-slider-dot--active"
-                      : isPassed
-                      ? "pb-slider-dot--passed"
-                      : ""
-                  }`}
-                  style={{
-                    left: `calc(16px + (100% - 32px) * ${dotRatio})`,
-                  }}
-                  aria-hidden="true"
-                />
-              );
-            })}
-            <span
-              className="pb-slider-thumb"
-              style={{
-                left: `calc(16px + (100% - 32px) * ${sliderRatio})`,
-              }}
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-      ) : null}
-
       {/* MAIN PROMPT SHELL */}
       <div
         ref={shellRef}
@@ -623,60 +362,6 @@ export function PromptBar({
         className={`pb-shell ${busy ? "pb-shell--busy" : ""}`}
       >
         <div className="pb-spark-ring" aria-hidden="true" />
-
-        {/* SUBTLE WIND GUST LINES + CALM DRIFTING LEAVES AT HIGHEST THINKING MODE */}
-        <div
-          className={`pb-breeze-layer ${
-            isMaxEffort ? "pb-breeze-layer--on" : ""
-          }`}
-          aria-hidden="true"
-        >
-          {isMaxEffort ? (
-            <>
-              <svg
-                className="pb-wind-svg"
-                viewBox="0 0 360 96"
-                preserveAspectRatio="none"
-              >
-                <path
-                  className="pb-wind-gust"
-                  d="M -24 28 C 52 22, 118 34, 198 25 C 254 19, 304 28, 344 19 C 354 17, 360 12, 354 9"
-                  style={
-                    { "--pb-gdur": "5.8s", "--pb-gdelay": "-0.6s" } as CSSProperties
-                  }
-                />
-                <path
-                  className="pb-wind-gust"
-                  d="M -30 60 C 48 66, 128 52, 212 61 C 272 67, 316 56, 364 58"
-                  style={
-                    { "--pb-gdur": "7.2s", "--pb-gdelay": "-3.4s" } as CSSProperties
-                  }
-                />
-              </svg>
-              {BREEZE_LEAVES.map((leaf, idx) => (
-                <span
-                  key={idx}
-                  className="pb-leaf"
-                  style={
-                    {
-                      "--pb-ltop": leaf.top,
-                      "--pb-lsize": `${leaf.size}px`,
-                      "--pb-ldur": leaf.dur,
-                      "--pb-ldelay": leaf.delay,
-                      "--pb-lsway": leaf.sway,
-                      "--pb-lflut": leaf.flut,
-                      "--pb-lalpha": leaf.alpha,
-                    } as CSSProperties
-                  }
-                >
-                  <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M20.4 3.6C14.8 3.2 9.4 5.5 6.3 9.7C3.8 13.1 3.4 17.2 4.4 20.1C7.3 21.1 11.4 20.7 14.8 18.2C19 15.1 21.3 9.7 20.9 4.1C20.9 3.8 20.7 3.6 20.4 3.6ZM7.4 17.6C9.2 14.4 12.1 11.4 15.8 9.2C12.7 12.1 10.3 15 8.8 18.2C8.3 18 7.8 17.8 7.4 17.6Z" />
-                  </svg>
-                </span>
-              ))}
-            </>
-          ) : null}
-        </div>
 
         {/* ACTIVE ATTACHMENTS & SOURCE CHIPS */}
         {attachments.length > 0 || activeSources.length > 0 ? (
@@ -767,54 +452,15 @@ export function PromptBar({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  setOpenMenu((m) => (m === "sources" ? null : "sources"))
-                }
+                onClick={() => setSourcesOpen((v) => !v)}
                 aria-label="Sumber dan lampiran"
-                aria-expanded={openMenu === "sources"}
+                aria-expanded={sourcesOpen}
                 title="Tambah lampiran atau fokus data"
                 className={`pb-icon-btn pb-icon-btn--tonal ${
-                  openMenu === "sources" ? "pb-icon-btn--open" : ""
+                  sourcesOpen ? "pb-icon-btn--open" : ""
                 }`}
               >
                 <Plus className="w-[17px] h-[17px]" strokeWidth={2.2} aria-hidden="true" />
-              </button>
-            ) : null}
-
-            {activeModel ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  setOpenMenu((m) => (m === "models" ? null : "models"))
-                }
-                aria-expanded={openMenu === "models"}
-                title={`Model aktif: ${activeModel.name}`}
-                className={`pb-pill-btn font-display ${
-                  openMenu === "models" ? "pb-pill-btn--active" : ""
-                }`}
-              >
-                <span className="truncate max-w-[116px]">{activeModel.name}</span>
-                <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" aria-hidden="true" />
-              </button>
-            ) : null}
-
-            {activeEffortOption ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  setOpenMenu((m) => (m === "efforts" ? null : "efforts"))
-                }
-                aria-expanded={openMenu === "efforts"}
-                title={`Mode thinking: ${activeEffortOption.label}`}
-                className={`pb-pill-btn font-display ${
-                  openMenu === "efforts"
-                    ? "pb-pill-btn--active"
-                    : "pb-pill-btn--subtle"
-                }`}
-              >
-                <span>{activeEffortOption.label}</span>
               </button>
             ) : null}
           </div>

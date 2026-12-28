@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
@@ -8,7 +8,6 @@ import {
   Check,
   Copy,
   Eye,
-  Hand,
   Home,
   Layers,
   LayoutGrid,
@@ -32,15 +31,12 @@ import { FlappyMascotGame } from "@/components/FlappyMascotGame";
 import {
   PromptBar,
   type PromptBarCommand,
-  type PromptBarEffortOption,
-  type PromptBarModel,
   type PromptBarSendMeta,
   type PromptBarSource,
 } from "@/components/PromptBar";
 import { ThoughtLine } from "@/components/ThoughtLine";
 import { gradeLabel } from "@/components/StatusBadges";
 import {
-  DEFAULT_AI_MODELS,
   PENDING_AI_STEPS,
   useAIAssistant,
 } from "@/context/AIAssistantContext";
@@ -49,7 +45,6 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { formatRupiah } from "@/lib/api";
 import type {
-  AgentProvider,
   AgentRecommendationAPI,
   AgentUIActionAPI,
 } from "@/types/api";
@@ -150,6 +145,7 @@ const TOOL_LABELS: Record<string, string> = {
   calculate_pooling_plan: "Optimasi Gabungan",
   calculate_shopping_basket: "Kalkulator Belanja",
   get_buyer_segments: "Segmen Pembeli",
+  display_recommended_products: "Tampilkan Rekomendasi",
   control_marketplace_ui: "Kontrol Layar",
 };
 
@@ -222,6 +218,9 @@ function cleanReasoningText(raw?: string): string {
 
 function renderActionIcon(type?: string) {
   switch (type) {
+    case "DISPLAY_RECOMMENDED_PRODUCTS":
+    case "OPEN_CATEGORIES":
+      return <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_SEARCH":
       return <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_PRODUCT":
@@ -230,8 +229,6 @@ function renderActionIcon(type?: string) {
       return <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_PRICES":
       return <BarChart3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
-    case "OPEN_CATEGORIES":
-      return <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_CART":
     case "ADD_TO_CART":
     case "CONFIRM_ORDER":
@@ -239,13 +236,15 @@ function renderActionIcon(type?: string) {
     case "OPEN_HOME":
       return <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     default:
-      return <Hand className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
   }
 }
 
 function actionFallbackLabel(act: AgentUIActionAPI): string {
   if (act.label) return act.label;
   switch (act.type) {
+    case "DISPLAY_RECOMMENDED_PRODUCTS":
+      return act.title || "Tampilkan rekomendasi produk pilihan AI";
     case "OPEN_PRODUCT":
       return "Buka halaman deskripsi produk";
     case "OPEN_SEARCH":
@@ -277,11 +276,6 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
   const {
     autoNavigate,
     setAutoNavigate,
-    models,
-    provider,
-    setProvider,
-    thinkingMode,
-    setThinkingMode,
     draft,
     setDraft,
     attachments,
@@ -300,7 +294,6 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
     sendPrompt,
     stopPrompt,
     executeUIAction,
-    normalizeModeForProvider,
   } = useAIAssistant();
 
   const [listening, setListening] = useState(false);
@@ -562,38 +555,6 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
 
-  const promptBarModels = useMemo<PromptBarModel[]>(
-    () =>
-      models.map((m) => {
-        const isNvidia = m.provider === "nvidia";
-        return {
-          key: m.provider,
-          name: isNvidia ? "Nemotron 3.5" : "Gemma 4 26B",
-          tag: m.configured ? "Live" : "SQL",
-          description: isNvidia ? "Analisis Dalam" : "Obrolan Cepat",
-          live: m.configured,
-        };
-      }),
-    [models]
-  );
-
-  const activeEffortOptions = useMemo<PromptBarEffortOption[]>(() => {
-    const activeInfo =
-      models.find((m) => m.provider === provider) ||
-      DEFAULT_AI_MODELS.find((m) => m.provider === provider) ||
-      DEFAULT_AI_MODELS[0];
-    const modes =
-      activeInfo.thinking_modes && activeInfo.thinking_modes.length > 0
-        ? activeInfo.thinking_modes
-        : DEFAULT_AI_MODELS.find((m) => m.provider === provider)
-            ?.thinking_modes || [];
-    return modes.map((tm) => ({
-      id: tm.id,
-      label: tm.label,
-      description: tm.description,
-    }));
-  }, [models, provider]);
-
   const handlePickFiles = () => {
     fileInputRef.current?.click();
   };
@@ -822,7 +783,7 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
                 : "var(--md-sys-color-on-surface-variant)",
             }}
           >
-            <Hand className="w-3.5 h-3.5" aria-hidden="true" />
+            <Zap className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{autoNavigate ? "Auto" : "Manual"}</span>
           </button>
 
@@ -1713,10 +1674,6 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
               placeholder="Suruh AI cari atau buka produk... (ketik /)"
               sources={PROMPT_SOURCES}
               commands={PROMPT_COMMANDS}
-              models={promptBarModels}
-              efforts={activeEffortOptions}
-              defaultModelKey={provider}
-              defaultEffort={thinkingMode}
               busy={busy}
               listening={listening}
               attachments={attachments}
@@ -1727,17 +1684,6 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
               onStop={stopPrompt}
               onAttach={handlePickFiles}
               onDictate={handleDictate}
-              onModelChange={(key) => {
-                const nextProvider: AgentProvider =
-                  key === "nvidia" ? "nvidia" : "gemini";
-                setProvider(nextProvider);
-                setThinkingMode((prev) =>
-                  normalizeModeForProvider(nextProvider, prev)
-                );
-              }}
-              onEffortChange={(id) =>
-                setThinkingMode(normalizeModeForProvider(provider, id))
-              }
               radius={22}
               maxRows={5}
               morphDuration={240}

@@ -428,7 +428,8 @@ func detectAmbiguousBuyerRequest(in BuyerSourcingInput) (bool, string, []AgentCl
 	}
 
 	// 3. Generic category words ("sayur", "buah", "bahan dapur") with no specific commodity and no volume.
-	if len(ExtractMentionedCommodities(low)) == 0 && !hasVolume {
+	// Do not block exploratory/consultative prompts so the LLM can answer and call display_recommended_products.
+	if len(ExtractMentionedCommodities(low)) == 0 && !hasVolume && !isExploratoryPrompt(low) {
 		if strings.Contains(low, "buah") {
 			fruitQ := AgentClarificationQuestion{
 				ID:                "fruit_type",

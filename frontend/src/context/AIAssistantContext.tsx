@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type {
   PromptBarAttachment,
   PromptBarSendMeta,
@@ -20,7 +20,6 @@ import { useTheme } from "@/context/ThemeContext";
 import { agentApi } from "@/lib/api";
 import type {
   AgentChatTurnAPI,
-  AgentModelInfoAPI,
   AgentProvider,
   AgentRecommendationAPI,
   AgentResponseAPI,
@@ -28,35 +27,11 @@ import type {
   AgentUIActionAPI,
 } from "@/types/api";
 
-export const DEFAULT_AI_MODELS: AgentModelInfoAPI[] = [
-  {
-    provider: "gemini",
-    label: "Gemma 4 26B",
-    model: "gemma-4-26b-a4b-it",
-    description: "Obrolan Cepat",
-    configured: false,
-    supports_vision: true,
-    supports_thinking: true,
-    thinking_modes: [
-      { id: "fast", label: "Cepat", description: "MINIMAL · Langsung jawab cepat" },
-      { id: "deep", label: "Mendalam", description: "HIGH · Penalaran penuh" },
-    ],
-  },
-  {
-    provider: "nvidia",
-    label: "Nemotron 3.5",
-    model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
-    description: "Analisis Dalam",
-    configured: false,
-    supports_vision: true,
-    supports_thinking: true,
-    thinking_modes: [
-      { id: "fast", label: "Cepat", description: "Thinking nonaktif · Paling cepat" },
-      { id: "balanced", label: "Seimbang", description: "Medium effort · Analisis terukur" },
-      { id: "deep", label: "Mendalam", description: "Full thinking · Analisis detail" },
-    ],
-  },
-];
+const DEFAULT_PROVIDER: AgentProvider = "nvidia";
+const DEFAULT_THINKING_MODE: AgentThinkingMode = "fast";
+const MAX_LOCAL_CHAT_MESSAGES = 40;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_CHARS = 800;
 
 export const PENDING_AI_STEPS = [
   "Membaca konteks permintaan kamu...",
@@ -261,9 +236,9 @@ function resolveFollowUpOnCandidates(
 
   let pickedIdx = -1;
 
-  // 1. Explicit ordinal / rank selection ("#2", "nomor 3", "no 1", "pilihan 2", "yang ketiga")
+  // 1. Explicit ordinal / rank selection ("#2", "lihat #4", "nomor 3", "no 1", "pilihan 2", "yang keempat")
   const numMatch = low.match(
-    /(?:#|nomor\s*|no\.?\s*|pilihan\s*|kandidat\s*|urutan\s*)([1-3])\b/
+    /(?:#|nomor\s*|no\.?\s*|pilihan\s*|kandidat\s*|urutan\s*)([1-9]\d?)\b/
   );
   if (numMatch) {
     const idx = Number(numMatch[1]) - 1;
@@ -272,11 +247,21 @@ function resolveFollowUpOnCandidates(
     pickedIdx = 0;
   } else if (/\b(kedua|ke-?2)\b/.test(low) && candidates.length >= 2) {
     pickedIdx = 1;
-  } else if (/\b(ketiga|ke-?3|terakhir)\b/.test(low)) {
+  } else if (/\b(ketiga|ke-?3)\b/.test(low) && candidates.length >= 3) {
+    pickedIdx = 2;
+  } else if (/\b(keempat|ke-?4)\b/.test(low) && candidates.length >= 4) {
+    pickedIdx = 3;
+  } else if (/\b(kelima|ke-?5)\b/.test(low) && candidates.length >= 5) {
+    pickedIdx = 4;
+  } else if (/\bterakhir\b/.test(low)) {
     pickedIdx = candidates.length - 1;
   }
 
-  // 2. Match by farmer name or origin token (e.g. "mang endang", "teh sari", "pak tatang", "cisurupan")
+  // 2. Match by commodity name (with explicit open/select verb), farmer name, or origin token
+  const hasExplicitSelectVerb =
+    /(buka|bukain|lihat|pilih|tampil|tunjuk|ambil|masukin|masukkan|masukan|tambah|keranjang|kereanjang|kranjang|toko|profil|detail|deskripsi)/.test(
+      low
+    );
   if (pickedIdx < 0) {
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
@@ -286,6 +271,7 @@ function resolveFollowUpOnCandidates(
         .trim();
       const tokens = baseName.split(/\s+/).filter((t) => t.length >= 3);
       const originCity = (c.origin || "").split(",")[0].trim().toLowerCase();
+      const commodityLow = (c.commodity || "").trim().toLowerCase();
 
       const fullMatch = baseName.length >= 4 && low.includes(baseName);
       const specificTokenMatch = tokens.some(
@@ -294,8 +280,12 @@ function resolveFollowUpOnCandidates(
           low.includes(t)
       );
       const originMatch = originCity.length >= 4 && low.includes(originCity);
+      const commodityMatch =
+        hasExplicitSelectVerb &&
+        commodityLow.length >= 4 &&
+        low.includes(commodityLow);
 
-      if (fullMatch || specificTokenMatch || originMatch) {
+      if (fullMatch || specificTokenMatch || originMatch || commodityMatch) {
         pickedIdx = i;
         break;
       }
@@ -418,23 +408,25 @@ function resolveFollowUpOnCandidates(
   };
 }
 
+export interface AIShowcaseState {
+  productIds: string[];
+  title: string;
+}
+
 interface AIAssistantContextValue {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
   toggleOpen: () => void;
   autoNavigate: boolean;
   setAutoNavigate: React.Dispatch<React.SetStateAction<boolean>>;
-  models: AgentModelInfoAPI[];
-  provider: AgentProvider;
-  setProvider: React.Dispatch<React.SetStateAction<AgentProvider>>;
-  thinkingMode: AgentThinkingMode;
-  setThinkingMode: React.Dispatch<React.SetStateAction<AgentThinkingMode>>;
   draft: string;
   setDraft: React.Dispatch<React.SetStateAction<string>>;
   attachments: PromptBarAttachment[];
   setAttachments: React.Dispatch<React.SetStateAction<PromptBarAttachment[]>>;
   messages: AIChatEntry[];
   recommendedPicks: AgentRecommendationAPI[];
+  aiShowcase: AIShowcaseState | null;
+  clearAIShowcase: () => void;
   dismissPicksHighlight: () => void;
   hoveredStockId: string | null;
   setHoveredStockId: (stockId: string | null) => void;
@@ -463,27 +455,115 @@ interface AIAssistantContextValue {
       messageId?: string;
     }
   ) => void;
-  normalizeModeForProvider: (
-    p: AgentProvider,
-    raw?: string
-  ) => AgentThinkingMode;
 }
 
 const AIAssistantContext = createContext<AIAssistantContextValue | null>(null);
 
-export function normalizeModeForProvider(
-  p: AgentProvider,
-  raw?: string
-): AgentThinkingMode {
-  if (p === "nvidia") {
-    if (raw === "fast" || raw === "balanced" || raw === "deep") return raw;
-    return "balanced";
-  }
-  return raw === "deep" ? "deep" : "fast";
-}
-
 const GUEST_AI_USED_KEY = "agrilink_guest_ai_used_v1";
 const GUEST_AI_SESSION_KEY = "agrilink_guest_ai_session_v1";
+const chatStorageKey = (userId?: string | null) =>
+  `agrilink_ai_chat_v1:${userId || "guest"}`;
+
+function serializeChatMessages(list: AIChatEntry[]): AIChatEntry[] {
+  return list
+    .filter((m) => !m.working)
+    .slice(-MAX_LOCAL_CHAT_MESSAGES)
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+      provider: m.provider,
+      effort: m.effort,
+      elapsedSec: m.elapsedSec,
+      steps: m.steps,
+      response: m.response,
+      error: m.error,
+      actionExecuted: m.actionExecuted,
+      confirmationStatus: m.confirmationStatus,
+      clarificationStatus: m.clarificationStatus,
+      clarificationSummary: m.clarificationSummary,
+      attachments: m.attachments?.map((a) => ({
+        id: a.id,
+        name: a.name,
+        sizeLabel: a.sizeLabel,
+      })),
+    }));
+}
+
+function normalizeRestoredMessages(raw: unknown): AIChatEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object"
+    )
+    .slice(-MAX_LOCAL_CHAT_MESSAGES)
+    .map((item, idx) => ({
+      id:
+        typeof item.id === "string" && item.id ? item.id : `restored-${idx}`,
+      role: item.role === "user" ? "user" : "assistant",
+      text: typeof item.text === "string" ? item.text : "",
+      provider: item.provider === "gemini" ? "gemini" : DEFAULT_PROVIDER,
+      effort: typeof item.effort === "string" ? item.effort : undefined,
+      working: false,
+      animateText: false,
+      elapsedSec:
+        typeof item.elapsedSec === "number" ? item.elapsedSec : undefined,
+      steps: Array.isArray(item.steps)
+        ? item.steps.filter((s): s is string => typeof s === "string")
+        : undefined,
+      response:
+        item.response && typeof item.response === "object"
+          ? (item.response as AgentResponseAPI)
+          : undefined,
+      error: typeof item.error === "string" ? item.error : undefined,
+      actionExecuted: Boolean(item.actionExecuted),
+      confirmationStatus:
+        item.confirmationStatus === "pending" ||
+        item.confirmationStatus === "confirmed" ||
+        item.confirmationStatus === "cancelled"
+          ? item.confirmationStatus
+          : undefined,
+      clarificationStatus:
+        item.clarificationStatus === "pending" ||
+        item.clarificationStatus === "answered" ||
+        item.clarificationStatus === "dismissed"
+          ? item.clarificationStatus
+          : undefined,
+      clarificationSummary: Array.isArray(item.clarificationSummary)
+        ? item.clarificationSummary.filter(
+            (s): s is string => typeof s === "string"
+          )
+        : undefined,
+      attachments: Array.isArray(item.attachments)
+        ? (item.attachments as PromptBarAttachment[])
+        : undefined,
+    }));
+}
+
+function readLocalChat(key: string): AIChatEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? normalizeRestoredMessages(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalChat(key: string, list: AIChatEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = serializeChatMessages(list);
+    if (clean.length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(clean));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function AIAssistantProvider({
   children,
@@ -494,16 +574,13 @@ export function AIAssistantProvider({
   const { products, cart, addBatchToCart, setSearchQuery } = useMarketplace();
   const { showSnack } = useTheme();
   const router = useRouter();
-  const pathname = usePathname();
 
   const [open, setOpen] = useState(false);
   const [autoNavigate, setAutoNavigate] = useState(true);
-  const [models, setModels] = useState<AgentModelInfoAPI[]>(DEFAULT_AI_MODELS);
-  const [provider, setProvider] = useState<AgentProvider>("gemini");
-  const [thinkingMode, setThinkingMode] = useState<AgentThinkingMode>("fast");
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
   const [messages, setMessages] = useState<AIChatEntry[]>([]);
+  const [aiShowcase, setAIShowcase] = useState<AIShowcaseState | null>(null);
   const [picksHidden, setPicksHidden] = useState(false);
   const [hoveredStockId, setHoveredStockId] = useState<string | null>(null);
   const [recentAICartKeys, setRecentAICartKeys] = useState<string[]>([]);
@@ -527,195 +604,114 @@ export function AIAssistantProvider({
   const pulseTimerRef = useRef<number | null>(null);
   const aiCartTimerRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
-  const hydratedUserIdRef = useRef<string | null>(null);
+  const hydratedKeyRef = useRef<string | null>(null);
   const lastSavedSigRef = useRef<string>("");
   const initializedDesktopRef = useRef(false);
   const autoNavigateRef = useRef(autoNavigate);
   const messagesRef = useRef(messages);
 
-  const serializeMessagesForDB = useCallback((list: AIChatEntry[]) => {
-    return list
-      .filter((m) => !m.working)
-      .slice(-60)
-      .map((m) => ({
-        id: m.id,
-        role: m.role,
-        text: m.text,
-        provider: m.provider,
-        effort: m.effort,
-        elapsedSec: m.elapsedSec,
-        steps: m.steps,
-        response: m.response,
-        error: m.error,
-        actionExecuted: m.actionExecuted,
-        confirmationStatus: m.confirmationStatus,
-        clarificationStatus: m.clarificationStatus,
-        clarificationSummary: m.clarificationSummary,
-        attachments: m.attachments?.map((a) => ({
-          id: a.id,
-          name: a.name,
-          sizeLabel: a.sizeLabel,
-        })),
-      }));
-  }, []);
-
-  // Load the user's single persisted AI chat session from PostgreSQL on login / page refresh.
+  // Instant per-user localStorage hydration on mount/account switch, with DB sync for logged-in users.
   useEffect(() => {
     const uid = user?.user_id || null;
+    const key = chatStorageKey(uid);
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
 
-    if (!uid) {
-      hydratedUserIdRef.current = null;
-      lastSavedSigRef.current = "";
-      Promise.resolve().then(() => {
-        let used = false;
-        let restoredGuestMsgs: AIChatEntry[] = [];
-        if (typeof window !== "undefined") {
-          used = window.localStorage.getItem(GUEST_AI_USED_KEY) === "1";
-          try {
-            const rawGuest = window.sessionStorage.getItem(GUEST_AI_SESSION_KEY);
-            if (rawGuest) {
-              const parsed = JSON.parse(rawGuest);
-              if (Array.isArray(parsed)) {
-                restoredGuestMsgs = parsed
-                  .filter(
-                    (item): item is AIChatEntry =>
-                      Boolean(item) && typeof item === "object"
-                  )
-                  .map((item) => ({
-                    ...item,
-                    working: false,
-                    animateText: false,
-                  }));
-              }
-            }
-          } catch {
-            // Ignore malformed sessionStorage guest cache
-          }
+    let localMsgs = readLocalChat(key);
+    if (!uid && localMsgs.length === 0 && typeof window !== "undefined") {
+      try {
+        const legacyGuest = window.sessionStorage.getItem(GUEST_AI_SESSION_KEY);
+        if (legacyGuest) {
+          localMsgs = normalizeRestoredMessages(JSON.parse(legacyGuest));
+          if (localMsgs.length > 0) writeLocalChat(key, localMsgs);
         }
+      } catch {
+        // Ignore malformed legacy guest cache
+      }
+    }
+
+    hydratedKeyRef.current = uid ? null : key;
+    lastSavedSigRef.current = "";
+
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (!uid) {
+        const used =
+          typeof window !== "undefined" &&
+          window.localStorage.getItem(GUEST_AI_USED_KEY) === "1";
         setGuestUsed(
           used ||
-            restoredGuestMsgs.some(
+            localMsgs.some(
               (m) =>
                 m.role === "assistant" &&
                 !m.error &&
                 m.text.trim().length > 0
             )
         );
-        setMessages(restoredGuestMsgs);
-        setHoveredStockId(null);
-        setPicksHidden(false);
-      });
-      return;
-    }
+      }
+      setMessages(localMsgs);
+      setHoveredStockId(null);
+      setPicksHidden(false);
+    });
 
-    let cancelled = false;
-    hydratedUserIdRef.current = null;
+    if (!uid) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     agentApi
       .getSession()
       .then((res) => {
         if (cancelled) return;
-        const data = res.data;
-        const restoredProvider: AgentProvider =
-          data?.provider === "nvidia" ? "nvidia" : "gemini";
-        const restoredMode = normalizeModeForProvider(
-          restoredProvider,
-          data?.thinking_mode
-        );
-        const rawMsgs = Array.isArray(data?.messages) ? data.messages : [];
-        const restoredMessages: AIChatEntry[] = rawMsgs
-          .filter(
-            (item): item is Record<string, unknown> =>
-              Boolean(item) && typeof item === "object"
-          )
-          .map((item, idx) => {
-            const role = item.role === "user" ? "user" : "assistant";
-            const prov: AgentProvider =
-              item.provider === "nvidia" ? "nvidia" : "gemini";
-            return {
-              id:
-                typeof item.id === "string" && item.id
-                  ? item.id
-                  : `restored-${idx}`,
-              role,
-              text: typeof item.text === "string" ? item.text : "",
-              provider: prov,
-              effort: typeof item.effort === "string" ? item.effort : undefined,
-              working: false,
-              animateText: false,
-              elapsedSec:
-                typeof item.elapsedSec === "number" ? item.elapsedSec : undefined,
-              steps: Array.isArray(item.steps)
-                ? item.steps.filter((s): s is string => typeof s === "string")
-                : undefined,
-              response:
-                item.response && typeof item.response === "object"
-                  ? (item.response as AgentResponseAPI)
-                  : undefined,
-              error: typeof item.error === "string" ? item.error : undefined,
-              actionExecuted: Boolean(item.actionExecuted),
-              confirmationStatus:
-                item.confirmationStatus === "pending" ||
-                item.confirmationStatus === "confirmed" ||
-                item.confirmationStatus === "cancelled"
-                  ? item.confirmationStatus
-                  : undefined,
-              clarificationStatus:
-                item.clarificationStatus === "pending" ||
-                item.clarificationStatus === "answered" ||
-                item.clarificationStatus === "dismissed"
-                  ? item.clarificationStatus
-                  : undefined,
-              clarificationSummary: Array.isArray(item.clarificationSummary)
-                ? item.clarificationSummary.filter(
-                    (s): s is string => typeof s === "string"
-                  )
-                : undefined,
-              attachments: Array.isArray(item.attachments)
-                ? (item.attachments as PromptBarAttachment[])
-                : undefined,
-            };
+        const dbMsgs = normalizeRestoredMessages(res.data?.messages);
+        if (localMsgs.length === 0 && dbMsgs.length > 0) {
+          writeLocalChat(key, dbMsgs);
+          lastSavedSigRef.current = JSON.stringify({
+            provider: DEFAULT_PROVIDER,
+            thinking_mode: DEFAULT_THINKING_MODE,
+            messages: serializeChatMessages(dbMsgs),
           });
-
-        const initSig = JSON.stringify({
-          provider: restoredProvider,
-          thinking_mode: restoredMode,
-          messages: serializeMessagesForDB(restoredMessages),
-        });
-        lastSavedSigRef.current = initSig;
-        hydratedUserIdRef.current = uid;
-
-        setProvider(restoredProvider);
-        setThinkingMode(restoredMode);
-        setMessages(restoredMessages);
-        setHoveredStockId(null);
-        setPicksHidden(false);
+          setMessages(dbMsgs);
+          setHoveredStockId(null);
+          setPicksHidden(false);
+        } else if (localMsgs.length > 0 && dbMsgs.length === localMsgs.length) {
+          lastSavedSigRef.current = JSON.stringify({
+            provider: DEFAULT_PROVIDER,
+            thinking_mode: DEFAULT_THINKING_MODE,
+            messages: serializeChatMessages(localMsgs),
+          });
+        }
+        hydratedKeyRef.current = key;
       })
       .catch(() => {
         if (!cancelled) {
-          hydratedUserIdRef.current = uid;
+          hydratedKeyRef.current = key;
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [user?.user_id, serializeMessagesForDB]);
+  }, [user?.user_id]);
 
-  // Auto-save settled chat turns into the user's single PostgreSQL session (debounced).
+  // Persist settled chat thread immediately to localStorage (and debounced to DB for logged-in users).
   useEffect(() => {
-    const uid = user?.user_id;
-    if (!uid || hydratedUserIdRef.current !== uid) return;
+    const uid = user?.user_id || null;
+    const key = chatStorageKey(uid);
     if (busy || messages.some((m) => m.working)) return;
+    if (hydratedKeyRef.current !== key) return;
 
-    const cleanMessages = serializeMessagesForDB(messages);
+    const cleanMessages = serializeChatMessages(messages);
+    writeLocalChat(key, cleanMessages);
+
+    if (!uid) return;
     const payload = {
-      provider,
-      thinking_mode: thinkingMode,
+      provider: DEFAULT_PROVIDER,
+      thinking_mode: DEFAULT_THINKING_MODE,
       messages: cleanMessages,
     };
     const sig = JSON.stringify(payload);
@@ -726,16 +722,16 @@ export function AIAssistantProvider({
     }
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null;
-      if (hydratedUserIdRef.current !== uid) return;
+      if (hydratedKeyRef.current !== key) return;
       agentApi
         .saveSession(payload)
         .then(() => {
           lastSavedSigRef.current = sig;
         })
         .catch(() => {
-          // Non-fatal: will retry on next message update
+          // Non-fatal: localStorage already holds the latest thread
         });
-    }, 280);
+    }, 350);
 
     return () => {
       if (saveTimerRef.current !== null) {
@@ -743,7 +739,7 @@ export function AIAssistantProvider({
         saveTimerRef.current = null;
       }
     };
-  }, [messages, provider, thinkingMode, busy, user?.user_id, serializeMessagesForDB]);
+  }, [messages, busy, user?.user_id]);
 
   const markAICartAdded = useCallback(
     (items: { stockId?: string; slug?: string }[]) => {
@@ -797,26 +793,11 @@ export function AIAssistantProvider({
 
   // Open side panel automatically on initial desktop visit to Beranda
   useEffect(() => {
-    if (initializedDesktopRef.current) return;
-    if (typeof window === "undefined") return;
-    if (pathname === "/" && window.innerWidth >= 1024) {
+    if (initializedDesktopRef.current || typeof window === "undefined") return;
+    if (window.location.pathname === "/" && window.innerWidth >= 1024) {
       initializedDesktopRef.current = true;
       Promise.resolve().then(() => setOpen(true));
     }
-  }, [pathname]);
-
-  useEffect(() => {
-    let active = true;
-    agentApi
-      .listModels()
-      .then((res) => {
-        if (!active || !Array.isArray(res.data) || res.data.length === 0) return;
-        setModels(res.data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -860,6 +841,36 @@ export function AIAssistantProvider({
       };
 
       switch (action.type) {
+        case "DISPLAY_RECOMMENDED_PRODUCTS": {
+          let ids = (action.product_ids || []).map((id) => id.trim()).filter(Boolean);
+          if (ids.length === 0) {
+            const list = messagesRef.current;
+            for (let i = list.length - 1; i >= 0; i--) {
+              const recs = list[i].response?.recommendations;
+              if (recs && recs.length > 0) {
+                ids = recs
+                  .map((r) => r.stock_id || r.commodity_slug || "")
+                  .filter(Boolean);
+                break;
+              }
+            }
+          }
+          const title = (
+            action.title ||
+            action.label ||
+            "Rekomendasi Pilihan AI"
+          ).trim();
+          setAIShowcase(ids.length > 0 ? { productIds: ids, title } : null);
+          setSearchQuery("");
+          setPicksHidden(false);
+          router.push("/buyer");
+          closeDrawerOnMobile();
+          if (!opts?.fromUserClick) {
+            showSnack(title);
+          }
+          break;
+        }
+
         case "OPEN_PRODUCT": {
           const matchedProduct =
             (action.stock_id
@@ -888,6 +899,7 @@ export function AIAssistantProvider({
 
         case "OPEN_SEARCH": {
           const q = (action.query || "").trim();
+          setAIShowcase(null);
           setSearchQuery(q);
           setPicksHidden(false);
           triggerSearchBarHighlight();
@@ -947,6 +959,7 @@ export function AIAssistantProvider({
         }
 
         case "OPEN_HOME": {
+          setAIShowcase(null);
           router.push("/");
           closeDrawerOnMobile();
           showSnack(action.label || "Kembali ke Beranda");
@@ -1120,17 +1133,8 @@ export function AIAssistantProvider({
         return;
       }
 
-      const chosenProvider =
-        ((meta?.model?.key as AgentProvider | undefined) || provider) ===
-        "nvidia"
-          ? "nvidia"
-          : "gemini";
-      const chosenThinkingMode = normalizeModeForProvider(
-        chosenProvider,
-        meta?.effort || thinkingMode
-      );
-      setProvider(chosenProvider);
-      setThinkingMode(chosenThinkingMode);
+      const chosenProvider = DEFAULT_PROVIDER;
+      const chosenThinkingMode = DEFAULT_THINKING_MODE;
 
       const displayPrompt =
         query ||
@@ -1276,7 +1280,6 @@ export function AIAssistantProvider({
               role: "user",
               text: displayPrompt,
               provider: chosenProvider,
-              effort: meta?.effort,
             },
             {
               id: `a-${now + 1}`,
@@ -1309,10 +1312,7 @@ export function AIAssistantProvider({
         effectivePrompt = `${effectivePrompt} (${sourceHints.join(", ")})`;
       }
 
-      // Send up to last 14 finished turns (up to 2200 chars/turn) plus compact structured context
-      // (recommendations & executed UI actions) so multi-turn follow-ups stay naturally connected.
-      const MAX_HISTORY_TURNS = 14;
-      const MAX_HISTORY_CHARS = 2200;
+      // Send bounded recent history plus compact structured context for multi-turn follow-ups.
       const historyPayload: AgentChatTurnAPI[] = messagesRef.current
         .filter((m) => !m.working && !m.error && m.text.trim().length > 0)
         .slice(-MAX_HISTORY_TURNS)
@@ -1329,7 +1329,7 @@ export function AIAssistantProvider({
           const recs = m.response.recommendations ?? [];
           if (recs.length > 0) {
             const recSummary = recs
-              .slice(0, 6)
+              .slice(0, 3)
               .map(
                 (r, idx) =>
                   `#${idx + 1} ${r.commodity || r.commodity_slug || "komoditas"} · ${r.farmer_name} (stock_id=${r.stock_id || "-"}, slug=${r.commodity_slug || "-"}, Rp${r.price_per_kg}/kg, stok ${r.available_stock_kg}kg${r.min_order_kg ? `, min ${r.min_order_kg}kg` : ""})`
@@ -1344,7 +1344,7 @@ export function AIAssistantProvider({
             const itemsNote =
               actItems.length > 0
                 ? ` [${actItems
-                    .slice(0, 8)
+                    .slice(0, 5)
                     .map(
                       (it) =>
                         `${it.commodity || it.commodity_slug || it.stock_id || "item"} ${it.quantity_kg}kg`
@@ -1364,7 +1364,7 @@ export function AIAssistantProvider({
           }
 
           const suffix = `\n[Konteks giliran sebelumnya: ${ctxParts.join(" | ")}]`;
-          const maxBaseLen = Math.max(400, MAX_HISTORY_CHARS - suffix.length);
+          const maxBaseLen = Math.max(200, MAX_HISTORY_CHARS - suffix.length);
           const clippedBase =
             base.length > maxBaseLen
               ? `${base.slice(0, maxBaseLen - 1)}…`
@@ -1381,7 +1381,6 @@ export function AIAssistantProvider({
         role: "user",
         text: displayPrompt,
         provider: chosenProvider,
-        effort: meta?.effort,
         attachments:
           sentAttachments.length > 0 ? [...sentAttachments] : undefined,
       };
@@ -1555,14 +1554,7 @@ export function AIAssistantProvider({
           );
           if (isGuestSession && typeof window !== "undefined") {
             window.localStorage.setItem(GUEST_AI_USED_KEY, "1");
-            try {
-              window.sessionStorage.setItem(
-                GUEST_AI_SESSION_KEY,
-                JSON.stringify(serializeMessagesForDB(updated))
-              );
-            } catch {
-              // Ignore storage quota errors
-            }
+            writeLocalChat(chatStorageKey(null), updated);
           }
           return updated;
         });
@@ -1631,15 +1623,12 @@ export function AIAssistantProvider({
       attachments,
       busy,
       guestUsed,
-      provider,
-      thinkingMode,
       latestRecommendations,
       user,
       cart,
       products,
       addBatchToCart,
       markAICartAdded,
-      serializeMessagesForDB,
       router,
       executeUIAction,
       showSnack,
@@ -1757,6 +1746,7 @@ export function AIAssistantProvider({
 
     setBusy(false);
     setMessages([]);
+    setAIShowcase(null);
     setDraft("");
     setAttachments([]);
     setHoveredStockId(null);
@@ -1764,26 +1754,34 @@ export function AIAssistantProvider({
     setPicksHidden(false);
 
     lastSavedSigRef.current = JSON.stringify({
-      provider,
-      thinking_mode: thinkingMode,
+      provider: DEFAULT_PROVIDER,
+      thinking_mode: DEFAULT_THINKING_MODE,
       messages: [],
     });
+
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(chatStorageKey(user?.user_id));
+      if (!user?.user_id) {
+        window.sessionStorage.removeItem(GUEST_AI_SESSION_KEY);
+      }
+    }
 
     if (user?.user_id) {
       agentApi.resetSession().catch(() => {});
       showSnack("Sesi chat lama dihapus, percakapan dimulai dari nol");
     } else {
-      if (typeof window !== "undefined") {
-        window.sessionStorage.removeItem(GUEST_AI_SESSION_KEY);
-      }
       showSnack("Tampilan chat dibersihkan");
     }
-  }, [provider, thinkingMode, user?.user_id, showSnack]);
+  }, [user?.user_id, showSnack]);
 
   const markMessageRevealed = useCallback((id: string) => {
     setMessages((prev) =>
       prev.map((m) => (m.id === id && m.animateText ? { ...m, animateText: false } : m))
     );
+  }, []);
+
+  const clearAIShowcase = useCallback(() => {
+    setAIShowcase(null);
   }, []);
 
   const dismissPicksHighlight = useCallback(() => {
@@ -1795,45 +1793,70 @@ export function AIAssistantProvider({
     setOpen((v) => !v);
   }, []);
 
+  const value = useMemo<AIAssistantContextValue>(
+    () => ({
+      open,
+      setOpen,
+      toggleOpen,
+      autoNavigate,
+      setAutoNavigate,
+      draft,
+      setDraft,
+      attachments,
+      setAttachments,
+      messages,
+      recommendedPicks,
+      aiShowcase,
+      clearAIShowcase,
+      dismissPicksHighlight,
+      hoveredStockId,
+      setHoveredStockId,
+      recentAICartKeys,
+      aiCartBatchSeq,
+      busy,
+      isGuest,
+      guestLimitReached,
+      searchPulse,
+      clearMessages,
+      markMessageRevealed,
+      confirmOrderMessage,
+      cancelOrderMessage,
+      submitClarificationAnswers,
+      sendPrompt,
+      stopPrompt,
+      executeUIAction,
+    }),
+    [
+      open,
+      toggleOpen,
+      autoNavigate,
+      draft,
+      attachments,
+      messages,
+      recommendedPicks,
+      aiShowcase,
+      clearAIShowcase,
+      dismissPicksHighlight,
+      hoveredStockId,
+      recentAICartKeys,
+      aiCartBatchSeq,
+      busy,
+      isGuest,
+      guestLimitReached,
+      searchPulse,
+      clearMessages,
+      markMessageRevealed,
+      confirmOrderMessage,
+      cancelOrderMessage,
+      submitClarificationAnswers,
+      sendPrompt,
+      stopPrompt,
+      executeUIAction,
+    ]
+  );
+
   return (
-    <AIAssistantContext.Provider
-      value={{
-        open,
-        setOpen,
-        toggleOpen,
-        autoNavigate,
-        setAutoNavigate,
-        models,
-        provider,
-        setProvider,
-        thinkingMode,
-        setThinkingMode,
-        draft,
-        setDraft,
-        attachments,
-        setAttachments,
-        messages,
-        recommendedPicks,
-        dismissPicksHighlight,
-        hoveredStockId,
-        setHoveredStockId,
-        recentAICartKeys,
-        aiCartBatchSeq,
-        busy,
-        isGuest,
-        guestLimitReached,
-        searchPulse,
-        clearMessages,
-        markMessageRevealed,
-        confirmOrderMessage,
-        cancelOrderMessage,
-        submitClarificationAnswers,
-        sendPrompt,
-        stopPrompt,
-        executeUIAction,
-        normalizeModeForProvider,
-      }}
-    >
+    <AIAssistantContext.Provider value={value}>
       {children}
     </AIAssistantContext.Provider>
   );

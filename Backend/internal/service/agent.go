@@ -33,8 +33,9 @@ const (
 	ThinkingModeDeep     = "deep"
 
 	maxAgentToolIterations      = 3
-	maxAgentHistoryTurns        = 14
-	maxAgentHistoryCharsPerTurn = 2200
+	maxAgentHistoryTurns        = 6
+	maxAgentHistoryCharsPerTurn = 800
+	maxAgentHistoryTotalChars   = 3600
 	maxAgentCacheEntries        = 200
 	maxAIBodyBytes         = 4 << 20 // 4 MiB safety guard (thinking models can emit verbose reasoning)
 	provinceWideDistKm     = 500.0   // Search across all West Java sentra while keeping accurate DistKm ranking
@@ -99,11 +100,13 @@ type AgentCartItemAction struct {
 }
 
 // AgentUIAction instructs the Frontend co-pilot to act on the user's behalf
-// (open catalog search with filters, jump straight to a product description page,
-// open a farmer store, open market prices, or batch-add commodities to cart).
+// (display a curated multi-product recommendation grid, open catalog search with filters,
+// jump straight to a product description page, open a farmer store, open market prices, or batch-add to cart).
 type AgentUIAction struct {
-	Type             string                `json:"type"` // OPEN_SEARCH | OPEN_PRODUCT | OPEN_FARMER | OPEN_PRICES | OPEN_CATEGORIES | OPEN_CART | OPEN_HOME | ADD_TO_CART | NONE
+	Type             string                `json:"type"` // DISPLAY_RECOMMENDED_PRODUCTS | OPEN_SEARCH | OPEN_PRODUCT | OPEN_FARMER | OPEN_PRICES | OPEN_CATEGORIES | OPEN_CART | OPEN_HOME | ADD_TO_CART | NONE
 	Label            string                `json:"label,omitempty"`
+	Title            string                `json:"title,omitempty"`
+	ProductIDs       []string              `json:"product_ids,omitempty"`
 	Query            string                `json:"query,omitempty"`
 	Category         string                `json:"category,omitempty"`
 	Grade            string                `json:"grade,omitempty"`
@@ -291,13 +294,13 @@ func (s *AgentService) normalizeProvider(raw string) string {
 	case AgentProviderGemini, "gemma", "gemma4", "gemma-4":
 		return AgentProviderGemini
 	default:
-		return AgentProviderGemini
+		return AgentProviderNvidia
 	}
 }
 
 // normalizeThinkingMode maps user/UI effort labels into each model's officially supported levels:
 // - Gemma 4 26B: strictly "fast" (MINIMAL) or "deep" (HIGH) — no intermediate level.
-// - NVIDIA Nemotron 3.5 VL: "fast" (off), "balanced" (medium_effort), or "deep" (full thinking).
+// - NVIDIA Nemotron 3.5 VL: "fast" (off, default), "balanced" (medium_effort), or "deep" (full thinking).
 func (s *AgentService) normalizeThinkingMode(provider, raw string) string {
 	low := strings.ToLower(strings.TrimSpace(raw))
 	if provider == AgentProviderNvidia {
@@ -309,10 +312,7 @@ func (s *AgentService) normalizeThinkingMode(provider, raw string) string {
 		case ThinkingModeDeep, "mendalam", "high", "max":
 			return ThinkingModeDeep
 		default:
-			if !s.nvidiaCfg.EnableThinking {
-				return ThinkingModeFast
-			}
-			return ThinkingModeBalanced
+			return ThinkingModeFast
 		}
 	}
 
@@ -323,6 +323,35 @@ func (s *AgentService) normalizeThinkingMode(provider, raw string) string {
 	default:
 		return ThinkingModeFast
 	}
+}
+
+// trimHistoryForLLM bounds conversation history sent to any LLM by turn count,
+// per-turn length, and total character budget while preserving newest turns in order.
+func trimHistoryForLLM(history []AgentChatTurn) []AgentChatTurn {
+	if len(history) == 0 {
+		return nil
+	}
+	if len(history) > maxAgentHistoryTurns {
+		history = history[len(history)-maxAgentHistoryTurns:]
+	}
+	kept := make([]AgentChatTurn, 0, len(history))
+	totalChars := 0
+	for i := len(history) - 1; i >= 0; i-- {
+		txt := truncateText(strings.TrimSpace(history[i].Text), maxAgentHistoryCharsPerTurn-3)
+		if txt == "" {
+			continue
+		}
+		// Always keep the newest non-empty turn even if it alone hits the per-turn cap.
+		if len(kept) > 0 && totalChars+len(txt) > maxAgentHistoryTotalChars {
+			break
+		}
+		kept = append(kept, AgentChatTurn{Role: history[i].Role, Text: txt})
+		totalChars += len(txt)
+	}
+	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
+		kept[i], kept[j] = kept[j], kept[i]
+	}
+	return kept
 }
 
 func (s *AgentService) modelNameFor(provider string) string {
@@ -341,7 +370,14 @@ func (s *AgentService) hasKeysFor(provider string) bool {
 
 func (s *AgentService) timeoutForProvider(provider string) time.Duration {
 	if provider == AgentProviderNvidia {
-		return s.nvidiaCfg.Timeout
+		t := s.nvidiaCfg.Timeout
+		if s.hasKeysFor(AgentProviderGemini) {
+			t += 30 * time.Second
+			if t > 75*time.Second {
+				t = 75 * time.Second
+			}
+		}
+		return t
 	}
 	t := s.geminiCfg.Timeout
 	if s.hasCloudflareConfig() {
@@ -550,8 +586,9 @@ func (s *AgentService) RunFarmerMarketing(ctx context.Context, in FarmerMarketin
 		return &cached, nil
 	}
 
-	// If no API key is configured for the chosen provider, run deterministic SQL fallback immediately.
-	if !s.hasKeysFor(provider) {
+	// If no API key is configured for the chosen provider (and no cross-provider failover applies), run SQL fallback.
+	canFailoverToGemma := provider == AgentProviderNvidia && s.hasKeysFor(AgentProviderGemini)
+	if !s.hasKeysFor(provider) && !canFailoverToGemma {
 		resp, err := s.fallbackFarmerMarketing(ctx, in, provider)
 		if err != nil {
 			return nil, err
@@ -570,7 +607,26 @@ func (s *AgentService) RunFarmerMarketing(ctx context.Context, in FarmerMarketin
 		err  error
 	)
 	if provider == AgentProviderNvidia {
-		resp, err = s.runNvidiaFarmerMarketing(runCtx, in)
+		if s.hasKeysFor(AgentProviderNvidia) {
+			nvBudget := s.nvidiaCfg.Timeout
+			if canFailoverToGemma && nvBudget > 30*time.Second {
+				nvBudget = 30 * time.Second
+			}
+			nvCtx, nvCancel := tierSubContext(runCtx, nvBudget)
+			resp, err = s.runNvidiaFarmerMarketing(nvCtx, in)
+			nvCancel()
+		}
+		if (resp == nil || err != nil) && canFailoverToGemma {
+			s.logger.Warn("nvidia nemotron failed or exhausted, failing over to gemma engine", "flow", "farmer_marketing", "error", err)
+			fbIn := in
+			fbIn.Provider = AgentProviderGemini
+			fbIn.ThinkingMode = s.normalizeThinkingMode(AgentProviderGemini, in.ThinkingMode)
+			resp, err = s.runGemmaEngineFarmerMarketing(runCtx, fbIn)
+			if err == nil && resp != nil {
+				provider = AgentProviderGemini
+				thinkingMode = fbIn.ThinkingMode
+			}
+		}
 	} else {
 		resp, err = s.runGemmaEngineFarmerMarketing(runCtx, in)
 	}
@@ -648,14 +704,10 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 	}
 
 	var histSig strings.Builder
-	startHist := 0
-	if len(in.History) > 8 {
-		startHist = len(in.History) - 8
-	}
-	for _, h := range in.History[startHist:] {
+	for _, h := range trimHistoryForLLM(in.History) {
 		histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Role)))
 		histSig.WriteString(":")
-		histSig.WriteString(strings.ToLower(strings.TrimSpace(truncateText(h.Text, 800))))
+		histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Text)))
 		histSig.WriteString(";")
 	}
 
@@ -677,7 +729,8 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 		return &cached, nil
 	}
 
-	if !s.hasKeysFor(provider) {
+	canFailoverToGemma := provider == AgentProviderNvidia && s.hasKeysFor(AgentProviderGemini)
+	if !s.hasKeysFor(provider) && !canFailoverToGemma {
 		emitAgentStep(ctx, "Menjalankan pencarian cepat langsung ke database PostgreSQL...")
 		resp, err := s.fallbackBuyerSourcing(ctx, in, provider)
 		if err != nil {
@@ -702,7 +755,9 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 	case ThinkingModeDeep:
 		modeLabel = "Mendalam"
 	}
-	emitAgentStep(ctx, fmt.Sprintf("Mengirim ke %s (mode %s) untuk memilih tool database...", engineLabel, modeLabel))
+	if s.hasKeysFor(provider) {
+		emitAgentStep(ctx, fmt.Sprintf("Mengirim ke %s (mode %s) untuk memilih tool database...", engineLabel, modeLabel))
+	}
 
 	runCtx, cancel := context.WithTimeout(ctx, s.timeoutForProvider(provider))
 	defer cancel()
@@ -712,7 +767,27 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 		err  error
 	)
 	if provider == AgentProviderNvidia {
-		resp, err = s.runNvidiaBuyerSourcing(runCtx, in)
+		if s.hasKeysFor(AgentProviderNvidia) {
+			nvBudget := s.nvidiaCfg.Timeout
+			if canFailoverToGemma && nvBudget > 30*time.Second {
+				nvBudget = 30 * time.Second
+			}
+			nvCtx, nvCancel := tierSubContext(runCtx, nvBudget)
+			resp, err = s.runNvidiaBuyerSourcing(nvCtx, in)
+			nvCancel()
+		}
+		if (resp == nil || err != nil) && canFailoverToGemma {
+			s.logger.Warn("nvidia nemotron failed or exhausted, failing over to gemma engine", "flow", "buyer_sourcing", "error", err)
+			emitAgentStep(ctx, "Token/kuota Nemotron sedang habis, otomatis beralih ke Gemma 4 26B...")
+			fbIn := in
+			fbIn.Provider = AgentProviderGemini
+			fbIn.ThinkingMode = s.normalizeThinkingMode(AgentProviderGemini, in.ThinkingMode)
+			resp, err = s.runGemmaEngineBuyerSourcing(runCtx, fbIn)
+			if err == nil && resp != nil {
+				provider = AgentProviderGemini
+				thinkingMode = fbIn.ThinkingMode
+			}
+		}
 	} else {
 		resp, err = s.runGemmaEngineBuyerSourcing(runCtx, in)
 	}
@@ -1985,10 +2060,14 @@ ATURAN KECERDASAN & KEJUJURAN:
    - Untuk belanja banyak komoditas dengan jumlah per item & budget total ("30 kg tomat, 20 kg cabai rawit, 50 kg beras, total maksimal 2 juta"): WAJIB panggil calculate_shopping_basket. WAJIB kutip angka **effective_kg** dan **subtotal_rp** PERSIS dari tool (tool sudah mematuhi min_order_kg tiap petani agar 100% sinkron dengan Keranjang Belanja!). Jangan pernah melaporkan berat di bawah min_order_kg. Jika adjusted_to_min_order=true, jelaskan transparan ke user. Jika within_budget=false, katakan JUJUR berapa kekurangan budgetnya atau sesuaikan item/jumlah agar masuk budget.
 4. **Nggak Ada Hasil Sesuai Budget:** Jika matched kosong (within_criteria_count == 0), katakan JUJUR tidak ada stok sesuai batas harga tersebut, JANGAN mengarang petani, kosongkan recommendations ([]), dan tawarkan opsi harga terdekat dari field nearest_above_budget.
 5. **Kejujuran Data Pengiriman (Anti-Halusinasi):** Data database HANYA berisi stok, harga, lokasi asal, dan jadwal panen (harvest_label). Kamu TIDAK punya data jadwal kurir real-time atau jaminan jam tiba. JANGAN PERNAH menjanjikan barang "pasti sampai Jumat pagi" atau jam tertentu — jelaskan jujur dan sarankan konfirmasi lewat Chat petani atau Checkout.
-6. **Konfirmasi Sebelum Pesan (Order Safety):**
+6. **Konfirmasi Sebelum Pesan & Co-Browsing Sinkron dengan Intent:**
+   - **Pertanyaan Konsultatif / Eksploratif:** Jika user bertanya secara konsultatif atau eksploratif (misal ide bahan booth jus, rekomendasi menu katering, saran komoditas), **jawab dulu pertanyaannya secara singkat dalam 1–2 kalimat** sebelum menampilkan daftar rekomendasi produk.
+   - **Tool display_recommended_products(product_ids, title) (WAJIB untuk Multi-Rekomendasi / Eksploratif):** Saat memberi beberapa rekomendasi sekaligus atau menjawab prompt eksploratif, **WAJIB panggil tool display_recommended_products** dengan product_ids berisi stock_id berurutan (#1..#N) PERSIS dari hasil DB dan title dinamis yang ringkas (contoh: "Rekomendasi AI: Bahan Booth Jus"). **DILARANG** memanggil OPEN_PRODUCT atau memfilter layar ke 1 produk saja saat prompt masih eksploratif.
+   - **Produk Spesifik / Follow-up:** Hanya gunakan control_marketplace_ui dengan action="OPEN_PRODUCT" jika user secara eksplisit memilih 1 item spesifik (misal klik "Lihat #4" atau mengetik "bukain Alpukat Mentega").
+   - Gunakan OPEN_SEARCH hanya jika user eksplisit meminta membuka pencarian/filter katalog umum.
    - Jika user meminta memesan/order ("pesenin 100 kg dari Teh Sari sekarang", "order sekarang"): JANGAN langsung membuat order atau mengeksekusi transaksi! Gunakan ui_action.type="CONFIRM_ORDER", tampilkan ringkasan lengkap (item, petani, kg × harga/kg = subtotal, jelaskan **belum termasuk ongkir**), dan minta konfirmasi user dulu.
    - Hanya gunakan ui_action.type="ADD_TO_CART" jika user secara eksplisit meminta memasukkan ke keranjang ("masukan keranjang"/"kereanjang") atau sudah mengonfirmasi ringkasan sebelumnya.
-   - Untuk browsing/bandingkan 2-3 kandidat gunakan OPEN_SEARCH; untuk 1 produk gunakan OPEN_PRODUCT; untuk klarifikasi/penolakan/tidak ada hasil gunakan NONE.
+   - Untuk klarifikasi/penolakan/tidak ada hasil gunakan NONE.
 7. **EFISIENSI TOOL (ANTI-LOOP & ANTI-TIMEOUT):** Selalu cek daftar **"Komoditas aktif di katalog"** pada pesan user sebelum memanggil tool! JANGAN memanggil search_farmers_db untuk bahan yang TIDAK ada di katalog (misal daging sapi, bawang putih, lengkuas, serai bila tidak tercantum) dan JANGAN pernah mengulang panggilan tool yang sama dua kali. Untuk permintaan banyak bahan / resep sekaligus (misal bumbu rendang / katering / "semuanya yang kamu sarankan"), panggil **calculate_shopping_basket SEKALI** saja untuk komoditas yang tersedia di katalog, lalu langsung susun jawaban akhir JSON dan sampaikan dengan jujur bahan mana yang belum dijual di AgriLink.
 8. Tulis field "reply" sebagai jawaban percakapan natural 2–3 paragraf pendek / poin markdown ringan (**tebal** untuk nama petani, harga, subtotal) dan akhiri dengan ajakan langkah berikutnya.`
 
@@ -2265,8 +2344,27 @@ func (s *AgentService) runGeminiBuyerSourcingWithModel(ctx context.Context, in B
 			},
 		},
 		{
+			Name:        "display_recommended_products",
+			Description: "Menampilkan daftar beberapa produk rekomendasi AI sekaligus dalam satu grid di layar utama marketplace dengan judul dinamis dan badge Pilihan AI #1 s/d #N. WAJIB dipakai untuk prompt eksploratif/konsultatif atau saat merekomendasikan beberapa produk sekaligus (menggantikan OPEN_SEARCH/OPEN_PRODUCT).",
+			Parameters: map[string]any{
+				"type": "OBJECT",
+				"properties": map[string]any{
+					"product_ids": map[string]any{
+						"type":        "ARRAY",
+						"description": "Daftar stock_id PERSIS dari tool DB secara berurutan (#1..#N)",
+						"items":       map[string]any{"type": "STRING"},
+					},
+					"title": map[string]any{
+						"type":        "STRING",
+						"description": "Judul dinamis grid rekomendasi (contoh: Rekomendasi AI: Bahan Booth Jus)",
+					},
+				},
+				"required": []string{"product_ids", "title"},
+			},
+		},
+		{
 			Name:        "control_marketplace_ui",
-			Description: "Menggerakkan layar aplikasi AgriLink secara langsung: OPEN_SEARCH, OPEN_PRODUCT, OPEN_FARMER, OPEN_PRICES, OPEN_CATEGORIES, OPEN_CART, OPEN_HOME, CONFIRM_ORDER (minta konfirmasi pesanan sebelum eksekusi), ADD_TO_CART (hanya jika user eksplisit minta masukkan keranjang), atau NONE.",
+			Description: "Menggerakkan layar aplikasi AgriLink secara langsung: OPEN_SEARCH (hanya bila user minta cari/filter katalog umum), OPEN_PRODUCT (hanya bila user eksplisit pilih 1 produk spesifik), OPEN_FARMER, OPEN_PRICES, OPEN_CATEGORIES, OPEN_CART, OPEN_HOME, CONFIRM_ORDER (minta konfirmasi pesanan sebelum eksekusi), ADD_TO_CART (hanya jika user eksplisit minta masukkan keranjang), atau NONE.",
 			Parameters: map[string]any{
 				"type": "OBJECT",
 				"properties": map[string]any{
@@ -2332,6 +2430,8 @@ func (s *AgentService) runGeminiBuyerSourcingWithModel(ctx context.Context, in B
 				"properties": map[string]any{
 					"type":           map[string]any{"type": "STRING"},
 					"label":          map[string]any{"type": "STRING"},
+					"title":          map[string]any{"type": "STRING"},
+					"product_ids":    map[string]any{"type": "ARRAY", "items": map[string]any{"type": "STRING"}},
 					"query":          map[string]any{"type": "STRING"},
 					"category":       map[string]any{"type": "STRING"},
 					"grade":          map[string]any{"type": "STRING"},
@@ -2422,33 +2522,24 @@ func (s *AgentService) executeGeminiLoop(
 	buyerLat, buyerLng float64,
 ) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, string, error) {
 	contents := make([]geminiContent, 0, maxAgentHistoryTurns+2)
-	// Prepend up to last 14 turns of conversation history with strict user/model alternation for Gemini/Gemma.
-	if len(history) > 0 {
-		start := 0
-		if len(history) > maxAgentHistoryTurns {
-			start = len(history) - maxAgentHistoryTurns
+	// Prepend bounded conversation history with strict user/model alternation for Gemini/Gemma.
+	for _, turn := range trimHistoryForLLM(history) {
+		txt := turn.Text
+		role := "user"
+		if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
+			role = "model"
 		}
-		for _, turn := range history[start:] {
-			txt := truncateText(turn.Text, maxAgentHistoryCharsPerTurn)
-			if txt == "" {
-				continue
-			}
-			role := "user"
-			if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
-				role = "model"
-			}
-			if len(contents) == 0 && role != "user" {
-				continue
-			}
-			if len(contents) > 0 && contents[len(contents)-1].Role == role {
-				contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, geminiPart{Text: txt})
-				continue
-			}
-			contents = append(contents, geminiContent{
-				Role:  role,
-				Parts: []geminiPart{{Text: txt}},
-			})
+		if len(contents) == 0 && role != "user" {
+			continue
 		}
+		if len(contents) > 0 && contents[len(contents)-1].Role == role {
+			contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, geminiPart{Text: txt})
+			continue
+		}
+		contents = append(contents, geminiContent{
+			Role:  role,
+			Parts: []geminiPart{{Text: txt}},
+		})
 	}
 	if len(contents) > 0 && contents[len(contents)-1].Role == "user" {
 		contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, userParts...)
@@ -2771,6 +2862,27 @@ func (s *AgentService) dispatchTool(ctx context.Context, name string, args map[s
 		vol := floatArg(args, "volume_kg")
 		res := s.toolGetBuyerSegments(ctx, comm, vol)
 		return fmt.Sprintf("Menganalisis segmen pembeli bisnis potensial untuk %s (%.0f kg)", res.Commodity, res.VolumeKg), res
+	case "display_recommended_products":
+		ids := stringSliceArg(args, "product_ids")
+		title := firstNonEmpty(strings.TrimSpace(stringArg(args, "title")), "Rekomendasi Pilihan AI")
+		act := &AgentUIAction{
+			Type:       "DISPLAY_RECOMMENDED_PRODUCTS",
+			Title:      title,
+			Label:      title,
+			ProductIDs: ids,
+		}
+		if seenOffers != nil && len(*seenOffers) > 0 {
+			groundUIAction(act, nil, *seenOffers)
+		}
+		if capturedAction != nil {
+			*capturedAction = act
+		}
+		return fmt.Sprintf("Menampilkan rekomendasi di layar: %s", act.Label), map[string]any{
+			"status": "executed",
+			"action": act.Type,
+			"title":  act.Title,
+			"count":  len(act.ProductIDs),
+		}
 	case "control_marketplace_ui":
 		act := parseUIActionFromArgs(args)
 		if act != nil {
@@ -3202,6 +3314,8 @@ func sanitizeClarifications(raw []AgentClarificationQuestion) []AgentClarificati
 
 func normalizeUIActionType(raw string) string {
 	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "DISPLAY_RECOMMENDED_PRODUCTS", "DISPLAY_RECOMMENDED", "SHOW_RECOMMENDED_PRODUCTS":
+		return "DISPLAY_RECOMMENDED_PRODUCTS"
 	case "OPEN_SEARCH", "SEARCH", "FILTER_CATALOG":
 		return "OPEN_SEARCH"
 	case "OPEN_PRODUCT", "PRODUCT_DETAIL", "OPEN_DETAIL", "SHOW_PRODUCT":
@@ -3236,6 +3350,8 @@ func parseUIActionFromArgs(args map[string]any) *AgentUIAction {
 	act := &AgentUIAction{
 		Type:          actType,
 		Label:         stringArg(args, "label"),
+		Title:         stringArg(args, "title"),
+		ProductIDs:    stringSliceArg(args, "product_ids"),
 		Query:         stringArg(args, "query"),
 		Category:      strings.ToUpper(stringArg(args, "category")),
 		Grade:         strings.ToUpper(stringArg(args, "grade")),
@@ -3347,6 +3463,40 @@ func groundUIAction(act *AgentUIAction, recs []AgentRecommendation, seenOffers [
 	}
 
 	switch act.Type {
+	case "DISPLAY_RECOMMENDED_PRODUCTS":
+		grounded := make([]string, 0, len(act.ProductIDs))
+		seen := make(map[string]struct{}, len(act.ProductIDs))
+		for _, rawID := range act.ProductIDs {
+			id := strings.TrimSpace(rawID)
+			if id == "" {
+				continue
+			}
+			resolved := id
+			if match, ok := findOffer(id, "", id, false); ok {
+				resolved = firstNonEmpty(match.StockID, match.CommoditySlug, id)
+			}
+			if _, dup := seen[resolved]; dup {
+				continue
+			}
+			seen[resolved] = struct{}{}
+			grounded = append(grounded, resolved)
+		}
+		if len(grounded) == 0 && len(recs) > 0 {
+			for _, r := range recs {
+				id := firstNonEmpty(r.StockID, r.CommoditySlug)
+				if id == "" {
+					continue
+				}
+				if _, dup := seen[id]; dup {
+					continue
+				}
+				seen[id] = struct{}{}
+				grounded = append(grounded, id)
+			}
+		}
+		act.ProductIDs = grounded
+		act.Title = firstNonEmpty(strings.TrimSpace(act.Title), strings.TrimSpace(act.Label), "Rekomendasi Pilihan AI")
+		act.Label = firstNonEmpty(strings.TrimSpace(act.Label), act.Title)
 	case "OPEN_PRODUCT":
 		if match, ok := findOffer(act.StockID, act.FarmerID, act.CommoditySlug, true); ok {
 			act.StockID = match.StockID
@@ -3451,6 +3601,8 @@ func describeUIAction(act *AgentUIAction) string {
 		return ""
 	}
 	switch act.Type {
+	case "DISPLAY_RECOMMENDED_PRODUCTS":
+		return firstNonEmpty(act.Title, "Menampilkan rekomendasi produk pilihan AI")
 	case "OPEN_PRODUCT":
 		return "Membuka halaman deskripsi produk"
 	case "OPEN_SEARCH":
@@ -3534,6 +3686,10 @@ func finalizeBuyerUIActionWithAllocs(
 				chosen = cartAct
 			}
 		}
+	}
+	// Never hijack multi-recommendation or exploratory prompts to a single product page.
+	if chosen.Type == "OPEN_PRODUCT" && len(recs) >= 2 && !promptWantsSpecificProduct(strings.ToLower(in.Prompt)) {
+		chosen = buildDisplayRecommendedAction(recs, firstNonEmpty(chosen.Title, "Rekomendasi Pilihan AI"))
 	}
 	groundUIAction(chosen, recs, seenOffers)
 	if chosen.Type == "" {
@@ -3851,6 +4007,84 @@ func buildBatchCartAction(recs []AgentRecommendation, requestedKg float64) *Agen
 	}
 }
 
+func stringSliceArg(args map[string]any, key string) []string {
+	rawList, ok := args[key].([]any)
+	if !ok || len(rawList) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(rawList))
+	seen := make(map[string]struct{}, len(rawList))
+	for _, item := range rawList {
+		s, ok := item.(string)
+		if !ok {
+			continue
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if _, dup := seen[s]; dup {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
+func promptWantsSpecificProduct(low string) bool {
+	for _, w := range []string{
+		"detail", "deskripsi", "spesifikasi", "halaman barang", "halaman produk",
+		"bukain", "buka barang", "buka produk", "lihat #", "lihat produk",
+		"lihat barang", "pilihan #", "nomor #", "no. #", "tampilkan produk",
+		"tampilkan barang", "tunjukin barang", "tunjukin produk",
+	} {
+		if strings.Contains(low, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func isExploratoryPrompt(low string) bool {
+	for _, w := range []string{
+		"rekomendasi", "saran", "cocok", "ide ", "apa aja", "apa saja",
+		"untuk usaha", "buat usaha", "untuk jualan", "buat jualan",
+		"booth", "menu ", "bahan ",
+	} {
+		if strings.Contains(low, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func buildDisplayRecommendedAction(recs []AgentRecommendation, title string) *AgentUIAction {
+	ids := make([]string, 0, len(recs))
+	seen := make(map[string]struct{}, len(recs))
+	for _, r := range recs {
+		id := firstNonEmpty(r.StockID, r.CommoditySlug)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	t := firstNonEmpty(strings.TrimSpace(title), "Rekomendasi Pilihan AI")
+	return &AgentUIAction{
+		Type:       "DISPLAY_RECOMMENDED_PRODUCTS",
+		Title:      t,
+		Label:      t,
+		ProductIDs: ids,
+	}
+}
+
 func inferBuyerUIAction(
 	in BuyerSourcingInput,
 	recs []AgentRecommendation,
@@ -3899,9 +4133,10 @@ func inferBuyerUIAction(
 		}
 	}
 
-	// 3. Explicit product description/detail intent
-	wantsDetail := containsAny("detail", "deskripsi", "spesifikasi", "halaman barang", "halaman produk", "bukain barang", "buka barang", "bukain produk", "buka produk", "lihat barang", "lihat produk", "tampilkan produk", "tampilkan barang", "tunjukin barang", "tunjukin produk")
+	// 3. Explicit product description/detail intent (never hijack exploratory multi-rec prompts)
+	wantsDetail := promptWantsSpecificProduct(low) && !containsAny("pencarian", "katalog", "rekomendasi")
 	wantsSearch := containsAny("search", "pencarian", "katalog", "daftar", "bandingkan", "semua ", "filter")
+	exploratory := isExploratoryPrompt(low)
 
 	if wantsDetail && len(recs) > 0 {
 		return &AgentUIAction{
@@ -3913,8 +4148,19 @@ func inferBuyerUIAction(
 		}
 	}
 
-	// 4. Single exact recommendation (not explicitly asking for search list) -> open its product description page!
-	if len(recs) == 1 && !wantsSearch {
+	// 4. Exploratory or multi-recommendation prompts render all picks in one curated grid.
+	if !wantsSearch && (len(recs) >= 2 || (len(recs) >= 1 && exploratory)) {
+		title := "Rekomendasi Pilihan AI"
+		if hint := strings.TrimSpace(firstNonEmpty(commodityHint, in.Commodity)); hint != "" && !strings.Contains(hint, ",") {
+			title = "Rekomendasi AI: " + hint
+		}
+		if act := buildDisplayRecommendedAction(recs, title); act != nil {
+			return act
+		}
+	}
+
+	// 5. Single exact non-exploratory recommendation -> open its product description page.
+	if len(recs) == 1 && !wantsSearch && !exploratory {
 		return &AgentUIAction{
 			Type:          "OPEN_PRODUCT",
 			StockID:       recs[0].StockID,

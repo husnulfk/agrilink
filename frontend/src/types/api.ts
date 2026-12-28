@@ -607,6 +607,7 @@ export interface AgentMarketingBundleAPI {
 }
 
 export type AgentUIActionType =
+  | "DISPLAY_RECOMMENDED_PRODUCTS"
   | "OPEN_SEARCH"
   | "OPEN_PRODUCT"
   | "OPEN_FARMER"
@@ -671,6 +672,8 @@ export interface AgentCartItemActionAPI {
 export interface AgentUIActionAPI {
   type: AgentUIActionType | string;
   label?: string;
+  title?: string;
+  product_ids?: string[];
   query?: string;
   category?: string;
   grade?: string;

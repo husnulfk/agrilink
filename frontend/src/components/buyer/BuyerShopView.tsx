@@ -16,6 +16,7 @@ interface BuyerShopViewProps {
   searchSuggestion: string | null;
   combinedFilters: ProductFilterState;
   totalCount: number;
+  allProducts?: MarketplaceProduct[];
   visibleProducts: MarketplaceProduct[];
   onFilterChange: (next: Partial<ProductFilterState>) => void;
   onResetFilters: () => void;
@@ -31,6 +32,7 @@ export function BuyerShopView({
   searchSuggestion,
   combinedFilters,
   totalCount,
+  allProducts,
   visibleProducts,
   onFilterChange,
   onResetFilters,
@@ -40,16 +42,43 @@ export function BuyerShopView({
 }: BuyerShopViewProps) {
   const {
     recommendedPicks,
+    aiShowcase,
+    clearAIShowcase,
     dismissPicksHighlight,
     hoveredStockId,
     setHoveredStockId,
   } = useAIAssistant();
 
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const isShowcaseActive = Boolean(aiShowcase && aiShowcase.productIds.length > 0);
 
-  // Map AI recommendations to rank 1..3 and pin matched products to the top of the catalog grid
+  // Build ordered product grid + rank badges (#1..#N) for either curated AI showcase or pinned catalog search
   const { orderedProducts, rankByKey, pinnedCount } = useMemo(() => {
     const rankMap = new Map<string, number>();
+
+    if (aiShowcase && aiShowcase.productIds.length > 0) {
+      const pool = allProducts && allProducts.length > 0 ? allProducts : visibleProducts;
+      const curated: MarketplaceProduct[] = [];
+      const seenKeys = new Set<string>();
+      for (const rawId of aiShowcase.productIds) {
+        const match =
+          pool.find((p) => p.stockId === rawId) ||
+          pool.find((p) => p.slug === rawId);
+        if (!match) continue;
+        const key = match.stockId || match.slug;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const rank = curated.length + 1;
+        rankMap.set(key, rank);
+        curated.push(match);
+      }
+      return {
+        orderedProducts: curated,
+        rankByKey: rankMap,
+        pinnedCount: curated.length,
+      };
+    }
+
     if (!recommendedPicks.length) {
       return { orderedProducts: visibleProducts, rankByKey: rankMap, pinnedCount: 0 };
     }
@@ -91,7 +120,14 @@ export function BuyerShopView({
       rankByKey: rankMap,
       pinnedCount: pinned.length,
     };
-  }, [visibleProducts, recommendedPicks]);
+  }, [aiShowcase, allProducts, visibleProducts, recommendedPicks]);
+
+  const effectiveHeading = isShowcaseActive
+    ? aiShowcase!.title
+    : shopHeading;
+  const effectiveSubtitle = isShowcaseActive
+    ? `Menampilkan ${orderedProducts.length} produk rekomendasi AI sesuai kebutuhanmu`
+    : `Ada ${visibleProducts.length} dari ${totalCount} hasil panen petani Jabar buat kamu`;
 
   // Smoothly scroll matching product card into view when user hovers a candidate in the right AI panel
   useEffect(() => {
@@ -129,9 +165,9 @@ export function BuyerShopView({
       </div>
 
       <div>
-        <h1 className="m3-page-title">{shopHeading}</h1>
+        <h1 className="m3-page-title">{effectiveHeading}</h1>
         <p className="m3-page-subtitle">
-          Ada {visibleProducts.length} dari {totalCount} hasil panen petani Jabar buat kamu
+          {effectiveSubtitle}
         </p>
         {activeQuery && searchSuggestion ? (
           <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-sm">
@@ -168,17 +204,31 @@ export function BuyerShopView({
           <div className="flex items-center gap-2 min-w-0 text-xs sm:text-[13px] font-display font-bold">
             <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="truncate">
-              {pinnedCount} kandidat pilihan AI disematkan di atas — arahkan kursor atau ketik &ldquo;bukain #1/#2/#3&rdquo; di chat
+              {isShowcaseActive
+                ? `${pinnedCount} produk pilihan AI ditampilkan berurutan — klik kartu atau ketik "lihat #1..#${pinnedCount}" di chat`
+                : `${pinnedCount} kandidat pilihan AI disematkan di atas — arahkan kursor atau ketik "bukain #1/#2/#3" di chat`}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={dismissPicksHighlight}
-            aria-label="Tutup sorotan pilihan AI"
-            className="w-7 h-7 rounded-full border-none bg-transparent inline-flex items-center justify-center cursor-pointer shrink-0 text-current opacity-75 hover:opacity-100"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
+          {isShowcaseActive ? (
+            <button
+              type="button"
+              onClick={clearAIShowcase}
+              className="m3-btn m3-btn-tonal m3-btn-sm shrink-0"
+              style={{ minHeight: 28, padding: "0 10px", fontSize: 11 }}
+            >
+              <span>Lihat Semua Katalog</span>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={dismissPicksHighlight}
+              aria-label="Tutup sorotan pilihan AI"
+              className="w-7 h-7 rounded-full border-none bg-transparent inline-flex items-center justify-center cursor-pointer shrink-0 text-current opacity-75 hover:opacity-100"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       ) : null}
 

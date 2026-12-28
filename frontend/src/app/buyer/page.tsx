@@ -8,6 +8,7 @@ import { BuyerFarmerProfileView } from "@/components/buyer/BuyerFarmerProfileVie
 import { BuyerProductDetailView } from "@/components/buyer/BuyerProductDetailView";
 import { BuyerShopView } from "@/components/buyer/BuyerShopView";
 import { addDaysISO } from "@/components/StatusBadges";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -35,6 +36,7 @@ const DELIVERY_SLOTS = BUYER_DELIVERY_SLOTS;
 
 function BuyerMarketplaceContent() {
   const { user, login } = useAuth();
+  const { clearAIShowcase } = useAIAssistant();
   const { showSnack } = useTheme();
   const {
     products,
@@ -219,11 +221,13 @@ function BuyerMarketplaceContent() {
   );
 
   const applySuggestedQuery = (term: string) => {
+    clearAIShowcase();
     setSearchQuery(term);
     router.replace(`/buyer?q=${encodeURIComponent(term)}`, { scroll: false });
   };
 
   const handleFilterChange = (next: Partial<ProductFilterState>) => {
+    clearAIShowcase();
     if (next.query !== undefined) setSearchQuery(next.query);
     setFilters((prev) => ({
       fCat: next.fCat ?? prev.fCat, fGrade: next.fGrade ?? prev.fGrade,
@@ -445,6 +449,7 @@ function BuyerMarketplaceContent() {
     }
   };
   const handleResetEverything = () => {
+    clearAIShowcase();
     setSearchQuery("");
     handleResetFilters();
     if (searchParams.toString()) {
@@ -470,6 +475,7 @@ function BuyerMarketplaceContent() {
       searchSuggestion={searchSuggestion}
       combinedFilters={combinedFilters}
       totalCount={products.length}
+      allProducts={products}
       visibleProducts={visibleProducts}
       onFilterChange={handleFilterChange}
       onResetFilters={handleResetAllShopFilters}

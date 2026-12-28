@@ -353,6 +353,7 @@ func TestAgentService_NvidiaNemotronParallelToolsAndThinking(t *testing.T) {
 
 	res, err := svc.RunFarmerMarketing(context.Background(), FarmerMarketingInput{
 		Provider:     AgentProviderNvidia,
+		ThinkingMode: ThinkingModeBalanced,
 		FarmerName:   "Kang Asep",
 		Commodity:    "Cabai Merah Keriting",
 		VolumeKg:     150,
@@ -1846,11 +1847,8 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 		t.Fatalf("expected explicit filters to be rendered when set, got:\n%s", filteredTxt)
 	}
 
-	// Build 10 alternating turns (> old 6-turn limit) with a 1,400-char assistant turn (> old 600-char limit).
+	// Build 10 alternating turns (> maxAgentHistoryTurns=6) with a long assistant turn (> maxAgentHistoryCharsPerTurn=800).
 	longBody := strings.Repeat("Daftar bahan rendang lengkap dengan harga petani. ", 26) + "MARKER_AT_1350_CHARS"
-	if len(longBody) < 1300 || len(longBody) > maxAgentHistoryCharsPerTurn {
-		t.Fatalf("test setup error: unexpected longBody len %d", len(longBody))
-	}
 	tenTurns := []AgentChatTurn{
 		{Role: "user", Text: "TURN_1_START cari bahan rendang budget 2 juta"},
 		{Role: "assistant", Text: longBody},
@@ -1864,10 +1862,10 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 		{Role: "assistant", Text: "Total keranjang sekarang Rp1.740.000 belum ongkir."},
 	}
 
-	// 2. Verify executeGeminiLoop preserves all 10 turns & >600-char content intact.
+	// 2. Verify executeGeminiLoop enforces bounded history (last 6 turns + 1 current).
 	var geminiCalls atomic.Int32
 	var phase1ContentsCount, phase2ContentsCount int
-	var geminiSawTurn1, geminiSawLongMarker bool
+	var geminiSawTurn1, geminiSawLatest bool
 	geminiMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := geminiCalls.Add(1)
 		var req struct {
@@ -1881,8 +1879,8 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 			if strings.Contains(s, "TURN_1_START") {
 				geminiSawTurn1 = true
 			}
-			if strings.Contains(s, "MARKER_AT_1350_CHARS") {
-				geminiSawLongMarker = true
+			if strings.Contains(s, "Total keranjang sekarang") {
+				geminiSawLatest = true
 			}
 		} else if n == 2 {
 			phase2ContentsCount = len(req.Contents)
@@ -1929,18 +1927,18 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("executeGeminiLoop failed: %v", err)
 	}
-	if phase1ContentsCount != 11 {
-		t.Fatalf("expected 11 phase-1 contents (10 history + 1 current), got %d", phase1ContentsCount)
+	if phase1ContentsCount != maxAgentHistoryTurns+1 {
+		t.Fatalf("expected %d phase-1 contents (%d history + 1 current), got %d", maxAgentHistoryTurns+1, maxAgentHistoryTurns, phase1ContentsCount)
 	}
-	if phase2ContentsCount != 13 {
-		t.Fatalf("expected 13 phase-2 contents (11 + phase-1 model + phase-2 json prompt), got %d", phase2ContentsCount)
+	if phase2ContentsCount != maxAgentHistoryTurns+3 {
+		t.Fatalf("expected %d phase-2 contents (%d + phase-1 model + phase-2 json prompt), got %d", maxAgentHistoryTurns+3, maxAgentHistoryTurns+1, phase2ContentsCount)
 	}
-	if !geminiSawTurn1 || !geminiSawLongMarker {
-		t.Fatalf("expected Gemini loop to preserve Turn 1 (%v) and 1350-char marker (%v)", geminiSawTurn1, geminiSawLongMarker)
+	if geminiSawTurn1 || !geminiSawLatest {
+		t.Fatalf("expected Gemini loop to drop old Turn 1 (%v) and keep latest turn (%v)", geminiSawTurn1, geminiSawLatest)
 	}
 
-	// 3. Verify appendOpenAIHistoryMessages (used by NVIDIA & Cloudflare) skips leading assistant,
-	// merges consecutive same-role turns, preserves >6 turns, and keeps >600-char text intact.
+	// 3. Verify appendOpenAIHistoryMessages (used by NVIDIA & Cloudflare) bounds turns, skips leading assistant,
+	// and merges consecutive same-role turns while keeping strict user/assistant alternation.
 	noisyHistory := append([]AgentChatTurn{
 		{Role: "assistant", Text: "ORPHAN_LEADING_ASSISTANT"},
 	}, tenTurns...)
@@ -1949,8 +1947,9 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 	msgs := []nvidiaChatMessage{{Role: "system", Content: "sys"}}
 	msgs = appendOpenAIHistoryMessages(msgs, noisyHistory, "kurangin dagingnya jadi 5 kg")
 
-	if len(msgs) != 12 { // system + 10 alternating history turns + 1 current user turn
-		t.Fatalf("expected 12 alternating OpenAI messages, got %d", len(msgs))
+	// Last 6 turns start with assistant -> leading assistant skipped, leaving 4 turns (u,a,u,a merged) + 1 current user = 6 incl system.
+	if len(msgs) != 6 {
+		t.Fatalf("expected 6 alternating OpenAI messages (sys + 4 bounded history + current user), got %d", len(msgs))
 	}
 	if msgs[1].Role != "user" {
 		t.Fatalf("expected first non-system role to be user (leading assistant skipped), got %q", msgs[1].Role)
@@ -1966,11 +1965,11 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 	}
 	rawMsgs, _ := json.Marshal(msgs)
 	rawStr := string(rawMsgs)
-	if strings.Contains(rawStr, "ORPHAN_LEADING_ASSISTANT") {
-		t.Fatalf("leading orphan assistant turn should have been skipped")
+	if strings.Contains(rawStr, "ORPHAN_LEADING_ASSISTANT") || strings.Contains(rawStr, "TURN_1_START") {
+		t.Fatalf("expected old/orphan turns dropped by bounded history")
 	}
-	if !strings.Contains(rawStr, "TURN_1_START") || !strings.Contains(rawStr, "MARKER_AT_1350_CHARS") || !strings.Contains(rawStr, "EXTRA_CONSECUTIVE_ASSISTANT") {
-		t.Fatalf("expected OpenAI history builder to preserve turn 1, 1350-char marker, and merged consecutive assistant turn")
+	if !strings.Contains(rawStr, "EXTRA_CONSECUTIVE_ASSISTANT") {
+		t.Fatalf("expected consecutive assistant turn preserved via merge")
 	}
 }
 
@@ -2108,5 +2107,203 @@ func TestAgentService_CloudflareDeepModeAndSanitization(t *testing.T) {
 		act.Items[1].StockID != "stk_mangga" ||
 		act.Items[2].StockID != "stk_stroberi" {
 		t.Fatalf("expected distinct multi-item cart IDs preserved without recs[0] clobber, got %+v", act.Items)
+	}
+}
+
+func TestAgentService_DefaultNemotronFastFailoverAndHistoryCap(t *testing.T) {
+	// 1. Default provider and thinking mode must be Nemotron + Fast.
+	var gemmaCalls atomic.Int32
+	gemmaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gemmaCalls.Add(1)
+		raw, _ := json.Marshal(AgentResponse{
+			AgentSteps:      []string{"Mengecek stok dari cadangan Gemma 4"},
+			Reply:           "Berhasil dari Gemma 4 cadangan",
+			Summary:         "Cadangan Gemma aktif",
+			Recommendations: []AgentRecommendation{},
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"candidates": []map[string]any{
+				{"content": map[string]any{"role": "model", "parts": []map[string]any{{"text": string(raw)}}}},
+			},
+		})
+	}))
+	defer gemmaSrv.Close()
+
+	var nvidiaCalls atomic.Int32
+	nvidiaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		nvidiaCalls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":"quota exhausted"}`))
+	}))
+	defer nvidiaSrv.Close()
+
+	svc := NewAgentService(
+		nil,
+		config.GeminiConfig{
+			APIKeys: []string{"gemma-key"},
+			Model:   "gemma-4-26b-a4b-it",
+			BaseURL: gemmaSrv.URL,
+			Timeout: 5 * time.Second,
+		},
+		config.NvidiaConfig{
+			APIKeys:        []string{"nvapi-key"},
+			Model:          "nvidia/nemotron-3.5-super-vl-120b-a12b",
+			BaseURL:        nvidiaSrv.URL,
+			Timeout:        5 * time.Second,
+			EnableThinking: true,
+		},
+		nil,
+	)
+
+	if got := svc.normalizeProvider(""); got != AgentProviderNvidia {
+		t.Fatalf("expected default provider=%q, got %q", AgentProviderNvidia, got)
+	}
+	if got := svc.normalizeThinkingMode(AgentProviderNvidia, ""); got != ThinkingModeFast {
+		t.Fatalf("expected default nvidia thinkingMode=%q, got %q", ThinkingModeFast, got)
+	}
+
+	// 2. When Nemotron returns 429, RunBuyerSourcing fails over to Gemma without SQL fallback.
+	res, err := svc.RunBuyerSourcing(context.Background(), BuyerSourcingInput{
+		Prompt: "Butuh 50 kg tomat merah",
+	})
+	if err != nil {
+		t.Fatalf("RunBuyerSourcing failed: %v", err)
+	}
+	if nvidiaCalls.Load() < 1 || gemmaCalls.Load() < 1 {
+		t.Fatalf("expected Nemotron then Gemma calls, got nvidia=%d gemma=%d", nvidiaCalls.Load(), gemmaCalls.Load())
+	}
+	if res.IsFallback {
+		t.Fatalf("expected IsFallback=false after Gemma failover, got true")
+	}
+	if res.Provider != AgentProviderGemini {
+		t.Fatalf("expected failover provider=%q, got %q", AgentProviderGemini, res.Provider)
+	}
+
+	// 3. trimHistoryForLLM enforces turn cap, per-turn char cap, and total char budget.
+	longText := strings.Repeat("a", 1200)
+	history := make([]AgentChatTurn, 0, 10)
+	for i := 0; i < 10; i++ {
+		history = append(history, AgentChatTurn{
+			Role: []string{"user", "assistant"}[i%2],
+			Text: longText,
+		})
+	}
+	trimmed := trimHistoryForLLM(history)
+	if len(trimmed) > maxAgentHistoryTurns {
+		t.Fatalf("expected <= %d turns, got %d", maxAgentHistoryTurns, len(trimmed))
+	}
+	totalChars := 0
+	for _, turn := range trimmed {
+		if len(turn.Text) > maxAgentHistoryCharsPerTurn {
+			t.Fatalf("expected turn len <= %d, got %d", maxAgentHistoryCharsPerTurn, len(turn.Text))
+		}
+		totalChars += len(turn.Text)
+	}
+	if totalChars > maxAgentHistoryTotalChars {
+		t.Fatalf("expected total chars <= %d, got %d", maxAgentHistoryTotalChars, totalChars)
+	}
+}
+
+func TestAgentService_DisplayRecommendedProductsCoBrowsing(t *testing.T) {
+	// 1. LLM calling display_recommended_products preserves exact ordered product_ids and dynamic title.
+	var step atomic.Int32
+	mockNvidia := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := step.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{
+					{
+						"message": map[string]any{
+							"role": "assistant",
+							"tool_calls": []map[string]any{
+								{
+									"id":   "tc_disp_1",
+									"type": "function",
+									"function": map[string]any{
+										"name":      "display_recommended_products",
+										"arguments": `{"product_ids":["stk_mangga","stk_alpukat","stk_jeruk"],"title":"Rekomendasi AI: Bahan Booth Jus"}`,
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+			return
+		}
+		raw, _ := json.Marshal(AgentResponse{
+			AgentSteps: []string{"Menampilkan rekomendasi di layar: Rekomendasi AI: Bahan Booth Jus"},
+			Reply:      "Untuk booth jus segar, buah dengan perputaran cepat dan margin bagus adalah mangga, alpukat, dan jeruk. Ini beberapa rekomendasi terbaik dari petani Jabar:",
+			Summary:    "Menampilkan 3 buah rekomendasi untuk booth jus.",
+			Recommendations: []AgentRecommendation{
+				{StockID: "stk_mangga", FarmerID: "f1", FarmerName: "Kebun Indramayu", Commodity: "Mangga", CommoditySlug: "mangga", PricePerKg: 18000, AvailableStockKg: 120, Reasoning: "Segar."},
+				{StockID: "stk_alpukat", FarmerID: "f2", FarmerName: "Kebun Garut", Commodity: "Alpukat Mentega", CommoditySlug: "alpukat_mentega", PricePerKg: 26000, AvailableStockKg: 80, Reasoning: "Creamy."},
+				{StockID: "stk_jeruk", FarmerID: "f3", FarmerName: "Kebun Garut 2", Commodity: "Jeruk Siam", CommoditySlug: "jeruk_siam", PricePerKg: 14000, AvailableStockKg: 200, Reasoning: "Manis."},
+			},
+		})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{"message": map[string]any{"role": "assistant", "content": string(raw)}},
+			},
+		})
+	}))
+	defer mockNvidia.Close()
+
+	svc := NewAgentService(nil, config.GeminiConfig{}, config.NvidiaConfig{
+		APIKeys: []string{"nvapi-test"},
+		BaseURL: mockNvidia.URL,
+		Timeout: 5 * time.Second,
+	}, nil)
+
+	res, err := svc.RunBuyerSourcing(context.Background(), BuyerSourcingInput{
+		Provider: AgentProviderNvidia,
+		Prompt:   "Rekomendasi bahan buah yang cocok untuk usaha booth jus",
+	})
+	if err != nil {
+		t.Fatalf("RunBuyerSourcing failed: %v", err)
+	}
+	if res.UIAction == nil || res.UIAction.Type != "DISPLAY_RECOMMENDED_PRODUCTS" {
+		t.Fatalf("expected DISPLAY_RECOMMENDED_PRODUCTS, got %+v", res.UIAction)
+	}
+	if res.UIAction.Title != "Rekomendasi AI: Bahan Booth Jus" {
+		t.Fatalf("unexpected title: %q", res.UIAction.Title)
+	}
+	if len(res.UIAction.ProductIDs) != 3 || res.UIAction.ProductIDs[0] != "stk_mangga" || res.UIAction.ProductIDs[2] != "stk_jeruk" {
+		t.Fatalf("expected ordered product_ids [stk_mangga stk_alpukat stk_jeruk], got %+v", res.UIAction.ProductIDs)
+	}
+
+	// 2. Exploratory prompt with multiple recommendations must upgrade accidental OPEN_PRODUCT to DISPLAY_RECOMMENDED_PRODUCTS.
+	recs := []AgentRecommendation{
+		{StockID: "stk_mangga", Commodity: "Mangga", CommoditySlug: "mangga"},
+		{StockID: "stk_alpukat", Commodity: "Alpukat Mentega", CommoditySlug: "alpukat_mentega"},
+	}
+	upgraded := finalizeBuyerUIAction(
+		BuyerSourcingInput{Prompt: "Rekomendasi buah buat booth jus"},
+		&AgentUIAction{Type: "OPEN_PRODUCT", StockID: "stk_mangga"},
+		nil,
+		recs,
+		nil,
+		"",
+		0,
+		"",
+		0,
+	)
+	if upgraded == nil || upgraded.Type != "DISPLAY_RECOMMENDED_PRODUCTS" || len(upgraded.ProductIDs) != 2 {
+		t.Fatalf("expected exploratory OPEN_PRODUCT upgraded to DISPLAY_RECOMMENDED_PRODUCTS, got %+v", upgraded)
+	}
+
+	// 3. Explicit specific prompt opens single product detail.
+	specific := inferBuyerUIAction(
+		BuyerSourcingInput{Prompt: "Bukain Alpukat Mentega"},
+		recs,
+		"Alpukat Mentega",
+		0,
+		"",
+		0,
+	)
+	if specific == nil || specific.Type != "OPEN_PRODUCT" {
+		t.Fatalf("expected explicit specific prompt -> OPEN_PRODUCT, got %+v", specific)
 	}
 }

@@ -37,7 +37,7 @@ func (s *AgentService) GetChatSession(ctx context.Context, userID string) (*Agen
 	}
 	empty := &AgentSessionView{
 		SessionID:    "",
-		Provider:     AgentProviderGemini,
+		Provider:     AgentProviderNvidia,
 		ThinkingMode: ThinkingModeFast,
 		Messages:     []json.RawMessage{},
 	}
