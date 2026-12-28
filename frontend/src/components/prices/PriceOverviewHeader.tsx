@@ -62,7 +62,7 @@ export function PriceOverviewHeader({
         <div className="space-y-1">
           <h1 className="m3-page-title">Acuan Harga &amp; Grafik Komoditas</h1>
           <p className="m3-page-subtitle max-w-[64ch]">
-            Pantau perbandingan harga petani langsung terhadap harga pasar konsumen dalam 7 hari terakhir untuk seluruh komoditas Jawa Barat.
+            Pantau perbandingan harga petani langsung terhadap harga pasar konsumen dalam 7 hari terakhir untuk seluruh komoditas.
           </p>
         </div>
 

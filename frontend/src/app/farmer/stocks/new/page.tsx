@@ -14,6 +14,7 @@ import {
   formatDateIndo,
   storageLabel,
 } from "@/components/StatusBadges";
+import { useAIAssistant } from "@/context/AIAssistantContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
@@ -41,6 +42,7 @@ const STEPS = ["Komoditas", "Jumlah & Satuan", "Jadwal & Foto"];
 
 export default function NewFarmerStockPage() {
   const { user } = useAuth();
+  const { farmerAutofill, clearFarmerAutofill } = useAIAssistant();
   const { showSnack } = useTheme();
   const router = useRouter();
 
@@ -64,6 +66,30 @@ export default function NewFarmerStockPage() {
   const [aiTitle, setAiTitle] = useState<string | null>(null);
   const [aiPrice, setAiPrice] = useState<number | null>(null);
   const [aiDescription, setAiDescription] = useState<string | null>(null);
+  const [aiPromoLabel, setAiPromoLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!farmerAutofill) return;
+    const matched =
+      commodities.find((c) => c.commodity_slug === farmerAutofill.commodity_slug) ||
+      commodities.find((c) =>
+        farmerAutofill.name.toLowerCase().includes(c.display_name.toLowerCase())
+      );
+    Promise.resolve().then(() => {
+      if (matched) {
+        setCatFilter("ALL");
+        setSlug(matched.commodity_slug);
+      }
+      setUnit("KG");
+      setUnitValue(Math.max(10, Math.round(farmerAutofill.stock_kg || 50)));
+      setAiTitle(farmerAutofill.name);
+      setAiPrice(farmerAutofill.price_per_kg > 0 ? farmerAutofill.price_per_kg : null);
+      setAiDescription(farmerAutofill.description || null);
+      setAiPromoLabel(farmerAutofill.promo_label || null);
+      setStep(3);
+      clearFarmerAutofill();
+    });
+  }, [farmerAutofill, commodities, clearFarmerAutofill]);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -334,6 +360,65 @@ export default function NewFarmerStockPage() {
 
         {step === 3 ? (
           <div className="space-y-4">
+            {aiTitle || aiPrice || aiDescription ? (
+              <div
+                className="rounded-[20px] p-4 space-y-3"
+                style={{
+                  backgroundColor: "var(--md-sys-color-primary-container)",
+                  color: "var(--md-sys-color-on-primary-container)",
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-display text-sm font-extrabold">
+                    Terisi Otomatis oleh Asisten Jualan AI
+                  </div>
+                  {aiPromoLabel ? (
+                    <span
+                      className="px-2.5 py-0.5 rounded-full font-display text-[11px] font-bold"
+                      style={{
+                        backgroundColor: "var(--md-sys-color-surface)",
+                        color: "var(--md-sys-color-primary)",
+                      }}
+                    >
+                      {aiPromoLabel}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={aiTitle ?? ""}
+                    onChange={(e) => setAiTitle(e.target.value)}
+                    placeholder="Nama produk"
+                    aria-label="Nama produk dari AI"
+                    className="m3-input"
+                    style={{ backgroundColor: "var(--md-sys-color-surface)" }}
+                  />
+                  <input
+                    type="number"
+                    min={1000}
+                    value={aiPrice ?? estPrice}
+                    onChange={(e) =>
+                      setAiPrice(Math.max(1000, Number(e.target.value) || estPrice))
+                    }
+                    placeholder="Harga per kg"
+                    aria-label="Harga jual per kg dari AI"
+                    className="m3-input num"
+                    style={{ backgroundColor: "var(--md-sys-color-surface)" }}
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  value={aiDescription ?? ""}
+                  onChange={(e) => setAiDescription(e.target.value)}
+                  placeholder="Deskripsi B2B produk"
+                  aria-label="Deskripsi produk dari AI"
+                  className="m3-input w-full"
+                  style={{ backgroundColor: "var(--md-sys-color-surface)" }}
+                />
+              </div>
+            ) : null}
+
             <NewStockStep3Photo
               current={current}
               totalVolumeKg={totalVolumeKg}

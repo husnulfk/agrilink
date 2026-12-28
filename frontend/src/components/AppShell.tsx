@@ -422,7 +422,6 @@ export function AppShell({
     : "Bandung · Masuk Akun";
 
   const enableGlobalAI =
-    !isFarmerShell &&
     !isAuthRoute &&
     !shouldHideSidebar &&
     pathname !== "/chat" &&
@@ -456,7 +455,7 @@ export function AppShell({
         <span className="shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6">
           <AgriMascot mood="idle" size={24} interactive />
         </span>
-        <span className="hidden sm:inline">Asisten AI</span>
+        <span className="hidden sm:inline">{isFarmerShell ? "Asisten Jualan AI" : "Asisten AI"}</span>
       </button>
     ) : null;
 
@@ -546,7 +545,7 @@ export function AppShell({
                     className="w-3 h-3 rounded-full animate-pulse"
                     style={{ backgroundColor: "var(--md-sys-color-primary)" }}
                   />
-                  <span>Memuat ruang kerja AgriLink Jabar...</span>
+                  <span>Memuat ruang kerja AgriLink...</span>
                 </div>
               ) : needsAuthGate ? (
                 <AppShellRoleGate

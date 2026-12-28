@@ -16,6 +16,7 @@ import type {
   Commodity,
   FAQItemAPI,
   FarmerAllocation,
+  FarmerAssistantPayload,
   FarmerDashboardAPI,
   FarmerMarketingPayload,
   FarmerPayoutsAPI,
@@ -711,6 +712,46 @@ export const agentApi = {
       signal,
     }),
 
+  farmerAssistant: (payload: FarmerAssistantPayload, signal?: AbortSignal) =>
+    apiFetch<AgentResponseAPI>("/v1/agent/farmer-assistant", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    }),
+
+  farmerAssistantStream: async (
+    payload: FarmerAssistantPayload,
+    opts?: {
+      onStep?: (step: string) => void;
+      signal?: AbortSignal;
+    }
+  ): Promise<ApiResponse<AgentResponseAPI>> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    };
+    const token = getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE}/v1/agent/farmer-assistant/stream`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal: opts?.signal,
+    });
+    if (res.status === 404 || res.status === 405) {
+      return agentApi.farmerAssistant(payload, opts?.signal);
+    }
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      const msg =
+        errBody?.error?.message ||
+        errBody?.message ||
+        `Gagal menghubungi Asisten Jualan AI (HTTP ${res.status})`;
+      throw new Error(msg);
+    }
+    return consumeAgentSSE(res, opts?.onStep);
+  },
+
   buyerSourcing: (payload: BuyerSourcingPayload, signal?: AbortSignal) =>
     apiFetch<AgentResponseAPI>("/v1/agent/buyer-sourcing", {
       method: "POST",
@@ -786,66 +827,76 @@ export const agentApi = {
     if (!contentType.includes("text/event-stream") || !res.body) {
       return (await res.json()) as ApiResponse<AgentResponseAPI>;
     }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let finalResp: ApiResponse<AgentResponseAPI> | null = null;
-    let streamErr: string | null = null;
-
-    const processBlock = (rawBlock: string) => {
-      const lines = rawBlock.split("\n");
-      let eventName = "message";
-      const dataLines: string[] = [];
-      for (const line of lines) {
-        if (line.startsWith("event:")) {
-          eventName = line.slice(6).trim();
-        } else if (line.startsWith("data:")) {
-          dataLines.push(line.slice(5).trim());
-        }
-      }
-      if (dataLines.length === 0) return;
-      const dataText = dataLines.join("\n");
-      try {
-        const parsed = JSON.parse(dataText);
-        if (eventName === "step" && typeof parsed?.step === "string") {
-          opts?.onStep?.(parsed.step);
-        } else if (eventName === "done" && parsed?.data) {
-          finalResp = parsed as ApiResponse<AgentResponseAPI>;
-        } else if (eventName === "error" && typeof parsed?.message === "string") {
-          streamErr = parsed.message;
-        }
-      } catch {
-        // Ignore partial/malformed SSE comment frames
-      }
-    };
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-        let sepIdx = buffer.indexOf("\n\n");
-        while (sepIdx >= 0) {
-          const block = buffer.slice(0, sepIdx).trim();
-          buffer = buffer.slice(sepIdx + 2);
-          if (block) processBlock(block);
-          sepIdx = buffer.indexOf("\n\n");
-        }
-      }
-      if (buffer.trim()) {
-        processBlock(buffer.trim());
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    if (streamErr) {
-      throw new Error(streamErr);
-    }
-    if (!finalResp) {
-      throw new Error("Koneksi streaming AI terputus sebelum jawaban selesai.");
-    }
-    return finalResp;
+    return consumeAgentSSE(res, opts?.onStep);
   },
 };
+
+async function consumeAgentSSE(
+  res: Response,
+  onStep?: (step: string) => void
+): Promise<ApiResponse<AgentResponseAPI>> {
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.includes("text/event-stream") || !res.body) {
+    return (await res.json()) as ApiResponse<AgentResponseAPI>;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResp: ApiResponse<AgentResponseAPI> | null = null;
+  let streamErr: string | null = null;
+
+  const processBlock = (rawBlock: string) => {
+    const lines = rawBlock.split("\n");
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    try {
+      const parsed = JSON.parse(dataLines.join("\n"));
+      if (eventName === "step" && typeof parsed?.step === "string") {
+        onStep?.(parsed.step);
+      } else if (eventName === "done" && parsed?.data) {
+        finalResp = parsed as ApiResponse<AgentResponseAPI>;
+      } else if (eventName === "error" && typeof parsed?.message === "string") {
+        streamErr = parsed.message;
+      }
+    } catch {
+      // Ignore partial/malformed SSE comment frames
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let sepIdx = buffer.indexOf("\n\n");
+      while (sepIdx >= 0) {
+        const block = buffer.slice(0, sepIdx).trim();
+        buffer = buffer.slice(sepIdx + 2);
+        if (block) processBlock(block);
+        sepIdx = buffer.indexOf("\n\n");
+      }
+    }
+    if (buffer.trim()) {
+      processBlock(buffer.trim());
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (streamErr) {
+    throw new Error(streamErr);
+  }
+  if (!finalResp) {
+    throw new Error("Koneksi streaming AI terputus sebelum jawaban selesai.");
+  }
+  return finalResp;
+}

@@ -725,7 +725,7 @@ func TestAgentService_UIControlHandsAndInference(t *testing.T) {
 }
 
 func TestAgentService_TenIntelligenceAndSafetyScenarios(t *testing.T) {
-	// Representative live catalog snapshot matching AgriLink Jabar seed data.
+	// Representative live catalog snapshot matching AgriLink seed data.
 	catalog := []ProductCardView{
 		{
 			StockID: "stk_8823", FarmerID: "frm_kbb_022", FarmerName: "Teh Sari (Poktan Parongpong)",
@@ -1455,7 +1455,7 @@ func TestAgentService_AntiLoopDedupAndFollowUpRecovery(t *testing.T) {
 		// Call 3 must be Phase 2 (broken out of duplicate loop immediately!)
 		finalJSON, _ := json.Marshal(AgentResponse{
 			AgentSteps:      []string{"Mengecek katalog aktif"},
-			Reply:           "Daging sapi tidak tersedia di AgriLink Jabar, tapi cabai merah keriting, bawang merah, dan jahe merah tersedia!",
+			Reply:           "Daging sapi tidak tersedia di AgriLink, tapi cabai merah keriting, bawang merah, dan jahe merah tersedia!",
 			Summary:         "Daging sapi tidak tersedia di katalog AgriLink.",
 			Recommendations: []AgentRecommendation{},
 		})
@@ -2305,5 +2305,137 @@ func TestAgentService_DisplayRecommendedProductsCoBrowsing(t *testing.T) {
 	)
 	if specific == nil || specific.Type != "OPEN_PRODUCT" {
 		t.Fatalf("expected explicit specific prompt -> OPEN_PRODUCT, got %+v", specific)
+	}
+}
+
+func TestAgentService_FarmerSalesAssistantToolsAndFallback(t *testing.T) {
+	// 1. LLM calling get_bapanas_price -> autofill_product_form populates AutofillForm & UIAction.
+	var step atomic.Int32
+	mockNvidia := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := step.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{
+					{
+						"message": map[string]any{
+							"role": "assistant",
+							"tool_calls": []map[string]any{
+								{
+									"id":   "tc_bp_1",
+									"type": "function",
+									"function": map[string]any{
+										"name":      "get_bapanas_price",
+										"arguments": `{"commodity":"tomat"}`,
+									},
+								},
+								{
+									"id":   "tc_af_1",
+									"type": "function",
+									"function": map[string]any{
+										"name":      "autofill_product_form",
+										"arguments": `{"name":"Tomat Merah Segar Lembang","category":"SAYUR","stock_kg":150,"price_per_kg":14500,"description":"Tomat segar petik pagi cocok untuk katering dan restoran.","promo_label":"Panen Subuh"}`,
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{"message": map[string]any{"role": "assistant", "content": `{"agent_steps":["Cek harga Bapanas","Isi otomatis form produk"],"reply":"Aku sarankan Rp14.500/kg sesuai acuan Bapanas agar cepat laku ke katering.","summary":"Form tomat 150 kg siap review."}`}},
+			},
+		})
+	}))
+	defer mockNvidia.Close()
+
+	svc := NewAgentService(nil, config.GeminiConfig{}, config.NvidiaConfig{
+		APIKeys: []string{"nvapi-test"},
+		BaseURL: mockNvidia.URL,
+		Timeout: 5 * time.Second,
+	}, nil)
+
+	res, err := svc.RunFarmerAssistant(context.Background(), FarmerAssistantInput{
+		Provider: AgentProviderNvidia,
+		Prompt:   "Saya baru panen 150 kg tomat di Lembang, tolong buatkan produknya dengan harga bersaing",
+	})
+	if err != nil {
+		t.Fatalf("RunFarmerAssistant failed: %v", err)
+	}
+	if res.AutofillForm == nil || res.AutofillForm.StockKg != 150 || res.AutofillForm.PricePerKg != 14500 {
+		t.Fatalf("expected AutofillForm 150 kg @ 14500, got %+v", res.AutofillForm)
+	}
+	if res.UIAction == nil || res.UIAction.Type != "AUTOFILL_PRODUCT_FORM" {
+		t.Fatalf("expected UIAction AUTOFILL_PRODUCT_FORM, got %+v", res.UIAction)
+	}
+
+	// 2. LLM calling generate_marketing_campaign(product_id, "clearance").
+	var campStep atomic.Int32
+	mockCamp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := campStep.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if n == 1 {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{
+					{
+						"message": map[string]any{
+							"role": "assistant",
+							"tool_calls": []map[string]any{
+								{
+									"id":   "tc_camp_1",
+									"type": "function",
+									"function": map[string]any{
+										"name":      "generate_marketing_campaign",
+										"arguments": `{"product_id":"kentang","goal":"clearance"}`,
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{"message": map[string]any{"role": "assistant", "content": `{"agent_steps":["Buat promo cuci gudang"],"reply":"Ini strategi diskon 15% untuk habiskan stok kentang.","summary":"Promo siap salin."}`}},
+			},
+		})
+	}))
+	defer mockCamp.Close()
+
+	svcCamp := NewAgentService(nil, config.GeminiConfig{}, config.NvidiaConfig{
+		APIKeys: []string{"nvapi-test"},
+		BaseURL: mockCamp.URL,
+		Timeout: 5 * time.Second,
+	}, nil)
+
+	campRes, err := svcCamp.RunFarmerAssistant(context.Background(), FarmerAssistantInput{
+		Provider: AgentProviderNvidia,
+		Prompt:   "Stok kentang sisa 80 kg harus habis besok, buatkan strategi diskon & teks promosinya",
+	})
+	if err != nil {
+		t.Fatalf("RunFarmerAssistant campaign failed: %v", err)
+	}
+	if campRes.Campaign == nil || campRes.Campaign.Goal != "clearance" || campRes.Campaign.DiscountPercent <= 0 || campRes.Campaign.PromoCopy == "" {
+		t.Fatalf("expected clearance campaign with copy, got %+v", campRes.Campaign)
+	}
+
+	// 3. Deterministic fallback on Sundanese prompt resolves cengek beureum & populates AutofillForm.
+	svcFallback := NewAgentService(nil, config.GeminiConfig{}, config.NvidiaConfig{}, nil)
+	sundaRes, err := svcFallback.RunFarmerAssistant(context.Background(), FarmerAssistantInput{
+		Prompt: "Punten, abdi gaduh cengek beureum 50 kilo, pangdamelkeun katalogna nu sae",
+	})
+	if err != nil {
+		t.Fatalf("Sundanese fallback failed: %v", err)
+	}
+	if sundaRes.AutofillForm == nil || sundaRes.AutofillForm.CommoditySlug != "cabai_rawit_merah" || sundaRes.AutofillForm.StockKg != 50 {
+		t.Fatalf("expected Sundanese fallback autofill cabai_rawit_merah 50kg, got %+v", sundaRes.AutofillForm)
+	}
+	if len(sundaRes.ToolsUsed) == 0 || sundaRes.ToolsUsed[0] != "get_bapanas_price" {
+		t.Fatalf("expected get_bapanas_price called first, got %+v", sundaRes.ToolsUsed)
 	}
 }

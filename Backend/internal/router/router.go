@@ -218,6 +218,8 @@ func New(deps Dependencies) *gin.Engine {
 			farmerAgent.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleFarmer))
 		}
 		farmerAgent.POST("/farmer-marketing", deps.AgentHandler.FarmerMarketing)
+		farmerAgent.POST("/farmer-assistant", deps.AgentHandler.FarmerAssistant)
+		farmerAgent.POST("/farmer-assistant/stream", deps.AgentHandler.FarmerAssistantStream)
 	}
 
 	// Audit Logs & In-App Notifications — authenticated FARMER and BUYER accounts (strictly scoped to own user_id)

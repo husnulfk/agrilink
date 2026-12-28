@@ -122,7 +122,7 @@ export function PriceInfoModal({ open, dialogRef, onClose }: PriceInfoModalProps
         <div className="w-8 h-1 rounded-full mx-auto opacity-55 lg:hidden bg-[var(--md-sys-color-outline)]" />
         <h2 className="font-display text-xl font-extrabold m-0">Sumber Acuan Harga Resmi</h2>
         <p className="text-sm leading-relaxed m-0 text-[var(--md-sys-color-on-surface-variant)]">
-          Seluruh grafik dan acuan harga harian di AgriLink Jabar disinkronkan dari Open Data Jabar (Badan Pangan Nasional / Bapanas &amp; SILINDA Jawa Barat). Grafik membandingkan harga tingkat produsen (petani) dengan harga pasar konsumen agar pembeli UMKM dan petani sama-sama mendapatkan harga adil.
+          Seluruh grafik dan acuan harga harian di AgriLink disinkronkan dari Open Data Jabar (Badan Pangan Nasional / Bapanas &amp; SILINDA Jawa Barat). Grafik membandingkan harga tingkat produsen (petani) dengan harga pasar konsumen agar pembeli UMKM dan petani sama-sama mendapatkan harga adil.
         </p>
         <button type="button" onClick={onClose} className="m3-btn m3-btn-filled w-full">
           Mengerti

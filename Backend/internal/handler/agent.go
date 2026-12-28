@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"agrilink/internal/middleware"
 	"agrilink/internal/response"
@@ -164,6 +165,7 @@ func (h *AgentHandler) BuyerSourcingStream(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
+	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(95 * time.Second))
 	c.Status(http.StatusOK)
 
 	flusher, _ := c.Writer.(http.Flusher)
@@ -221,6 +223,108 @@ func (h *AgentHandler) BuyerSourcingStream(c *gin.Context) {
 		"success": true,
 		"data":    res,
 	})
+}
+
+// POST /v1/agent/farmer-assistant
+func (h *AgentHandler) FarmerAssistant(c *gin.Context) {
+	var req struct {
+		Provider     string                  `json:"provider"`
+		ThinkingMode string                  `json:"thinking_mode"`
+		Prompt       string                  `json:"prompt" binding:"required"`
+		Location     string                  `json:"location"`
+		FarmerName   string                  `json:"farmer_name"`
+		PhotoDataURL string                  `json:"photo_data_url"`
+		History      []service.AgentChatTurn `json:"history"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+	res, err := h.svc.RunFarmerAssistant(c.Request.Context(), service.FarmerAssistantInput{
+		Provider:     req.Provider,
+		ThinkingMode: req.ThinkingMode,
+		FarmerID:     c.GetString(middleware.ContextUserIDKey),
+		FarmerName:   req.FarmerName,
+		Location:     req.Location,
+		Prompt:       req.Prompt,
+		History:      req.History,
+		PhotoDataURL: req.PhotoDataURL,
+	})
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+	response.OK(c, res)
+}
+
+// POST /v1/agent/farmer-assistant/stream
+func (h *AgentHandler) FarmerAssistantStream(c *gin.Context) {
+	var req struct {
+		Provider     string                  `json:"provider"`
+		ThinkingMode string                  `json:"thinking_mode"`
+		Prompt       string                  `json:"prompt" binding:"required"`
+		Location     string                  `json:"location"`
+		FarmerName   string                  `json:"farmer_name"`
+		PhotoDataURL string                  `json:"photo_data_url"`
+		History      []service.AgentChatTurn `json:"history"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	c.Header("Cache-Control", "no-cache, no-transform")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(95 * time.Second))
+	c.Status(http.StatusOK)
+
+	flusher, _ := c.Writer.(http.Flusher)
+	var writeMu sync.Mutex
+	var lastStep string
+
+	writeEvent := func(event string, payload any) {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, raw)
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+
+	ctx := service.WithAgentStepCallback(c.Request.Context(), func(step string) {
+		writeMu.Lock()
+		dup := step == lastStep
+		if !dup {
+			lastStep = step
+		}
+		writeMu.Unlock()
+		if dup {
+			return
+		}
+		writeEvent("step", map[string]string{"step": step})
+	})
+
+	res, err := h.svc.RunFarmerAssistant(ctx, service.FarmerAssistantInput{
+		Provider:     req.Provider,
+		ThinkingMode: req.ThinkingMode,
+		FarmerID:     c.GetString(middleware.ContextUserIDKey),
+		FarmerName:   req.FarmerName,
+		Location:     req.Location,
+		Prompt:       req.Prompt,
+		History:      req.History,
+		PhotoDataURL: req.PhotoDataURL,
+	})
+	if err != nil {
+		writeEvent("error", map[string]string{"message": err.Error()})
+		return
+	}
+	writeEvent("done", map[string]any{"success": true, "data": res})
 }
 
 // GET /v1/agent/session

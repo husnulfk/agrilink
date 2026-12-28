@@ -47,7 +47,7 @@ export function PriceBarChart({
           className="text-sm m-0"
           style={{ color: "var(--md-sys-color-on-surface-variant)" }}
         >
-          Memuat grafik harga pasar Jawa Barat...
+          Memuat grafik harga pasar...
         </p>
       </div>
     );

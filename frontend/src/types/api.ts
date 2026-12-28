@@ -608,6 +608,7 @@ export interface AgentMarketingBundleAPI {
 
 export type AgentUIActionType =
   | "DISPLAY_RECOMMENDED_PRODUCTS"
+  | "AUTOFILL_PRODUCT_FORM"
   | "OPEN_SEARCH"
   | "OPEN_PRODUCT"
   | "OPEN_FARMER"
@@ -698,6 +699,37 @@ export interface AgentCurrentCartItemAPI {
   checked: boolean;
 }
 
+export interface FarmerProductAutofillAPI {
+  name: string;
+  commodity_slug: string;
+  category: string;
+  stock_kg: number;
+  price_per_kg: number;
+  description: string;
+  promo_label?: string;
+}
+
+export interface FarmerMarketingCampaignAPI {
+  product_id: string;
+  product_name: string;
+  goal: "clearance" | "b2b_pitch" | string;
+  discount_percent: number;
+  promo_price_per_kg: number;
+  strategy: string;
+  promo_copy: string;
+  target_segments?: string[];
+}
+
+export interface FarmerAssistantPayload {
+  provider?: AgentProvider;
+  thinking_mode?: AgentThinkingMode;
+  prompt: string;
+  location?: string;
+  farmer_name?: string;
+  photo_data_url?: string;
+  history?: AgentChatTurnAPI[];
+}
+
 export interface AgentResponseAPI {
   provider?: AgentProvider | string;
   model?: string;
@@ -712,6 +744,8 @@ export interface AgentResponseAPI {
   clarifications?: AgentClarificationQuestionAPI[];
   marketing_copy?: string;
   marketing?: AgentMarketingBundleAPI;
+  autofill_form?: FarmerProductAutofillAPI;
+  campaign?: FarmerMarketingCampaignAPI;
   tools_used?: string[];
   is_fallback: boolean;
   cached?: boolean;

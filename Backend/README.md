@@ -1,8 +1,8 @@
-# AgriLink Jabar
+# AgriLink
 
-Backend API for AgriLink Jabar, a B2B horticultural supply chain platform connecting West Java smallholder farmers with culinary SMEs, caterers, and retailers.
+Backend API for AgriLink, a B2B horticultural supply chain platform connecting smallholder farmers with culinary SMEs, caterers, and retailers.
 
-Smallholder farmers pool upcoming harvest volumes into single B2B packages within a 30 km radius, check buyer bids against official West Java food price benchmarks, and receive proportional payouts based on actual delivered weight.
+Smallholder farmers pool upcoming harvest volumes into single B2B packages within a 30 km radius, check buyer bids against official food price benchmarks (Bapanas & SILINDA), and receive proportional payouts based on actual delivered weight.
 
 ## Features
 

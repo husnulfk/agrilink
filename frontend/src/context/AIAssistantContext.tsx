@@ -25,6 +25,7 @@ import type {
   AgentResponseAPI,
   AgentThinkingMode,
   AgentUIActionAPI,
+  FarmerProductAutofillAPI,
 } from "@/types/api";
 
 const DEFAULT_PROVIDER: AgentProvider = "nvidia";
@@ -36,7 +37,7 @@ const MAX_HISTORY_CHARS = 800;
 export const PENDING_AI_STEPS = [
   "Membaca konteks permintaan kamu...",
   "Memeriksa stok petani aktif di database...",
-  "Menyusun jawaban dari data katalog Jawa Barat...",
+  "Menyusun jawaban dari data katalog AgriLink...",
 ];
 
 function buildDynamicPendingSteps(
@@ -427,6 +428,9 @@ interface AIAssistantContextValue {
   recommendedPicks: AgentRecommendationAPI[];
   aiShowcase: AIShowcaseState | null;
   clearAIShowcase: () => void;
+  farmerAutofill: FarmerProductAutofillAPI | null;
+  applyFarmerAutofill: (data: FarmerProductAutofillAPI) => void;
+  clearFarmerAutofill: () => void;
   dismissPicksHighlight: () => void;
   hoveredStockId: string | null;
   setHoveredStockId: (stockId: string | null) => void;
@@ -581,6 +585,8 @@ export function AIAssistantProvider({
   const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
   const [messages, setMessages] = useState<AIChatEntry[]>([]);
   const [aiShowcase, setAIShowcase] = useState<AIShowcaseState | null>(null);
+  const [farmerAutofill, setFarmerAutofill] =
+    useState<FarmerProductAutofillAPI | null>(null);
   const [picksHidden, setPicksHidden] = useState(false);
   const [hoveredStockId, setHoveredStockId] = useState<string | null>(null);
   const [recentAICartKeys, setRecentAICartKeys] = useState<string[]>([]);
@@ -841,6 +847,15 @@ export function AIAssistantProvider({
       };
 
       switch (action.type) {
+        case "AUTOFILL_PRODUCT_FORM": {
+          router.push("/farmer/stocks/new");
+          closeDrawerOnMobile();
+          if (!opts?.fromUserClick) {
+            showSnack(action.label || "Form produk diisi otomatis oleh AI");
+          }
+          break;
+        }
+
         case "DISPLAY_RECOMMENDED_PRODUCTS": {
           let ids = (action.product_ids || []).map((id) => id.trim()).filter(Boolean);
           if (ids.length === 0) {
@@ -1456,42 +1471,61 @@ export function AIAssistantProvider({
       });
 
       try {
-        const res = await agentApi.buyerSourcingStream(
-          {
-            provider: chosenProvider,
-            thinking_mode: chosenThinkingMode,
-            prompt: effectivePrompt,
-            buyer_city: user?.regency || "Kota Bandung",
-            buyer_lat: user?.lat || -6.9175,
-            buyer_lng: user?.lng || 107.6191,
-            history: historyPayload,
-            current_cart: currentCartPayload,
-          },
-          {
-            signal: controller.signal,
-            onStep: (step) => {
-              const cleaned = step.trim();
-              if (!cleaned) return;
-              if (!receivedLiveStep) {
-                receivedLiveStep = true;
-                if (stepTimerRef.current !== null) {
-                  window.clearInterval(stepTimerRef.current);
-                  stepTimerRef.current = null;
-                }
-              }
-              if (liveSteps[liveSteps.length - 1] === cleaned) return;
-              liveSteps.push(cleaned);
-              const snapshot = [...liveSteps];
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId && m.working
-                    ? { ...m, steps: snapshot }
-                    : m
-                )
-              );
-            },
+        const isFarmerUser = user?.role === "FARMER";
+        const onStepHandler = (step: string) => {
+          const cleaned = step.trim();
+          if (!cleaned) return;
+          if (!receivedLiveStep) {
+            receivedLiveStep = true;
+            if (stepTimerRef.current !== null) {
+              window.clearInterval(stepTimerRef.current);
+              stepTimerRef.current = null;
+            }
           }
-        );
+          if (liveSteps[liveSteps.length - 1] === cleaned) return;
+          liveSteps.push(cleaned);
+          const snapshot = [...liveSteps];
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId && m.working
+                ? { ...m, steps: snapshot }
+                : m
+            )
+          );
+        };
+
+        const photoDataUrl = sentAttachments.find((a) =>
+          a.dataUrl?.startsWith("data:image/")
+        )?.dataUrl;
+
+        const res = isFarmerUser
+          ? await agentApi.farmerAssistantStream(
+              {
+                provider: chosenProvider,
+                thinking_mode: chosenThinkingMode,
+                prompt: effectivePrompt,
+                farmer_name: user?.name,
+                location: [user?.district, user?.regency]
+                  .filter(Boolean)
+                  .join(", "),
+                photo_data_url: photoDataUrl,
+                history: historyPayload,
+              },
+              { signal: controller.signal, onStep: onStepHandler }
+            )
+          : await agentApi.buyerSourcingStream(
+              {
+                provider: chosenProvider,
+                thinking_mode: chosenThinkingMode,
+                prompt: effectivePrompt,
+                buyer_city: user?.regency || "Kota Bandung",
+                buyer_lat: user?.lat || -6.9175,
+                buyer_lng: user?.lng || 107.6191,
+                history: historyPayload,
+                current_cart: currentCartPayload,
+              },
+              { signal: controller.signal, onStep: onStepHandler }
+            );
 
         if (stepTimerRef.current !== null) {
           window.clearInterval(stepTimerRef.current);
@@ -1538,7 +1572,7 @@ export function AIAssistantProvider({
                   text:
                     res.data.reply ||
                     res.data.summary ||
-                    "Ini rekomendasi petani paling cocok dari database AgriLink Jabar.",
+                    "Ini rekomendasi petani paling cocok dari database AgriLink.",
                   provider:
                     (res.data.provider as AgentProvider) || chosenProvider,
                   response: res.data,
@@ -1561,6 +1595,10 @@ export function AIAssistantProvider({
 
         if (isGuestSession) {
           setGuestUsed(true);
+        }
+
+        if (res.data.autofill_form) {
+          setFarmerAutofill(res.data.autofill_form);
         }
 
         if (shouldRunAction && res.data.ui_action) {
@@ -1747,6 +1785,7 @@ export function AIAssistantProvider({
     setBusy(false);
     setMessages([]);
     setAIShowcase(null);
+    setFarmerAutofill(null);
     setDraft("");
     setAttachments([]);
     setHoveredStockId(null);
@@ -1784,6 +1823,22 @@ export function AIAssistantProvider({
     setAIShowcase(null);
   }, []);
 
+  const applyFarmerAutofill = useCallback(
+    (data: FarmerProductAutofillAPI) => {
+      setFarmerAutofill(data);
+      router.push("/farmer/stocks/new");
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setOpen(false);
+      }
+      showSnack(`Mengisi form produk: ${data.name}`);
+    },
+    [router, showSnack]
+  );
+
+  const clearFarmerAutofill = useCallback(() => {
+    setFarmerAutofill(null);
+  }, []);
+
   const dismissPicksHighlight = useCallback(() => {
     setPicksHidden(true);
     setHoveredStockId(null);
@@ -1808,6 +1863,9 @@ export function AIAssistantProvider({
       recommendedPicks,
       aiShowcase,
       clearAIShowcase,
+      farmerAutofill,
+      applyFarmerAutofill,
+      clearFarmerAutofill,
       dismissPicksHighlight,
       hoveredStockId,
       setHoveredStockId,
@@ -1836,6 +1894,9 @@ export function AIAssistantProvider({
       recommendedPicks,
       aiShowcase,
       clearAIShowcase,
+      farmerAutofill,
+      applyFarmerAutofill,
+      clearFarmerAutofill,
       dismissPicksHighlight,
       hoveredStockId,
       recentAICartKeys,

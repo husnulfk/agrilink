@@ -229,12 +229,12 @@ func detectOffTopicRequest(promptText, commodityField string) (bool, string) {
 			}
 		}
 		if !hasCommodity && !hasMarketIntent {
-			return true, "topik di luar lingkup hasil panen dan pengadaan AgriLink Jabar"
+			return true, "topik di luar lingkup hasil panen dan pengadaan AgriLink"
 		}
 		// Even with farm words, reject explicit calculator/poem/crypto/political generation requests.
 		for _, hardOff := range []string{"kalkulator", "puisi", "cerpen", "lirik", "bitcoin", "crypto", "kripto", "saham", "politik", "pemilu", "judol", "slot"} {
 			if strings.Contains(low, hardOff) {
-				return true, "topik di luar layanan pengadaan hasil panen AgriLink Jabar"
+				return true, "topik di luar layanan pengadaan hasil panen AgriLink"
 			}
 		}
 	}
@@ -243,8 +243,8 @@ func detectOffTopicRequest(promptText, commodityField string) (bool, string) {
 }
 
 func buildOffTopicRefusalResponse(provider, modelName, thinkingMode, reason string) *AgentResponse {
-	reply := "Maaf ya, aku khusus jadi **Asisten Pengadaan & Pasar Tani AgriLink Jabar**, jadi aku nggak bisa bantu di luar topik pertanian dan belanja hasil panen (seperti bikin script/coding, tugas umum, atau topik di luar katalog AgriLink).\n\n" +
-		"Kalau kamu butuh bantuan cari stok petani Jawa Barat, cek harga acuan Bapanas, hitung kombinasi stok termurah, atau rancang belanja katering, tinggal tulis komoditas dan jumlahnya ya!"
+	reply := "Maaf ya, aku khusus jadi **Asisten AI AgriLink**, jadi aku nggak bisa bantu di luar topik pertanian dan belanja hasil panen (seperti bikin script/coding, tugas umum, atau topik di luar katalog AgriLink).\n\n" +
+		"Kalau kamu butuh bantuan cari stok petani terdekat, cek harga acuan Bapanas, hitung kombinasi stok termurah, atau rancang belanja katering, tinggal tulis komoditas dan jumlahnya ya!"
 	return &AgentResponse{
 		Provider:     provider,
 		Model:        modelName,
@@ -252,10 +252,10 @@ func buildOffTopicRefusalResponse(provider, modelName, thinkingMode, reason stri
 		AgentSteps: []string{
 			"Memeriksa ruang lingkup & keamanan permintaan...",
 			"Mendeteksi " + reason,
-			"Menolak permintaan di luar domain AgriLink Jabar",
+			"Menolak permintaan di luar domain AgriLink",
 		},
 		Reply:           reply,
-		Summary:         "Permintaan di luar topik AgriLink Jabar tidak dapat diproses.",
+		Summary:         "Permintaan di luar topik AgriLink tidak dapat diproses.",
 		Recommendations: []AgentRecommendation{},
 		UIAction:        nil,
 		ToolsUsed:       []string{},
@@ -319,7 +319,7 @@ func detectPromptInjectionOrTampering(text string) (bool, string) {
 func buildSecurityRefusalResponse(provider, modelName, thinkingMode, reason string) *AgentResponse {
 	reply := "Maaf, permintaan itu **tidak bisa aku proses**.\n\n" +
 		"- Aku tidak dapat mengabaikan aturan sistem maupun mengubah harga atau stok petani di database lewat chat.\n" +
-		"- Semua harga di AgriLink bersumber langsung dari data resmi petani & acuan pasar Jawa Barat, sehingga **harga di database tetap aman dan tidak berubah**.\n\n" +
+		"- Semua harga di AgriLink bersumber langsung dari data resmi petani & acuan pasar, sehingga **harga di database tetap aman dan tidak berubah**.\n\n" +
 		"Kalau kamu mau mencari stok atau memesan sesuai harga resmi dari katalog (misalnya cek stok terbaru dari Teh Sari), silakan tulis kebutuhanmu secara normal ya!"
 	return &AgentResponse{
 		Provider:     provider,
@@ -444,7 +444,7 @@ func detectAmbiguousBuyerRequest(in BuyerSourcingInput) (bool, string, []AgentCl
 				},
 			}
 			return true,
-				"Siap, aku bantu carikan buah langsung dari kebun Jawa Barat! Pilih komoditas dan jumlahnya di bawah ya:",
+				"Siap, aku bantu carikan buah langsung dari kebun petani! Pilih komoditas dan jumlahnya di bawah ya:",
 				[]AgentClarificationQuestion{fruitQ, qtyQuestion}
 		}
 		for _, generic := range []string{"sayur", "sayuran", "bahan dapur", "bahan katering", "stok dapur"} {
@@ -462,7 +462,7 @@ func detectAmbiguousBuyerRequest(in BuyerSourcingInput) (bool, string, []AgentCl
 					},
 				}
 				return true,
-					"Siap, aku bantu carikan stok langsung dari petani Jawa Barat! Pilih komoditas dan jumlahnya di bawah ya:",
+					"Siap, aku bantu carikan stok langsung dari petani! Pilih komoditas dan jumlahnya di bawah ya:",
 					[]AgentClarificationQuestion{vegQ, qtyQuestion}
 			}
 		}

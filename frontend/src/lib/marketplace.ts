@@ -570,7 +570,7 @@ export function buildCatalogProducts(
       farmerRating: 4.9,
       farmerDeals: 0,
       shelfLifeDays: shelfDays,
-      description: `Hasil panen langsung dari petani Jawa Barat dengan ketahanan segar sekitar ${shelfDays} hari.`,
+      description: `Hasil panen langsung dari petani dengan ketahanan segar sekitar ${shelfDays} hari.`,
       reviews: [],
       img: apiItem.image_url || commodityImage(slug),
       bg: "#E4F3E7",

@@ -286,7 +286,7 @@ export default function CategoriesPage() {
           <div className="space-y-1">
             <h1 className="m3-page-title">Semua Kategori Bahan Baku</h1>
             <p className="m3-page-subtitle max-w-[60ch]">
-              Pilih kategori hasil panen Jawa Barat untuk langsung membuka katalog bahan baku.
+              Pilih kategori hasil panen untuk langsung membuka katalog bahan baku.
             </p>
           </div>
 

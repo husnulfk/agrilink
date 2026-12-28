@@ -147,7 +147,7 @@ export default function LandingPage() {
         {/* eslint-disable-next-line @next/next/no-img-element -- full-bleed hero image */}
         <img
           src="/images/hero-lembang.webp"
-          alt="Terasering pertanian Jawa Barat"
+          alt="Lahan terasering pertanian"
           fetchPriority="high"
           decoding="async"
           className="absolute inset-0 w-full h-full object-cover"
@@ -162,7 +162,7 @@ export default function LandingPage() {
         <div className="relative z-[2] w-full p-5 sm:p-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 text-white">
           <div className="max-w-[580px]">
             <h1 className="text-[22px] sm:text-[34px] font-extrabold leading-[1.22] m-0 mb-2.5 sm:mb-3.5">
-              Belanja hasil panen langsung dari petani Jawa Barat
+              Belanja hasil panen langsung dari petani lokal
             </h1>
             <p className="text-[13.5px] sm:text-[15px] leading-[1.58] m-0 max-w-[54ch] text-white/90">
               Harga transparan sesuai acuan Bapanas dan SILINDA Jabar. Stok petani terdekat digabung otomatis dan tagihan mengikuti timbangan barang tiba.

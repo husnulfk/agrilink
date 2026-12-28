@@ -311,7 +311,7 @@ export default function BuyerOrdersPage() {
       <ReviewDialog
         open={Boolean(reviewOrder && reviewProduct)}
         productName={reviewProduct?.name || reviewOrder?.commodity || ""}
-        farmerName={reviewProduct?.farmerName || "Petani Mitra Jabar"}
+        farmerName={reviewProduct?.farmerName || "Mitra Petani AgriLink"}
         onSubmit={async (rating, text) => {
           if (!reviewOrder) return;
           try {

@@ -102,7 +102,7 @@ export function LandingPriceInfoModal({ open, dialogRef, onClose }: LandingPrice
         <div className="w-8 h-1 rounded-full mx-auto opacity-55 lg:hidden bg-[var(--md-sys-color-outline)]" />
         <h2 className="font-display text-xl font-extrabold m-0">Sumber Acuan Harga Resmi</h2>
         <p className="text-sm leading-relaxed m-0 text-[var(--md-sys-color-on-surface-variant)]">
-          Harga acuan harian AgriLink JABAR disinkronkan dari Open Data Jabar (Bapanas &amp; SILINDA) untuk menjaga transparansi antara petani Jawa Barat dan dapur usaha.
+          Harga acuan harian AgriLink disinkronkan dari Open Data Jabar (Bapanas &amp; SILINDA) untuk menjaga transparansi antara petani dan dapur usaha.
         </p>
         <button type="button" onClick={onClose} className="m3-btn m3-btn-filled w-full">
           Mengerti

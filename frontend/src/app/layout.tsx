@@ -40,9 +40,9 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "AgriLink Jabar — Pasar Panen & Pasokan Hortikultura Jawa Barat",
+  title: "AgriLink — Pasar Panen & Pasokan Hortikultura Langsung dari Petani",
   description:
-    "Platform jual panen langsung dari petani ke restoran dan UMKM Jawa Barat dengan acuan harga resmi Open Data Jabar dan pembagian hasil sesuai berat aktual.",
+    "Platform jual panen langsung dari petani ke restoran dan UMKM dengan acuan harga resmi Bapanas dan pembagian hasil sesuai berat aktual.",
 };
 
 export default function RootLayout({

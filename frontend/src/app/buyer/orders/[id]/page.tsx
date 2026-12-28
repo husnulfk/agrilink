@@ -428,7 +428,7 @@ function BuyerOrderDetailContent() {
       <OrderDialogs
         order={order}
         productName={prod?.name || order?.commodity || ""}
-        farmerName={prod?.farmerName || "Petani Mitra Jabar"}
+        farmerName={prod?.farmerName || "Mitra Petani AgriLink"}
         liveTotalWeight={liveTotalWeight}
         liveTotalValue={liveTotalValue}
         cancelOpen={cancelOpen}

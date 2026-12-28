@@ -59,7 +59,7 @@ const PRICE_OPTIONS: [PriceRangeFilter, string, string][] = [
 ];
 
 const DIST_OPTIONS: [number, string][] = [
-  [500, "Semua Jabar"],
+  [500, "Semua Wilayah"],
   [15, "Maksimal 15 km"],
   [25, "Maksimal 25 km"],
   [30, "Radius 30 km"],

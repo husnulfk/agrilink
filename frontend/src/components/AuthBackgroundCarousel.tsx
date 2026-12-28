@@ -5,17 +5,17 @@ import React, { useEffect, useState } from "react";
 const BG_SLIDES = [
   {
     src: "/images/auth/login-bg-1.webp",
-    alt: "Petani merawat padi di lahan pertanian Jawa Barat",
+    alt: "Petani merawat padi di lahan pertanian",
     pos: "center 32%",
   },
   {
     src: "/images/auth/login-bg-2.webp",
-    alt: "Panen cabai bersama petani Jawa Barat",
+    alt: "Panen cabai bersama petani lokal",
     pos: "center 24%",
   },
   {
     src: "/images/auth/login-bg-3.webp",
-    alt: "Penanaman bibit padi bersama di sawah Jawa Barat",
+    alt: "Penanaman bibit padi bersama di sawah",
     pos: "center 22%",
   },
   {
@@ -25,7 +25,7 @@ const BG_SLIDES = [
   },
   {
     src: "/images/auth/login-bg-5.webp",
-    alt: "Panggung pertanian terasering Jawa Barat",
+    alt: "Lahan pertanian terasering",
     pos: "center 26%",
   },
 ];

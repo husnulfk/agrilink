@@ -260,7 +260,7 @@ export default function BuyerCartPage() {
             className="text-sm"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Tambahkan bahan baku segar dari petani Jawa Barat untuk mulai memesan.
+            Tambahkan bahan baku segar dari petani terdekat untuk mulai memesan.
           </div>
           <div>
             <Link href="/categories" className="m3-btn m3-btn-filled">

@@ -127,7 +127,7 @@ export function BuyerShopView({
     : shopHeading;
   const effectiveSubtitle = isShowcaseActive
     ? `Menampilkan ${orderedProducts.length} produk rekomendasi AI sesuai kebutuhanmu`
-    : `Ada ${visibleProducts.length} dari ${totalCount} hasil panen petani Jabar buat kamu`;
+    : `Ada ${visibleProducts.length} dari ${totalCount} hasil panen petani buat kamu`;
 
   // Smoothly scroll matching product card into view when user hovers a candidate in the right AI panel
   useEffect(() => {

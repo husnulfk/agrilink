@@ -97,12 +97,12 @@ func openaiFarmerMarketingTools() []nvidiaToolDef {
 			Type: "function",
 			Function: nvidiaToolFunction{
 				Name:        "get_market_price",
-				Description: "Mengambil harga acuan produsen, harga pasar konsumen, dan rentang harga B2B dari database untuk komoditas di Jawa Barat.",
+				Description: "Mengambil harga acuan produsen, harga pasar konsumen, dan rentang harga B2B dari database untuk komoditas pertanian.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
 						"commodity": map[string]any{"type": "string", "description": "Nama atau slug komoditas"},
-						"region":    map[string]any{"type": "string", "description": "Wilayah/kabupaten di Jawa Barat"},
+						"region":    map[string]any{"type": "string", "description": "Wilayah atau kabupaten tujuan/sentra panen"},
 					},
 					"required": []string{"commodity"},
 				},
@@ -267,12 +267,12 @@ func openaiBuyerSourcingTools() []nvidiaToolDef {
 			Type: "function",
 			Function: nvidiaToolFunction{
 				Name:        "get_market_price",
-				Description: "Mengambil harga acuan produsen dan konsumen Jawa Barat dari database.",
+				Description: "Mengambil harga acuan produsen dan konsumen dari database.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
 						"commodity": map[string]any{"type": "string", "description": "Nama komoditas"},
-						"region":    map[string]any{"type": "string", "description": "Wilayah di Jawa Barat"},
+						"region":    map[string]any{"type": "string", "description": "Wilayah atau kabupaten"},
 					},
 					"required": []string{"commodity"},
 				},

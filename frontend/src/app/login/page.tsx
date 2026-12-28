@@ -37,7 +37,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      showSnack("Berhasil masuk ke AgriLink Jabar");
+      showSnack("Berhasil masuk ke AgriLink");
     } catch (err) {
       setError(
         err instanceof Error
@@ -145,7 +145,7 @@ export default function LoginPage() {
           }}
         >
           <div>
-            <h1 className="m3-page-title">Masuk ke AgriLink Jabar</h1>
+            <h1 className="m3-page-title">Masuk ke AgriLink</h1>
             <p className="m3-page-subtitle">
               Masuk pakai akun Petani atau Pembeli kamu ya.
             </p>

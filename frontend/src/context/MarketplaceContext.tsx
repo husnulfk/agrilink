@@ -934,7 +934,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         buyerId: opts.buyerId || user?.user_id || "byr_jabar",
         buyerArea: opts.buyerArea || "Kota Bandung",
         farmerId: opts.farmerId || prod?.farmerId,
-        farmerName: opts.farmerName || prod?.farmerName || "Mitra Petani Jabar",
+        farmerName: opts.farmerName || prod?.farmerName || "Mitra Petani AgriLink",
         farmerArea: opts.farmerArea || prod?.origin || "Jawa Barat",
         messages: [
           {

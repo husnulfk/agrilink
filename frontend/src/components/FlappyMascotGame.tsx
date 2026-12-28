@@ -56,7 +56,7 @@ function writeBestScore(score: number): void {
 }
 
 function getRankBadge(score: number): string {
-  if (score >= 25) return "Sultan Kebun Jabar";
+  if (score >= 25) return "Sultan Kebun AgriLink";
   if (score >= 15) return "Juragan Panen";
   if (score >= 8) return "Pemetik Gesit";
   if (score >= 3) return "Tunas Tangguh";
@@ -918,7 +918,7 @@ export function FlappyMascotGame({ onClose }: FlappyMascotGameProps) {
                 className="text-[11.5px]"
                 style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
-                Bantu Si Tunas lewati batang bambu kebun Jabar
+                Bantu Si Tunas lewati batang bambu kebun
               </div>
             </div>
           </div>

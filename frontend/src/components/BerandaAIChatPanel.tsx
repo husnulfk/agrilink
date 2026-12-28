@@ -106,7 +106,7 @@ const PROMPT_SOURCES: PromptBarSource[] = [
   },
   {
     key: "farmers_db",
-    name: "Stok Petani Jabar",
+    name: "Stok Petani Terdekat",
     description: "Utamakan stok siap kirim terdekat",
     icon: Store,
   },
@@ -139,8 +139,73 @@ const PROMPT_COMMANDS: PromptBarCommand[] = [
   },
 ];
 
+const FARMER_STARTER_CARDS = [
+  {
+    id: "quick_listing",
+    title: "Listing Cepat",
+    prompt: "Saya baru panen 150 kg tomat di Lembang, tolong buatkan produknya dengan harga bersaing",
+    icon: Store,
+    bgVar: "var(--md-sys-color-primary-container)",
+    fgVar: "var(--md-sys-color-on-primary-container)",
+  },
+  {
+    id: "market_price",
+    title: "Cek Harga Pasar",
+    prompt: "Berapa harga wajar cabai merah keriting hari ini biar cepat laku ke katering?",
+    icon: BarChart3,
+    bgVar: "var(--md-sys-color-tertiary-container)",
+    fgVar: "var(--md-sys-color-on-tertiary-container)",
+  },
+  {
+    id: "clearance_promo",
+    title: "Promo Cuci Gudang",
+    prompt: "Stok kentang sisa 80 kg harus habis besok, buatkan strategi diskon & teks promosinya",
+    icon: Zap,
+    bgVar: "var(--md-sys-color-secondary-container)",
+    fgVar: "var(--md-sys-color-on-secondary-container)",
+  },
+  {
+    id: "farmer_sunda",
+    title: "Pakai Bahasa Sunda",
+    prompt: "Punten, abdi gaduh cengek beureum 50 kilo, pangdamelkeun katalogna nu sae",
+    icon: MessageCircle,
+    bgVar: "var(--md-sys-color-surface-container-highest)",
+    fgVar: "var(--md-sys-color-primary)",
+  },
+] as const;
+
+const FARMER_CAPABILITY_PILLS = [
+  { icon: BarChart3, label: "Harga Bapanas" },
+  { icon: Store, label: "Isi Form Otomatis" },
+  { icon: Copy, label: "Teks Promosi WA" },
+] as const;
+
+const FARMER_COMMANDS: PromptBarCommand[] = [
+  {
+    key: "listing",
+    name: "/listing",
+    description: "Buat produk & isi form otomatis dari hasil panen",
+    template: "Saya baru panen ",
+  },
+  {
+    key: "harga",
+    name: "/harga",
+    description: "Cek harga wajar Bapanas & kompetitor hari ini",
+    template: "Berapa harga wajar hari ini untuk ",
+  },
+  {
+    key: "promo",
+    name: "/promo",
+    description: "Buat strategi diskon & teks promosi siap salin",
+    template: "Buatkan strategi diskon dan teks promosi untuk ",
+  },
+];
+
 const TOOL_LABELS: Record<string, string> = {
   get_market_price: "Harga Pasar DB",
+  get_bapanas_price: "Harga Bapanas DB",
+  autofill_product_form: "Isi Form Produk",
+  generate_marketing_campaign: "Strategi Promo",
   search_farmers_db: "Stok Petani DB",
   calculate_pooling_plan: "Optimasi Gabungan",
   calculate_shopping_basket: "Kalkulator Belanja",
@@ -225,6 +290,7 @@ function renderActionIcon(type?: string) {
       return <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_PRODUCT":
       return <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+    case "AUTOFILL_PRODUCT_FORM":
     case "OPEN_FARMER":
       return <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
     case "OPEN_PRICES":
@@ -249,6 +315,8 @@ function actionFallbackLabel(act: AgentUIActionAPI): string {
       return "Buka halaman deskripsi produk";
     case "OPEN_SEARCH":
       return act.query ? `Buka pencarian "${act.query}"` : "Buka pencarian katalog";
+    case "AUTOFILL_PRODUCT_FORM":
+      return "Buka & isi otomatis form produk";
     case "OPEN_FARMER":
       return "Buka profil toko petani";
     case "OPEN_PRICES":
@@ -294,7 +362,13 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
     sendPrompt,
     stopPrompt,
     executeUIAction,
+    applyFarmerAutofill,
   } = useAIAssistant();
+
+  const isFarmer = user?.role === "FARMER";
+  const activeStarterCards = isFarmer ? FARMER_STARTER_CARDS : STARTER_CARDS;
+  const activeCapabilityPills = isFarmer ? FARMER_CAPABILITY_PILLS : CAPABILITY_PILLS;
+  const activeCommands = isFarmer ? FARMER_COMMANDS : PROMPT_COMMANDS;
 
   const [listening, setListening] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -739,13 +813,15 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-sm font-extrabold m-0 truncate">
-              Asisten AI AgriLink
+              {isFarmer ? "Asisten Jualan AI" : "Asisten AI AgriLink"}
             </h2>
             <p
               className="text-[11.5px] m-0 truncate"
               style={{ color: "var(--md-sys-color-on-surface-variant)" }}
             >
-              Bisa cari &amp; buka produk otomatis
+              {isFarmer
+                ? "Bantu harga Bapanas, katalog & promo"
+                : "Bisa cari & buka produk otomatis"}
             </p>
           </div>
         </div>
@@ -862,18 +938,22 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
                 className="font-display text-[20px] font-extrabold tracking-[-0.02em] leading-[1.24] m-0 max-w-[300px] text-balance"
                 style={{ color: "var(--md-sys-color-on-surface)" }}
               >
-                Mau belanja panen apa hari ini?
+                {isFarmer
+                  ? "Mau jual panen apa hari ini?"
+                  : "Mau belanja panen apa hari ini?"}
               </h3>
 
               <p
                 className="text-[12.5px] leading-[1.58] mt-2.5 mb-5 max-w-[320px] text-balance"
                 style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
-                Tulis komoditas, jumlah, atau budgetmu. Aku bantu carikan petani termurah Jabar sampai masuk keranjang.
+                {isFarmer
+                  ? "Ceritakan hasil panen, stok sisa, atau target penjualan. Aku cek harga Bapanas, isi form produk, dan buatkan promosinya."
+                  : "Tulis komoditas, jumlah, atau budgetmu. Aku bantu carikan petani termurah terdekat sampai masuk keranjang."}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 px-2">
-                {CAPABILITY_PILLS.map((cap, idx) => {
+                {activeCapabilityPills.map((cap, idx) => {
                   const Icon = cap.icon;
                   return (
                     <React.Fragment key={cap.label}>
@@ -925,7 +1005,7 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
               </div>
 
               <div className="ai-empty-grid">
-                {STARTER_CARDS.map((card) => {
+                {activeStarterCards.map((card) => {
                   const Icon = card.icon;
                   return (
                     <button
@@ -1147,6 +1227,160 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
                             </button>
                           </div>
                         </div>
+
+                        {/* FARMER AUTOFILL PRODUCT FORM CARD */}
+                        {msg.response.autofill_form ? (
+                          <div
+                            className="rounded-[18px] p-3.5 space-y-2.5"
+                            style={{
+                              backgroundColor:
+                                "var(--md-sys-color-surface-container-high)",
+                              border:
+                                "1px solid color-mix(in srgb, var(--md-sys-color-primary) 42%, transparent)",
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-display text-[13px] font-extrabold truncate">
+                                  {msg.response.autofill_form.name}
+                                </div>
+                                <div
+                                  className="text-[11px] font-semibold mt-0.5 num"
+                                  style={{
+                                    color:
+                                      "var(--md-sys-color-on-surface-variant)",
+                                  }}
+                                >
+                                  Stok {msg.response.autofill_form.stock_kg} kg
+                                  {msg.response.autofill_form.promo_label
+                                    ? ` · ${msg.response.autofill_form.promo_label}`
+                                    : ""}
+                                </div>
+                              </div>
+                              <div
+                                className="font-display text-[14px] font-extrabold num shrink-0"
+                                style={{ color: "var(--md-sys-color-primary)" }}
+                              >
+                                {formatRupiah(
+                                  msg.response.autofill_form.price_per_kg
+                                )}
+                                <span className="text-[10.5px] font-semibold opacity-75">
+                                  /kg
+                                </span>
+                              </div>
+                            </div>
+                            <p
+                              className="text-[11.5px] leading-relaxed m-0"
+                              style={{
+                                color:
+                                  "var(--md-sys-color-on-surface-variant)",
+                              }}
+                            >
+                              {msg.response.autofill_form.description}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                applyFarmerAutofill(
+                                  msg.response!.autofill_form!
+                                )
+                              }
+                              className="m3-btn m3-btn-filled m3-btn-sm w-full"
+                              style={{ minHeight: 34, fontSize: 12 }}
+                            >
+                              <Store
+                                className="w-3.5 h-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Buka &amp; Review Form Produk</span>
+                            </button>
+                          </div>
+                        ) : null}
+
+                        {/* FARMER MARKETING CAMPAIGN / PROMO COPY CARD */}
+                        {msg.response.campaign ? (
+                          <div
+                            className="rounded-[18px] p-3.5 space-y-2.5"
+                            style={{
+                              backgroundColor:
+                                "var(--md-sys-color-surface-container-high)",
+                              border:
+                                "1px solid color-mix(in srgb, var(--md-sys-color-tertiary) 45%, transparent)",
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="font-display text-[11px] font-extrabold px-2 py-0.5 rounded-full"
+                                style={{
+                                  backgroundColor:
+                                    "var(--md-sys-color-tertiary-container)",
+                                  color:
+                                    "var(--md-sys-color-on-tertiary-container)",
+                                }}
+                              >
+                                {msg.response.campaign.goal === "clearance"
+                                  ? `Cuci Gudang · Diskon ${msg.response.campaign.discount_percent}%`
+                                  : `Penawaran B2B · Diskon ${msg.response.campaign.discount_percent}%`}
+                              </span>
+                              <span
+                                className="font-display text-[13.5px] font-extrabold num"
+                                style={{ color: "var(--md-sys-color-primary)" }}
+                              >
+                                {formatRupiah(
+                                  msg.response.campaign.promo_price_per_kg
+                                )}
+                                /kg
+                              </span>
+                            </div>
+                            <p
+                              className="text-[11.5px] m-0 leading-relaxed"
+                              style={{
+                                color:
+                                  "var(--md-sys-color-on-surface-variant)",
+                              }}
+                            >
+                              {msg.response.campaign.strategy}
+                            </p>
+                            <div
+                              className="p-2.5 rounded-xl text-[11.5px] leading-relaxed whitespace-pre-line"
+                              style={{
+                                backgroundColor:
+                                  "var(--md-sys-color-surface-container)",
+                                color: "var(--md-sys-color-on-surface)",
+                              }}
+                            >
+                              {msg.response.campaign.promo_copy}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyReply(
+                                  `camp-${msg.id}`,
+                                  msg.response!.campaign!.promo_copy
+                                )
+                              }
+                              className="m3-btn m3-btn-primary-tonal m3-btn-sm w-full"
+                              style={{ minHeight: 34, fontSize: 12 }}
+                            >
+                              {copiedId === `camp-${msg.id}` ? (
+                                <Check
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Copy
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>
+                                {copiedId === `camp-${msg.id}`
+                                  ? "Teks Promo Tersalin"
+                                  : "Copy Teks Promo"}
+                              </span>
+                            </button>
+                          </div>
+                        ) : null}
 
                         {/* INTERACTIVE CLARIFICATION CHOICES + ALWAYS-ON MANUAL INPUT */}
                         {msg.response.clarifications?.length ? (
@@ -1671,9 +1905,13 @@ export function BerandaAIChatPanel({ onClose }: BerandaAIChatPanelProps) {
             <PromptBar
               value={draft}
               onValueChange={setDraft}
-              placeholder="Suruh AI cari atau buka produk... (ketik /)"
+              placeholder={
+                isFarmer
+                  ? "Ceritakan panen atau minta teks promo... (ketik /)"
+                  : "Suruh AI cari atau buka produk... (ketik /)"
+              }
               sources={PROMPT_SOURCES}
-              commands={PROMPT_COMMANDS}
+              commands={activeCommands}
               busy={busy}
               listening={listening}
               attachments={attachments}

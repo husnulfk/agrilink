@@ -12,7 +12,7 @@ export function downloadOrderCsvFallback(
 ) {
   const esc = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
   const rows: (string | number)[][] = [
-    ["NOTA RESMI AGRILINK JABAR"],
+    ["NOTA RESMI AGRILINK"],
     ["No. Nota", order.invoice_number],
     ["Pembeli", buyerName],
     ["Komoditas", order.commodity],
@@ -62,7 +62,7 @@ export function printOrderReceipt(
     .join("");
 
   win.document.write(`<!DOCTYPE html>
-<html lang="id"><head><meta charset="UTF-8" /><title>Nota ${order.invoice_number} | AgriLink Jabar</title>
+<html lang="id"><head><meta charset="UTF-8" /><title>Nota ${order.invoice_number} | AgriLink</title>
 <style>
   body { font-family: 'Roboto','Segoe UI',Arial,sans-serif; color:#191C19; margin:36px; }
   .header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #146C2E; padding-bottom:16px; margin-bottom:24px; }
@@ -75,7 +75,7 @@ export function printOrderReceipt(
   .total-grand { display:flex; justify-content:space-between; font-size:18px; font-weight:700; color:#fff; border-top:1px solid rgba(255,255,255,.22); padding-top:10px; margin-top:10px; }
 </style></head>
 <body>
-  <div class="header"><div><div class="brand">AgriLink Jabar</div><div>Nota Resmi Transaksi Panen</div></div><div style="text-align:right"><strong>${order.invoice_number}</strong><br />${formatDateIndo(order.delivery_date)}</div></div>
+  <div class="header"><div><div class="brand">AgriLink</div><div>Nota Resmi Transaksi Panen</div></div><div style="text-align:right"><strong>${order.invoice_number}</strong><br />${formatDateIndo(order.delivery_date)}</div></div>
   <div><strong>Pembeli:</strong> ${buyerName} | <strong>Komoditas:</strong> ${order.commodity} (${liveTotalWeight} kg)</div>
   <table><thead><tr><th>Petani</th><th style="text-align:right">Kuota</th><th style="text-align:right">Aktual</th><th style="text-align:right">Porsi</th><th style="text-align:right">Pembayaran</th></tr></thead><tbody>${allocRows}</tbody></table>
   <div class="total-box">

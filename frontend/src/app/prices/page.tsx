@@ -211,7 +211,7 @@ export default function CommodityPricesPage() {
       contextualSearch={{
         value: query,
         onChange: setQuery,
-        placeholder: "Cari komoditas, kategori, atau sentra panen Jabar...",
+        placeholder: "Cari komoditas, kategori, atau sentra panen...",
         ariaLabel: "Cari acuan harga komoditas",
       }}
     >

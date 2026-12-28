@@ -136,7 +136,7 @@ export default function FarmerStocksPage() {
     setEdDesc(
       s.description ||
         prod?.description ||
-        `Hasil panen segar ${s.commodity} dari kebun petani Jawa Barat.`
+        `Hasil panen segar ${s.commodity} langsung dari kebun petani.`
     );
     setEdImg(s.image_url || localPhoto || prod?.img || commodityImage(s.commodity_slug));
     window.scrollTo({ top: 0, behavior: "smooth" });

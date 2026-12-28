@@ -10,15 +10,12 @@ import {
   Tag,
   Users,
 } from "lucide-react";
-import { AgentModelSelector } from "@/components/AgentModelSelector";
 import { AgentThinkingStepper } from "@/components/AgentThinkingStepper";
 import { useTheme } from "@/context/ThemeContext";
 import { agentApi, formatRupiah } from "@/lib/api";
 import type {
   AgentMarketingBundleAPI,
-  AgentProvider,
   AgentResponseAPI,
-  AgentThinkingMode,
 } from "@/types/api";
 
 const PENDING_MARKETING_STEPS = [
@@ -52,8 +49,6 @@ export function FarmerMarketingAgentCard({
   onApplyMarketing,
 }: FarmerMarketingAgentCardProps) {
   const { showSnack } = useTheme();
-  const [provider, setProvider] = useState<AgentProvider>("gemini");
-  const [thinkingMode, setThinkingMode] = useState<AgentThinkingMode>("fast");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,8 +62,8 @@ export function FarmerMarketingAgentCard({
     setApplied(false);
     try {
       const res = await agentApi.farmerMarketing({
-        provider,
-        thinking_mode: thinkingMode,
+        provider: "nvidia",
+        thinking_mode: "fast",
         commodity,
         volume_kg: volumeKg,
         harvest_date: harvestDate,
@@ -146,14 +141,6 @@ export function FarmerMarketingAgentCard({
         </div>
       </div>
 
-      <AgentModelSelector
-        value={provider}
-        onChange={setProvider}
-        thinkingMode={thinkingMode}
-        onThinkingModeChange={setThinkingMode}
-        disabled={loading}
-      />
-
       <div className="flex flex-col sm:flex-row gap-2.5">
         <input
           type="text"
@@ -186,7 +173,7 @@ export function FarmerMarketingAgentCard({
           pendingSteps={PENDING_MARKETING_STEPS}
           completedSteps={result?.agent_steps}
           toolsUsed={result?.tools_used}
-          provider={result?.provider ?? provider}
+          provider={result?.provider ?? "nvidia"}
           model={result?.model}
           thinking={result?.thinking}
           isFallback={result?.is_fallback}

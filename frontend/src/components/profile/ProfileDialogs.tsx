@@ -63,7 +63,7 @@ export function ProfileDialogs({
       <ConfirmDialog
         open={confirmProfileOpen}
         title="Simpan Perubahan Profil?"
-        description="Data profil akun Anda akan langsung diperbarui di server AgriLink Jabar."
+        description="Data profil akun Anda akan langsung diperbarui di server AgriLink."
         items={[
           ...(pendingAvatarAction
             ? [
