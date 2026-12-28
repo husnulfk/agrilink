@@ -13,6 +13,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { buyerApi } from "@/lib/api";
+import { getDemoAccount } from "@/lib/demoAuth";
 import { getProfileOverride } from "@/lib/activity";
 import { launchCartBallisticPill } from "@/lib/cartFlyAnimation";
 import {
@@ -100,11 +101,13 @@ function BuyerMarketplaceContent() {
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
 
   const handleQuickBuyerLogin = async () => {
+    const demo = getDemoAccount("BUYER");
+    if (!demo) return;
     setSwitchingBuyer(true);
     setError(null);
     try {
-      await login("sundarasa@buyer.agrilink.id", "password123", null);
-      showSnack("Berhasil masuk sebagai Pembeli (Katering Sunda Rasa)");
+      await login(demo.email, demo.password, null);
+      showSnack(`Berhasil masuk sebagai ${demo.label}`);
     } catch (err) {
       setError(
         err instanceof Error

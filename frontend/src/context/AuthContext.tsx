@@ -109,6 +109,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     clearTokens();
+    if (typeof window !== "undefined") {
+      try {
+        [
+          "agrilink_m3_cart_v2",
+          "agrilink_m3_chats_v1",
+          "agrilink_m3_product_overrides_v1",
+          "agrilink_m3_reviews_v1",
+          "agrilink_m3_order_meta_v1",
+          "agrilink_m3_farm_profile_v1",
+          "agrilink_m3_bank_account_v1",
+        ].forEach((k) => localStorage.removeItem(k));
+        window.dispatchEvent(new Event("agrilink-logout"));
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setUser(null);
     router.replace("/login");
   };

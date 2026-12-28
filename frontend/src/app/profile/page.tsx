@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { authApi, publicApi, resolveMediaUrl } from "@/lib/api";
+import { getDemoAccount } from "@/lib/demoAuth";
 import {
   getUserAvatar,
   removeUserAvatar,
@@ -288,20 +289,12 @@ export default function ProfileSettingsPage() {
   };
 
   const handleSwitchDemo = async (role: "FARMER" | "BUYER") => {
+    const demo = getDemoAccount(role);
+    if (!demo) return;
     setSwitchingRole(true);
     try {
-      await login(
-        role === "FARMER"
-          ? "asep@petani.agrilink.id"
-          : "sundarasa@buyer.agrilink.id",
-        "password123",
-        role === "FARMER" ? "/farmer" : "/"
-      );
-      showSnack(
-        role === "FARMER"
-          ? "Berhasil beralih ke akun Petani (Kang Asep)"
-          : "Berhasil beralih ke akun Pembeli (Katering Sunda Rasa)"
-      );
+      await login(demo.email, demo.password, role === "FARMER" ? "/farmer" : "/");
+      showSnack(`Berhasil beralih ke akun ${demo.label}`);
     } catch (err) {
       showSnack(
         err instanceof Error

@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowLeftRight, Camera, Check, LogOut, RotateCcw, Trash2, Truck, User as UserIcon } from "lucide-react";
 import { RegionSelector } from "@/components/RegionSelector";
+import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import type { User, UserRole } from "@/types/api";
 
 interface ProfileIdentityCardProps {
@@ -165,15 +166,17 @@ export function ProfileIdentityCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            disabled={switchingRole}
-            onClick={() => onSwitchRole(user.role === "FARMER" ? "BUYER" : "FARMER")}
-            className="m3-btn m3-btn-tonal m3-btn-sm flex-1 sm:flex-none"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{switchingRole ? "Beralih..." : user.role === "FARMER" ? "Mode Pembeli" : "Mode Petani"}</span>
-          </button>
+          {IS_DEMO_AUTH_ENABLED ? (
+            <button
+              type="button"
+              disabled={switchingRole}
+              onClick={() => onSwitchRole(user.role === "FARMER" ? "BUYER" : "FARMER")}
+              className="m3-btn m3-btn-tonal m3-btn-sm flex-1 sm:flex-none"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{switchingRole ? "Beralih..." : user.role === "FARMER" ? "Mode Pembeli" : "Mode Petani"}</span>
+            </button>
+          ) : null}
           <button type="button" onClick={onLogout} className="m3-btn m3-btn-danger-text m3-btn-sm">
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Keluar</span>
