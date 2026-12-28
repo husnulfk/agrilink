@@ -298,13 +298,30 @@ type WhatsAppLog struct {
 }
 
 // AIChatSession stores the single active AI assistant conversation per user account.
-// Strictly one row per user_id (uniqueIndex); resetting deletes the row so the next prompt starts fresh.
+// Strictly one row per user_id (uniqueIndex); resetting or expiration deletes the row (ON DELETE CASCADE messages).
 type AIChatSession struct {
-	ID           string    `gorm:"primaryKey;size:64" json:"session_id"`
-	UserID       string    `gorm:"uniqueIndex;size:64;not null" json:"user_id"`
-	Provider     string    `gorm:"size:32;not null;default:'gemini'" json:"provider"`
-	ThinkingMode string    `gorm:"size:32;not null;default:'fast'" json:"thinking_mode"`
-	MessagesJSON string    `gorm:"type:text;not null;default:'[]'" json:"-"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID             string          `gorm:"primaryKey;size:64" json:"session_id"`
+	UserID         string          `gorm:"uniqueIndex;size:64;not null" json:"user_id"`
+	Role           string          `gorm:"size:24;not null;default:'BUYER'" json:"role"` // "BUYER" | "FARMER" | "GUEST"
+	Provider       string          `gorm:"size:32;not null;default:'nvidia'" json:"provider"`
+	ThinkingMode   string          `gorm:"size:32;not null;default:'fast'" json:"thinking_mode"`
+	ContextSummary string          `gorm:"type:text;not null;default:''" json:"context_summary"`
+	MessagesJSON   string          `gorm:"type:text;not null;default:'[]'" json:"-"`
+	LastActiveAt   time.Time       `gorm:"index" json:"last_active_at"`
+	ExpiresAt      time.Time       `gorm:"index" json:"expires_at"`
+	Messages       []AIChatMessage `gorm:"foreignKey:SessionID;constraint:OnDelete:CASCADE;" json:"-"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+// AIChatMessage stores provider-neutral canonical conversation turns for seamless mid-chat failover.
+type AIChatMessage struct {
+	ID                string    `gorm:"primaryKey;size:64" json:"id"`
+	SessionID         string    `gorm:"size:64;index:idx_ai_msg_session_created,priority:1;not null" json:"session_id"`
+	Role              string    `gorm:"size:24;not null" json:"role"` // "user" | "assistant" | "system"
+	Content           string    `gorm:"type:text;not null" json:"content"`
+	ToolName          string    `gorm:"size:64;not null;default:''" json:"tool_name,omitempty"`
+	ToolResultSummary string    `gorm:"type:text;not null;default:''" json:"tool_result_summary,omitempty"`
+	Provider          string    `gorm:"size:32;not null;default:''" json:"provider,omitempty"`
+	CreatedAt         time.Time `gorm:"index:idx_ai_msg_session_created,priority:2;not null" json:"created_at"`
 }

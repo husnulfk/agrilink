@@ -135,7 +135,8 @@ type AgentCurrentCartItem struct {
 
 // AgentResponse is the unified strict JSON contract returned by both Agentic AI flows.
 type AgentResponse struct {
-	Provider        string                  `json:"provider"`
+	SessionID       string                   `json:"session_id,omitempty"`
+	Provider        string                   `json:"provider"`
 	Model           string                  `json:"model"`
 	ThinkingMode    string                  `json:"thinking_mode,omitempty"`
 	AgentSteps      []string                `json:"agent_steps"`
@@ -185,8 +186,11 @@ type BuyerSourcingInput struct {
 	MaxPrice     int64                  `json:"max_price_per_kg"`
 	Grade        string                 `json:"quality_grade"`
 	Deadline     string                 `json:"deadline"`
-	History      []AgentChatTurn        `json:"history,omitempty"`
-	CurrentCart  []AgentCurrentCartItem `json:"current_cart,omitempty"`
+	History          []AgentChatTurn        `json:"history,omitempty"`
+	CurrentCart      []AgentCurrentCartItem `json:"current_cart,omitempty"`
+	SessionKey       string                 `json:"-"`
+	ContextSummary   string                 `json:"-"`
+	CanonicalHistory []CanonicalMessage     `json:"-"`
 }
 
 type agentCacheEntry struct {
@@ -705,12 +709,41 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 		}, nil
 	}
 
+	// Ensure active DB session (24h guest / 30d sliding auth), load last 10 canonical turns,
+	// and persist the new user message BEFORE calling any LLM so mid-chat fallback keeps the same session_id.
+	var activeSessionID string
+	sessionKey := firstNonEmpty(strings.TrimSpace(in.BuyerID), strings.TrimSpace(in.SessionKey))
+	isGuestSession := strings.TrimSpace(in.BuyerID) == ""
+	sessionRole := "BUYER"
+	if isGuestSession {
+		sessionRole = "GUEST"
+	}
+	if s.db != nil && sessionKey != "" {
+		if sess, sErr := s.ensureActiveSession(ctx, sessionKey, sessionRole); sErr == nil && sess != nil {
+			activeSessionID = sess.ID
+			in.ContextSummary = sess.ContextSummary
+			if recent, rErr := s.loadRecentCanonicalMessages(ctx, activeSessionID, maxCanonicalHistoryMessages); rErr == nil {
+				in.CanonicalHistory = recent
+			}
+			s.appendCanonicalMessage(ctx, activeSessionID, "user", firstNonEmpty(in.Prompt, in.Commodity), "", "", "")
+		}
+	}
+
 	var histSig strings.Builder
-	for _, h := range trimHistoryForLLM(in.History) {
-		histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Role)))
-		histSig.WriteString(":")
-		histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Text)))
-		histSig.WriteString(";")
+	if len(in.CanonicalHistory) > 0 {
+		for _, h := range trimCanonicalHistory(in.CanonicalHistory) {
+			histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Role)))
+			histSig.WriteString(":")
+			histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Content)))
+			histSig.WriteString(";")
+		}
+	} else {
+		for _, h := range trimHistoryForLLM(in.History) {
+			histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Role)))
+			histSig.WriteString(":")
+			histSig.WriteString(strings.ToLower(strings.TrimSpace(h.Text)))
+			histSig.WriteString(";")
+		}
 	}
 
 	var cartSig strings.Builder
@@ -742,6 +775,8 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 			emitAgentStep(ctx, st)
 		}
 		resp.ThinkingMode = thinkingMode
+		resp.SessionID = activeSessionID
+		s.finalizeSessionTurn(ctx, activeSessionID, sessionRole, in.ContextSummary, in.Prompt, resp, provider, isGuestSession, len(in.CurrentCart))
 		s.setCacheWithTTL(cacheKey, *resp, 15*time.Second)
 		return resp, nil
 	}
@@ -799,17 +834,37 @@ func (s *AgentService) RunBuyerSourcing(ctx context.Context, in BuyerSourcingInp
 		fb, fbErr := s.fallbackBuyerSourcing(ctx, in, provider)
 		if fb != nil {
 			fb.ThinkingMode = thinkingMode
+			fb.SessionID = activeSessionID
+			s.finalizeSessionTurn(ctx, activeSessionID, sessionRole, in.ContextSummary, in.Prompt, fb, provider, isGuestSession, len(in.CurrentCart))
 		}
 		return fb, fbErr
 	}
 
+	resp.SessionID = activeSessionID
 	resp.Provider = provider
 	if resp.Model == "" {
 		resp.Model = s.modelNameFor(provider)
 	}
 	resp.ThinkingMode = thinkingMode
+	s.finalizeSessionTurn(ctx, activeSessionID, sessionRole, in.ContextSummary, in.Prompt, resp, provider, isGuestSession, len(in.CurrentCart))
 	s.setCacheWithTTL(cacheKey, *resp, s.geminiCfg.CacheTTL)
 	return resp, nil
+}
+
+func (s *AgentService) finalizeSessionTurn(ctx context.Context, sessionID, role, prevSummary, prompt string, resp *AgentResponse, provider string, isGuest bool, cartCount int) {
+	if s.db == nil || sessionID == "" || resp == nil {
+		return
+	}
+	toolName, toolSummary := summarizeResponseTools(resp)
+	s.appendCanonicalMessage(ctx, sessionID, "assistant", firstNonEmpty(resp.Reply, resp.Summary), toolName, toolSummary, provider)
+	stateNote := ""
+	if cartCount > 0 {
+		stateNote = fmt.Sprintf("Keranjang: %d item", cartCount)
+	} else if resp.AutofillForm != nil {
+		stateNote = fmt.Sprintf("Form produk: %s (%.0f kg)", resp.AutofillForm.Name, resp.AutofillForm.StockKg)
+	}
+	nextSummary := buildRollingContextSummary(role, prevSummary, prompt, toolSummary, stateNote)
+	s.updateSessionContextSummary(ctx, sessionID, nextSummary, provider, isGuest)
 }
 
 // ============================================================================
@@ -2488,7 +2543,9 @@ func (s *AgentService) runGeminiBuyerSourcingWithModel(ctx context.Context, in B
 		"required": []string{"agent_steps", "reply", "summary", "recommendations"},
 	}
 
-	rawJSON, recordedSteps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, usedModel, err := s.executeGeminiLoop(ctx, buyerSourcingSystemPrompt, in.History, userParts, tools, schema, in.ThinkingMode, startModel, allowModelFailover, in.BuyerLat, in.BuyerLng)
+	rawJSON, recordedSteps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, usedModel, err := s.executeGeminiLoopCanonical(
+		ctx, buyerSourcingSystemPrompt, in.ContextSummary, firstNonEmptyCanonical(in.CanonicalHistory, in.History), userParts, tools, schema, in.ThinkingMode, startModel, allowModelFailover, in.BuyerLat, in.BuyerLng,
+	)
 	if err != nil {
 		if recovered := synthesizeBuyerResponseFromTools(in, recordedSteps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, firstNonEmpty(usedModel, startModel)); recovered != nil {
 			s.logger.Warn("gemini phase 2 failed after phase 1 tools succeeded; returning grounded tool synthesis", "error", err, "allocs", len(capturedAllocs), "offers", len(seenOffers))
@@ -2511,6 +2568,13 @@ func (s *AgentService) runGeminiBuyerSourcingWithModel(ctx context.Context, in B
 	return parsed, nil
 }
 
+func firstNonEmptyCanonical(canonical []CanonicalMessage, turns []AgentChatTurn) []CanonicalMessage {
+	if len(canonical) > 0 {
+		return canonical
+	}
+	return canonicalFromTurns(turns)
+}
+
 func (s *AgentService) executeGeminiLoop(
 	ctx context.Context,
 	systemPrompt string,
@@ -2523,31 +2587,24 @@ func (s *AgentService) executeGeminiLoop(
 	allowModelFailover bool,
 	buyerLat, buyerLng float64,
 ) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, string, error) {
-	contents := make([]geminiContent, 0, maxAgentHistoryTurns+2)
-	// Prepend bounded conversation history with strict user/model alternation for Gemini/Gemma.
-	for _, turn := range trimHistoryForLLM(history) {
-		txt := turn.Text
-		role := "user"
-		if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
-			role = "model"
-		}
-		if len(contents) == 0 && role != "user" {
-			continue
-		}
-		if len(contents) > 0 && contents[len(contents)-1].Role == role {
-			contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, geminiPart{Text: txt})
-			continue
-		}
-		contents = append(contents, geminiContent{
-			Role:  role,
-			Parts: []geminiPart{{Text: txt}},
-		})
-	}
-	if len(contents) > 0 && contents[len(contents)-1].Role == "user" {
-		contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, userParts...)
-	} else {
-		contents = append(contents, geminiContent{Role: "user", Parts: userParts})
-	}
+	return s.executeGeminiLoopCanonical(ctx, systemPrompt, "", canonicalFromTurns(history), userParts, tools, responseSchema, thinkingMode, startModel, allowModelFailover, buyerLat, buyerLng)
+}
+
+func (s *AgentService) executeGeminiLoopCanonical(
+	ctx context.Context,
+	systemPrompt string,
+	contextSummary string,
+	history []CanonicalMessage,
+	userParts []geminiPart,
+	tools []geminiToolDecl,
+	responseSchema map[string]any,
+	thinkingMode string,
+	startModel string,
+	allowModelFailover bool,
+	buyerLat, buyerLng float64,
+) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, string, error) {
+	sysInstruction, contents := AdaptMessagesForGemini(systemPrompt, contextSummary, history, userParts)
+	systemPrompt = sysInstruction.Parts[0].Text
 	toolPayload := []map[string]any{
 		{"functionDeclarations": tools},
 	}

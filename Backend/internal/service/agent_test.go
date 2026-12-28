@@ -1927,14 +1927,14 @@ func TestAgentService_MultiTurnMemoryAndNaturalFollowUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("executeGeminiLoop failed: %v", err)
 	}
-	if phase1ContentsCount != maxAgentHistoryTurns+1 {
-		t.Fatalf("expected %d phase-1 contents (%d history + 1 current), got %d", maxAgentHistoryTurns+1, maxAgentHistoryTurns, phase1ContentsCount)
+	if phase1ContentsCount != maxCanonicalHistoryMessages+1 {
+		t.Fatalf("expected %d phase-1 contents (%d history + 1 current), got %d", maxCanonicalHistoryMessages+1, maxCanonicalHistoryMessages, phase1ContentsCount)
 	}
-	if phase2ContentsCount != maxAgentHistoryTurns+3 {
-		t.Fatalf("expected %d phase-2 contents (%d + phase-1 model + phase-2 json prompt), got %d", maxAgentHistoryTurns+3, maxAgentHistoryTurns+1, phase2ContentsCount)
+	if phase2ContentsCount != maxCanonicalHistoryMessages+3 {
+		t.Fatalf("expected %d phase-2 contents (%d + phase-1 model + phase-2 json prompt), got %d", maxCanonicalHistoryMessages+3, maxCanonicalHistoryMessages+1, phase2ContentsCount)
 	}
-	if geminiSawTurn1 || !geminiSawLatest {
-		t.Fatalf("expected Gemini loop to drop old Turn 1 (%v) and keep latest turn (%v)", geminiSawTurn1, geminiSawLatest)
+	if !geminiSawTurn1 || !geminiSawLatest {
+		t.Fatalf("expected Gemini loop to keep Turn 1 within 10-msg canonical window (%v) and latest turn (%v)", geminiSawTurn1, geminiSawLatest)
 	}
 
 	// 3. Verify appendOpenAIHistoryMessages (used by NVIDIA & Cloudflare) bounds turns, skips leading assistant,
@@ -2437,5 +2437,72 @@ func TestAgentService_FarmerSalesAssistantToolsAndFallback(t *testing.T) {
 	}
 	if len(sundaRes.ToolsUsed) == 0 || sundaRes.ToolsUsed[0] != "get_bapanas_price" {
 		t.Fatalf("expected get_bapanas_price called first, got %+v", sundaRes.ToolsUsed)
+	}
+}
+
+func TestAgentService_CanonicalAdaptersAndToolFlattening(t *testing.T) {
+	canonical := []CanonicalMessage{
+		{Role: "user", Content: "Cek stok bawang merah Lembang"},
+		{
+			Role:              "assistant",
+			Content:           "<think>reasoning rahasia model utama</think>Stok bawang merah tersedia di Lembang.",
+			ToolName:          "search_farmers_db",
+			ToolResultSummary: "Bawang Merah Lembang -> Rp27.000/kg, stok 120 kg",
+		},
+		{Role: "user", Content: "Masukin 20 kg ke keranjang"},
+	}
+	summary := "Role: BUYER | Topik terakhir: bawang merah Lembang"
+
+	openAIMsgs := AdaptMessagesForOpenAI(buyerSourcingSystemPrompt, summary, canonical, "Konfirmasi sekarang")
+	sysInst, gemContents := AdaptMessagesForGemini(buyerSourcingSystemPrompt, summary, canonical, []geminiPart{{Text: "Konfirmasi sekarang"}})
+
+	// 1. Both adapters inject the exact same System Prompt + rolling context_summary.
+	openAISys, _ := openAIMsgs[0].Content.(string)
+	gemSys := sysInst.Parts[0].Text
+	if openAISys != gemSys {
+		t.Fatalf("expected identical system prompt + summary across adapters")
+	}
+	if !strings.Contains(openAISys, summary) {
+		t.Fatalf("expected rolling context_summary in system prompt")
+	}
+
+	// 2. Both adapters strip <think> traces and flatten tool calls into plain [Konteks Tool: ...] summaries.
+	openAIAsst, _ := openAIMsgs[2].Content.(string)
+	gemAsst := gemContents[1].Parts[0].Text
+	wantFlat := "[Konteks Tool: search_farmers_db -> Bawang Merah Lembang -> Rp27.000/kg, stok 120 kg]"
+	for name, txt := range map[string]string{"openai": openAIAsst, "gemini": gemAsst} {
+		if strings.Contains(txt, "reasoning rahasia") || strings.Contains(txt, "tool_calls") {
+			t.Fatalf("%s adapter leaked raw thinking/tool_calls: %s", name, txt)
+		}
+		if !strings.Contains(txt, wantFlat) {
+			t.Fatalf("%s adapter missing flattened tool context: %s", name, txt)
+		}
+	}
+
+	// 3. TTL helpers: guest = 24h, authenticated = 30d.
+	base := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	if got := computeSessionExpiry(base, "GUEST").Sub(base); got != 24*time.Hour {
+		t.Fatalf("expected guest TTL 24h, got %v", got)
+	}
+	if got := computeSessionExpiry(base, "BUYER").Sub(base); got != 30*24*time.Hour {
+		t.Fatalf("expected buyer TTL 30d, got %v", got)
+	}
+	if got := computeSessionExpiry(base, "FARMER").Sub(base); got != 30*24*time.Hour {
+		t.Fatalf("expected farmer TTL 30d, got %v", got)
+	}
+
+	// 4. Cleanup worker exits cleanly on context cancellation.
+	svc := NewAgentService(nil, config.GeminiConfig{}, config.NvidiaConfig{}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		svc.StartSessionCleanupWorker(ctx, time.Minute, nil)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatalf("StartSessionCleanupWorker did not stop gracefully on ctx cancel")
 	}
 }

@@ -105,10 +105,15 @@ func (h *AgentHandler) BuyerSourcing(c *gin.Context) {
 		return
 	}
 
+	sessionKey := userID
+	if sessionKey == "" {
+		sessionKey = "guest:" + c.ClientIP()
+	}
 	res, err := h.svc.RunBuyerSourcing(c.Request.Context(), service.BuyerSourcingInput{
 		Provider:     req.Provider,
 		ThinkingMode: req.ThinkingMode,
 		BuyerID:      userID,
+		SessionKey:   sessionKey,
 		BuyerCity:    req.BuyerCity,
 		BuyerLat:     req.BuyerLat,
 		BuyerLng:     req.BuyerLng,
@@ -198,10 +203,15 @@ func (h *AgentHandler) BuyerSourcingStream(c *gin.Context) {
 		writeEvent("step", map[string]string{"step": step})
 	})
 
+	streamSessionKey := userID
+	if streamSessionKey == "" {
+		streamSessionKey = "guest:" + c.ClientIP()
+	}
 	res, err := h.svc.RunBuyerSourcing(ctx, service.BuyerSourcingInput{
 		Provider:     req.Provider,
 		ThinkingMode: req.ThinkingMode,
-		BuyerID:      c.GetString(middleware.ContextUserIDKey),
+		BuyerID:      userID,
+		SessionKey:   streamSessionKey,
 		BuyerCity:    req.BuyerCity,
 		BuyerLat:     req.BuyerLat,
 		BuyerLng:     req.BuyerLng,
@@ -244,6 +254,7 @@ func (h *AgentHandler) FarmerAssistant(c *gin.Context) {
 		Provider:     req.Provider,
 		ThinkingMode: req.ThinkingMode,
 		FarmerID:     c.GetString(middleware.ContextUserIDKey),
+		SessionKey:   c.GetString(middleware.ContextUserIDKey),
 		FarmerName:   req.FarmerName,
 		Location:     req.Location,
 		Prompt:       req.Prompt,
@@ -314,6 +325,7 @@ func (h *AgentHandler) FarmerAssistantStream(c *gin.Context) {
 		Provider:     req.Provider,
 		ThinkingMode: req.ThinkingMode,
 		FarmerID:     c.GetString(middleware.ContextUserIDKey),
+		SessionKey:   c.GetString(middleware.ContextUserIDKey),
 		FarmerName:   req.FarmerName,
 		Location:     req.Location,
 		Prompt:       req.Prompt,

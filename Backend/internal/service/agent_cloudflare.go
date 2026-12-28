@@ -103,8 +103,8 @@ func (s *AgentService) runCloudflareFarmerMarketing(ctx context.Context, in Farm
 
 func (s *AgentService) runCloudflareBuyerSourcing(ctx context.Context, in BuyerSourcingInput) (*AgentResponse, error) {
 	catalogHint := s.activeCatalogNamesHint(ctx, in.BuyerLat, in.BuyerLng)
-	rawJSON, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, err := s.executeCloudflareLoop(
-		ctx, buyerSourcingSystemPrompt+"\n"+openaiBuyerSourcingJSONInstruction, in.History, buyerSourcingUserTextWithCatalog(in, catalogHint), openaiBuyerSourcingTools(), in.ThinkingMode, in.BuyerLat, in.BuyerLng,
+	rawJSON, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, err := s.executeCloudflareLoopCanonical(
+		ctx, buyerSourcingSystemPrompt+"\n"+openaiBuyerSourcingJSONInstruction, in.ContextSummary, firstNonEmptyCanonical(in.CanonicalHistory, in.History), buyerSourcingUserTextWithCatalog(in, catalogHint), openaiBuyerSourcingTools(), in.ThinkingMode, in.BuyerLat, in.BuyerLng,
 	)
 	if err != nil {
 		if recovered := synthesizeBuyerResponseFromTools(in, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, s.cloudflareCfg.Model); recovered != nil {
@@ -163,9 +163,20 @@ func (s *AgentService) executeCloudflareLoop(
 	thinkingMode string,
 	buyerLat, buyerLng float64,
 ) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, error) {
-	messages := make([]nvidiaChatMessage, 0, maxAgentHistoryTurns+4)
-	messages = append(messages, nvidiaChatMessage{Role: "system", Content: systemPrompt})
-	messages = appendOpenAIHistoryMessages(messages, history, userContent)
+	return s.executeCloudflareLoopCanonical(ctx, systemPrompt, "", canonicalFromTurns(history), userContent, tools, thinkingMode, buyerLat, buyerLng)
+}
+
+func (s *AgentService) executeCloudflareLoopCanonical(
+	ctx context.Context,
+	systemPrompt string,
+	contextSummary string,
+	history []CanonicalMessage,
+	userContent any,
+	tools []nvidiaToolDef,
+	thinkingMode string,
+	buyerLat, buyerLng float64,
+) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, error) {
+	messages := AdaptMessagesForOpenAI(systemPrompt, contextSummary, history, userContent)
 
 	// Cloudflare Workers AI serves Gemma 4 26B at ~40 tok/s without a thinking-token cap:
 	// enabling raw `enable_thinking: true` on large tool-calling prompts burns 1,500–2,500+

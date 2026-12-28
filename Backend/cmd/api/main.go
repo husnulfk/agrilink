@@ -78,6 +78,8 @@ func main() {
 	go modul1Svc.StartAllocationSLAWorker(workerCtx, 5*time.Minute, logger)
 	// Background lifecycle worker prunes expired evidence photos to keep disk usage bounded.
 	go mediaSvc.StartCleanupWorker(workerCtx, 6*time.Hour, logger)
+	// Background TTL worker removes expired AI chat sessions (24h guest / 30d sliding auth).
+	go agentSvc.StartSessionCleanupWorker(workerCtx, 6*time.Hour, logger)
 
 	engine := router.New(router.Dependencies{
 		Config:             cfg,

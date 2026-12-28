@@ -20,8 +20,11 @@ type FarmerAssistantInput struct {
 	FarmerName   string          `json:"farmer_name"`
 	Location     string          `json:"location"`
 	Prompt       string          `json:"prompt"`
-	History      []AgentChatTurn `json:"history,omitempty"`
-	PhotoDataURL string          `json:"photo_data_url,omitempty"`
+	History          []AgentChatTurn    `json:"history,omitempty"`
+	PhotoDataURL     string             `json:"photo_data_url,omitempty"`
+	SessionKey       string             `json:"-"`
+	ContextSummary   string             `json:"-"`
+	CanonicalHistory []CanonicalMessage `json:"-"`
 }
 
 // FarmerProductAutofill carries structured fields to co-browse & autofill /farmer/stocks/new.
@@ -386,6 +389,19 @@ func (s *AgentService) RunFarmerAssistant(ctx context.Context, in FarmerAssistan
 		return buildOffTopicRefusalResponse(provider, s.modelNameFor(provider), thinkingMode, reason), nil
 	}
 
+	var activeSessionID string
+	sessionKey := firstNonEmpty(strings.TrimSpace(in.FarmerID), strings.TrimSpace(in.SessionKey))
+	if s.db != nil && sessionKey != "" {
+		if sess, sErr := s.ensureActiveSession(ctx, sessionKey, "FARMER"); sErr == nil && sess != nil {
+			activeSessionID = sess.ID
+			in.ContextSummary = sess.ContextSummary
+			if recent, rErr := s.loadRecentCanonicalMessages(ctx, activeSessionID, maxCanonicalHistoryMessages); rErr == nil {
+				in.CanonicalHistory = recent
+			}
+			s.appendCanonicalMessage(ctx, activeSessionID, "user", in.Prompt, "", "", "")
+		}
+	}
+
 	canFailoverToGemma := provider == AgentProviderNvidia && s.hasKeysFor(AgentProviderGemini)
 	if !s.hasKeysFor(provider) && !canFailoverToGemma {
 		resp := s.fallbackFarmerAssistant(ctx, in, provider)
@@ -393,6 +409,8 @@ func (s *AgentService) RunFarmerAssistant(ctx context.Context, in FarmerAssistan
 			emitAgentStep(ctx, st)
 		}
 		resp.ThinkingMode = thinkingMode
+		resp.SessionID = activeSessionID
+		s.finalizeSessionTurn(ctx, activeSessionID, "FARMER", in.ContextSummary, in.Prompt, resp, provider, false, 0)
 		return resp, nil
 	}
 
@@ -433,14 +451,18 @@ func (s *AgentService) RunFarmerAssistant(ctx context.Context, in FarmerAssistan
 		s.logger.Warn("farmer assistant failed, using deterministic fallback", "provider", provider, "error", err)
 		fb := s.fallbackFarmerAssistant(ctx, in, provider)
 		fb.ThinkingMode = thinkingMode
+		fb.SessionID = activeSessionID
+		s.finalizeSessionTurn(ctx, activeSessionID, "FARMER", in.ContextSummary, in.Prompt, fb, provider, false, 0)
 		return fb, nil
 	}
 
+	resp.SessionID = activeSessionID
 	resp.Provider = provider
 	if resp.Model == "" {
 		resp.Model = s.modelNameFor(provider)
 	}
 	resp.ThinkingMode = thinkingMode
+	s.finalizeSessionTurn(ctx, activeSessionID, "FARMER", in.ContextSummary, in.Prompt, resp, provider, false, 0)
 	return resp, nil
 }
 
@@ -486,9 +508,7 @@ func (s *AgentService) runOpenAIFarmerAssistant(ctx context.Context, in FarmerAs
 			{"type": "image_url", "image_url": map[string]any{"url": in.PhotoDataURL}},
 		}
 	}
-	messages := make([]nvidiaChatMessage, 0, maxAgentHistoryTurns+4)
-	messages = append(messages, nvidiaChatMessage{Role: "system", Content: farmerAssistantSystemPrompt})
-	messages = appendOpenAIHistoryMessages(messages, in.History, userContent)
+	messages := AdaptMessagesForOpenAI(farmerAssistantSystemPrompt, in.ContextSummary, firstNonEmptyCanonical(in.CanonicalHistory, in.History), userContent)
 
 	tools := openaiFarmerAssistantTools()
 	var steps []string
@@ -582,22 +602,7 @@ func (s *AgentService) runGeminiFarmerAssistant(ctx context.Context, in FarmerAs
 	if mime, b64, ok := parseDataURL(in.PhotoDataURL); ok {
 		userParts = append(userParts, geminiPart{InlineData: &geminiInlineData{MimeType: mime, Data: b64}})
 	}
-	contents := make([]geminiContent, 0, maxAgentHistoryTurns+2)
-	for _, turn := range trimHistoryForLLM(in.History) {
-		role := "user"
-		if strings.EqualFold(turn.Role, "assistant") || strings.EqualFold(turn.Role, "model") {
-			role = "model"
-		}
-		if len(contents) == 0 && role != "user" {
-			continue
-		}
-		if len(contents) > 0 && contents[len(contents)-1].Role == role {
-			contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, geminiPart{Text: turn.Text})
-			continue
-		}
-		contents = append(contents, geminiContent{Role: role, Parts: []geminiPart{{Text: turn.Text}}})
-	}
-	contents = append(contents, geminiContent{Role: "user", Parts: userParts})
+	sysInst, contents := AdaptMessagesForGemini(farmerAssistantSystemPrompt, in.ContextSummary, firstNonEmptyCanonical(in.CanonicalHistory, in.History), userParts)
 
 	toolPayload := []map[string]any{{"functionDeclarations": geminiFarmerAssistantTools()}}
 	var steps []string
@@ -609,7 +614,7 @@ func (s *AgentService) runGeminiFarmerAssistant(ctx context.Context, in FarmerAs
 
 	for iter := 0; iter < maxAgentToolIterations; iter++ {
 		resp, m, err := s.callGeminiWithFailover(ctx, startModel, allowModelFailover, geminiGenerateReq{
-			SystemInstruction: &geminiContent{Parts: []geminiPart{{Text: farmerAssistantSystemPrompt}}},
+			SystemInstruction: sysInst,
 			Contents:          contents,
 			Tools:             toolPayload,
 			GenerationConfig:  map[string]any{"temperature": 0.3, "maxOutputTokens": 2048},

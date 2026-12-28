@@ -343,8 +343,8 @@ func openaiBuyerSourcingTools() []nvidiaToolDef {
 
 func (s *AgentService) runNvidiaBuyerSourcing(ctx context.Context, in BuyerSourcingInput) (*AgentResponse, error) {
 	catalogHint := s.activeCatalogNamesHint(ctx, in.BuyerLat, in.BuyerLng)
-	rawJSON, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, err := s.executeNvidiaLoop(
-		ctx, buyerSourcingSystemPrompt+"\n"+openaiBuyerSourcingJSONInstruction, in.History, buyerSourcingUserTextWithCatalog(in, catalogHint), openaiBuyerSourcingTools(), in.ThinkingMode, in.BuyerLat, in.BuyerLng,
+	rawJSON, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, err := s.executeNvidiaLoopCanonical(
+		ctx, buyerSourcingSystemPrompt+"\n"+openaiBuyerSourcingJSONInstruction, in.ContextSummary, firstNonEmptyCanonical(in.CanonicalHistory, in.History), buyerSourcingUserTextWithCatalog(in, catalogHint), openaiBuyerSourcingTools(), in.ThinkingMode, in.BuyerLat, in.BuyerLng,
 	)
 	if err != nil {
 		if recovered := synthesizeBuyerResponseFromTools(in, steps, toolsUsed, seenOffers, capturedAction, capturedAllocs, thinking, s.nvidiaCfg.Model); recovered != nil {
@@ -408,9 +408,20 @@ func (s *AgentService) executeNvidiaLoop(
 	thinkingMode string,
 	buyerLat, buyerLng float64,
 ) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, error) {
-	messages := make([]nvidiaChatMessage, 0, maxAgentHistoryTurns+4)
-	messages = append(messages, nvidiaChatMessage{Role: "system", Content: systemPrompt})
-	messages = appendOpenAIHistoryMessages(messages, history, userContent)
+	return s.executeNvidiaLoopCanonical(ctx, systemPrompt, "", canonicalFromTurns(history), userContent, tools, thinkingMode, buyerLat, buyerLng)
+}
+
+func (s *AgentService) executeNvidiaLoopCanonical(
+	ctx context.Context,
+	systemPrompt string,
+	contextSummary string,
+	history []CanonicalMessage,
+	userContent any,
+	tools []nvidiaToolDef,
+	thinkingMode string,
+	buyerLat, buyerLng float64,
+) (string, []string, []string, []farmerSearchOffer, *AgentUIAction, []poolingAllocationLine, string, error) {
+	messages := AdaptMessagesForOpenAI(systemPrompt, contextSummary, history, userContent)
 
 	// Native NVIDIA Nemotron 3.5 Super VL hybrid reasoning controls:
 	// - fast:     enable_thinking: false (max_tokens 2048)

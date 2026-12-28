@@ -659,6 +659,8 @@ export function AIAssistantProvider({
         );
       }
       setMessages(localMsgs);
+      setAIShowcase(null);
+      setFarmerAutofill(null);
       setHoveredStockId(null);
       setPicksHidden(false);
     });
@@ -746,6 +748,38 @@ export function AIAssistantProvider({
       }
     };
   }, [messages, busy, user?.user_id]);
+
+  // Clear local AI cache & transient co-browsing state on logout so shared devices stay isolated.
+  useEffect(() => {
+    const onLogout = () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem(chatStorageKey(user?.user_id));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      hydratedKeyRef.current = null;
+      lastSavedSigRef.current = "";
+      setBusy(false);
+      setMessages([]);
+      setAIShowcase(null);
+      setFarmerAutofill(null);
+      setDraft("");
+      setAttachments([]);
+      setHoveredStockId(null);
+      setRecentAICartKeys([]);
+      setPicksHidden(false);
+    };
+    window.addEventListener("agrilink-logout", onLogout);
+    return () => window.removeEventListener("agrilink-logout", onLogout);
+  }, [user?.user_id]);
 
   const markAICartAdded = useCallback(
     (items: { stockId?: string; slug?: string }[]) => {
