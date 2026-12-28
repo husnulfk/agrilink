@@ -245,10 +245,21 @@ export default function FarmerStocksPage() {
     return b.harvest_date.localeCompare(a.harvest_date);
   });
 
+  const ownedCategories = JABAR_CATEGORIES
+    .map((cat) => ({
+      ...cat,
+      count: stocks.filter((s) => stockCategory(s) === cat.code).length,
+    }))
+    .filter((cat) => cat.count > 0);
+  const activeCatFilter =
+    catFilter !== "ALL" && ownedCategories.some((c) => c.code === catFilter)
+      ? catFilter
+      : "ALL";
+
   const filtered = sorted.filter((s) => {
     if (filter === "AVAILABLE" && s.available_volume_kg <= 0) return false;
     if (filter === "ALLOCATED" && s.available_volume_kg > 0) return false;
-    if (catFilter !== "ALL" && stockCategory(s) !== catFilter) return false;
+    if (activeCatFilter !== "ALL" && stockCategory(s) !== activeCatFilter) return false;
     return true;
   });
 
@@ -309,7 +320,7 @@ export default function FarmerStocksPage() {
         </Link>
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
           {(
             [
@@ -337,37 +348,21 @@ export default function FarmerStocksPage() {
           ))}
         </div>
 
-        {/* Filter Kategori BPS Jabar */}
-        <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
-          <button
-            type="button"
-            aria-pressed={catFilter === "ALL"}
-            onClick={() => setCatFilter("ALL")}
-            className={`m3-chip ${catFilter === "ALL" ? "active" : ""}`}
+        {ownedCategories.length > 1 ? (
+          <select
+            value={activeCatFilter}
+            onChange={(e) => setCatFilter(e.target.value as CategoryFilter)}
+            aria-label="Filter kategori produk"
+            className="m3-input w-auto max-w-full min-h-[38px] py-1.5 pl-3 pr-8 rounded-full font-display text-xs sm:text-sm font-bold cursor-pointer shrink-0"
           >
-            {catFilter === "ALL" ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
-            <span>Semua Kategori</span>
-          </button>
-          {JABAR_CATEGORIES.map((cat) => {
-            const count = stocks.filter((s) => stockCategory(s) === cat.code).length;
-            const active = catFilter === cat.code;
-            return (
-              <button
-                key={cat.code}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCatFilter(cat.code)}
-                className={`m3-chip ${active ? "active" : ""}`}
-              >
-                {active ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
-                <span>
-                  {cat.label}
-                  {count > 0 ? ` (${count})` : ""}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+            <option value="ALL">Semua Kategori</option>
+            {ownedCategories.map((cat) => (
+              <option key={cat.code} value={cat.code}>
+                {cat.label} ({cat.count})
+              </option>
+            ))}
+          </select>
+        ) : null}
       </div>
 
       {loadError ? (
@@ -399,14 +394,80 @@ export default function FarmerStocksPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="tonal-card py-14 text-center space-y-4">
-          <div className="font-display text-lg font-extrabold">
-            Belum ada stok pada kategori ini
-          </div>
-          <Link href="/farmer/stocks/new" className="m3-btn m3-btn-filled">
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Catat Panen Pertama</span>
-          </Link>
+        <div className="tonal-card py-10 px-5 text-center space-y-3">
+          {stocks.length === 0 ? (
+            <>
+              <div className="font-display text-lg font-extrabold">
+                Belum ada stok panen
+              </div>
+              <p
+                className="text-sm m-0 max-w-sm mx-auto"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+              >
+                Mulai catat hasil panen pertama kamu agar bisa dipesan pembeli.
+              </p>
+              <div className="pt-1">
+                <Link href="/farmer/stocks/new" className="m3-btn m3-btn-filled">
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Catat Panen Pertama</span>
+                </Link>
+              </div>
+            </>
+          ) : activeCatFilter !== "ALL" ? (
+            <>
+              <div className="font-display text-lg font-extrabold">
+                Tidak ada stok di kategori ini
+              </div>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCatFilter("ALL")}
+                  className="m3-btn m3-btn-outlined"
+                >
+                  Reset Filter
+                </button>
+              </div>
+            </>
+          ) : filter === "ALLOCATED" ? (
+            <>
+              <div className="font-display text-lg font-extrabold">
+                Tidak ada stok yang habis
+              </div>
+              <p
+                className="text-sm m-0 max-w-sm mx-auto"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+              >
+                Semua produk kamu masih tersedia untuk pembeli.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setFilter("AVAILABLE")}
+                  className="m3-btn m3-btn-outlined"
+                >
+                  Lihat Stok Tersedia
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="font-display text-lg font-extrabold">
+                Semua stok sedang habis
+              </div>
+              <p
+                className="text-sm m-0 max-w-sm mx-auto"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+              >
+                Catat panen baru atau perbarui jumlah stok yang sudah habis.
+              </p>
+              <div className="pt-1">
+                <Link href="/farmer/stocks/new" className="m3-btn m3-btn-filled">
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Catat Panen Baru</span>
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="m3-stagger space-y-3">

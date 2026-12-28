@@ -302,12 +302,16 @@ function BuyerMarketplaceContent() {
   };
 
   const handleClickPay = async () => {
-    if (liveGuardrail === "RED") return;
     if (!user || user.role !== "BUYER") {
       setError("Silakan masuk dengan akun Pembeli untuk menyelesaikan pesanan.");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+    if (selectedProduct.stockId) {
+      setConfirmOpen(true);
+      return;
+    }
+    if (liveGuardrail === "RED") return;
     if (searchResult?.pooling_package && !expiredError && remainingSec > 0) {
       setConfirmOpen(true);
       return;
@@ -318,6 +322,40 @@ function BuyerMarketplaceContent() {
   };
 
   const executeCheckout = async (): Promise<{ refCode: string; orderId?: string }> => {
+    // Direct single-product checkout (never requires cart or smart-pool-search when stockId exists).
+    if (selectedProduct.stockId) {
+      setCheckingOut(true);
+      setError(null);
+      setExpiredError(false);
+      try {
+        const res = await buyerApi.directCheckout({
+          stock_id: selectedProduct.stockId,
+          quantity_kg: volumeKg,
+          bid_price_per_kg: selectedProduct.price > 0 ? selectedProduct.price : bidPrice,
+          delivery_date: deliveryDate || addDaysISO(1),
+          delivery_slot: deliverySlot,
+          delivery_address: deliveryAddress,
+          delivery_note: deliveryNote,
+          payment_method: paymentMethod,
+          dp_percent: dpPercent,
+        });
+        saveOrderMeta(res.data.order_id, { deliveryAddress, deliveryNote });
+        showSnack(`Pesanan ${volumeKg} kg ${selectedProduct.short} berhasil dibuat`);
+        const suffix = res.data.order_id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+        return {
+          refCode: `TRX-ESC-${suffix || Date.now().toString().slice(-6)}`,
+          orderId: res.data.order_id,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Pesanan gagal diproses. Cek ulang stok lalu coba lagi.";
+        const clean = msg.replace(/^\[[A-Z0-9_]+\]\s*/, "");
+        setError(clean);
+        throw new Error(clean);
+      } finally {
+        setCheckingOut(false);
+      }
+    }
+
     if (!searchResult?.pooling_package) {
       const found = await runSearch(selectedProduct, volumeKg, bidPrice);
       if (!found?.pooling_package) {
@@ -384,9 +422,9 @@ function BuyerMarketplaceContent() {
     }
   };
 
-  // Automatically validate stock/smart pooling in background when checkout qty or date changes
+  // Automatically validate stock/smart pooling in background only for non-direct checkout.
   useEffect(() => {
-    if (subView !== "checkout" || !selectedProduct) return;
+    if (subView !== "checkout" || !selectedProduct || selectedProduct.stockId) return;
     if (searchResult?.pooling_package || confirmOpen) return;
     const t = window.setTimeout(() => {
       void runSearch(selectedProduct, volumeKg, bidPrice);
@@ -394,11 +432,13 @@ function BuyerMarketplaceContent() {
     return () => window.clearTimeout(t);
   }, [subView, selectedProduct, volumeKg, bidPrice, deliveryDate, searchResult, confirmOpen, runSearch]);
 
+  const livePrice =
+    selectedProduct && selectedProduct.price > 0 ? selectedProduct.price : bidPrice;
   const {
     refPrice, consumerRef, sliderMin, sliderMax, sliderVal, fix95,
     liveGuardrail, guardText, totalAmount, estWeightKg, estFleet,
     estShipping, estGrandTotal, estDpAmount, estDistrict, totalSaving,
-  } = calcBuyerCheckoutMetrics(selectedProduct, benchmark, searchResult, volumeKg, bidPrice, dpPercent);
+  } = calcBuyerCheckoutMetrics(selectedProduct, benchmark, searchResult, volumeKg, livePrice, dpPercent);
   const savePct = selectedProduct ? calcSavePct(selectedProduct) : 0;
 
   if (subView !== "shop" && !selectedProduct) {
@@ -467,7 +507,7 @@ function BuyerMarketplaceContent() {
     return (
       <BuyerCheckoutView
         user={user} product={selectedProduct} orderCount={orderCount} slots={DELIVERY_SLOTS}
-        volumeKg={volumeKg} bidPrice={bidPrice} liveGuardrail={liveGuardrail}
+        volumeKg={volumeKg} bidPrice={livePrice} liveGuardrail={selectedProduct.stockId ? "GREEN" : liveGuardrail}
         datePreset={datePreset === "2DAYS" ? "2DAYS" : "TOMORROW"}
         deliverySlot={deliverySlot} deliveryAddress={deliveryAddress}
         deliveryNote={deliveryNote} dpPercent={dpPercent} paymentMethod={paymentMethod}

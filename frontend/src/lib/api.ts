@@ -487,6 +487,8 @@ export const buyerApi = {
       buyer_area?: string;
       buyer_lat?: number;
       buyer_lng?: number;
+      payment_method?: string;
+      dp_percent?: number;
     },
     idempotencyKey = generateIdempotencyKey()
   ) =>

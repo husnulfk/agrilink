@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ShoppingCart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CheckoutDeliveryPayment } from "@/components/buyer/CheckoutDeliveryPayment";
@@ -35,7 +35,7 @@ function estimateLineShipping(weightKg: number, distKm: number) {
   };
 }
 
-export default function BuyerCheckoutPage() {
+function BuyerCheckoutContent() {
   const { user, login } = useAuth();
   const { dark, showSnack } = useTheme();
   const {
@@ -50,6 +50,11 @@ export default function BuyerCheckoutPage() {
     removeCartItem,
   } = useMarketplace();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const directStockId = searchParams.get("stockId") || searchParams.get("stock_id") || "";
+  const directSlug = searchParams.get("commodity") || "";
+  const directQtyParam = Number(searchParams.get("kg") || searchParams.get("quantity_kg") || 0);
+  const isDirectMode = Boolean(directStockId || directSlug);
 
   const [datePreset, setDatePreset] = useState<"TOMORROW" | "2DAYS">("TOMORROW");
   const [deliveryDate, setDeliveryDate] = useState<string>("");
@@ -70,6 +75,29 @@ export default function BuyerCheckoutPage() {
   }, [datePreset]);
 
   const selectedItems = useMemo(() => {
+    if (isDirectMode) {
+      const prod =
+        (directStockId ? products.find((p) => p.stockId === directStockId) : undefined) ||
+        (directSlug ? products.find((p) => p.slug === directSlug) : undefined);
+      if (!prod) return [];
+      const minOrd = prod.minOrder || 10;
+      const qty =
+        Number.isFinite(directQtyParam) && directQtyParam > 0
+          ? Math.max(minOrd, Math.round(directQtyParam))
+          : Math.max(minOrd, 50);
+      return [
+        {
+          itemId: undefined,
+          stockId: prod.stockId,
+          slug: prod.slug,
+          kg: qty,
+          bid: prod.price,
+          checked: true,
+          prod,
+        },
+      ];
+    }
+
     return cart
       .filter((ci) => ci.checked)
       .map((ci) => {
@@ -78,10 +106,12 @@ export default function BuyerCheckoutPage() {
             ? products.find((p) => p.stockId === ci.stockId)
             : undefined) || products.find((p) => p.slug === ci.slug);
         if (!prod) return null;
-        return { ...ci, prod };
+        // Always display and calculate using the farmer's live stock price.
+        const liveBid = prod.price > 0 ? prod.price : ci.bid;
+        return { ...ci, bid: liveBid, prod };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [cart, products]);
+  }, [isDirectMode, directStockId, directSlug, directQtyParam, cart, products]);
 
   const selKg = selectedItems.reduce((s, x) => s + x.kg, 0);
   const selVal = selectedItems.reduce((s, x) => s + x.kg * x.bid, 0);
@@ -158,6 +188,47 @@ export default function BuyerCheckoutPage() {
     const createdOrderIds: string[] = [];
     const failedNames: string[] = [];
     const targetDate = deliveryDate || addDaysISO(1);
+
+    // Direct Checkout mode: call POST /v1/buyer/orders/direct without touching the cart.
+    if (isDirectMode) {
+      const line = selectedItems[0];
+      if (!line.stockId) {
+        setSubmitting(false);
+        const msg = "Stok produk tidak ditemukan untuk pembayaran langsung.";
+        setCheckoutError(msg);
+        throw new Error(msg);
+      }
+      try {
+        const orderRes = await buyerApi.directCheckout({
+          stock_id: line.stockId,
+          quantity_kg: line.kg,
+          bid_price_per_kg: line.prod.price > 0 ? line.prod.price : line.bid,
+          delivery_date: targetDate,
+          delivery_slot: deliverySlot,
+          delivery_address: deliveryAddress,
+          delivery_note: deliveryNote,
+          payment_method: paymentMethod,
+          dp_percent: dpPercent,
+        });
+        saveOrderMeta(orderRes.data.order_id, { deliveryAddress, deliveryNote });
+        showSnack(`Pesanan ${line.kg} kg ${line.prod.short} berhasil dibuat`);
+        const suffix = orderRes.data.order_id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+        return {
+          refCode: `TRX-ESC-${suffix || Date.now().toString().slice(-6)}`,
+          orderId: orderRes.data.order_id,
+        };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message.replace(/^\[[A-Z0-9_]+\]\s*/, "")
+            : "gagal diproses";
+        const errMsg = `Pesanan belum bisa dibuat: ${msg}.`;
+        setCheckoutError(errMsg);
+        throw new Error(errMsg);
+      } finally {
+        setSubmitting(false);
+      }
+    }
 
     const apiItems = selectedItems.filter((item) => Boolean(item.itemId));
     const localItems = selectedItems.filter((item) => !item.itemId);
@@ -432,5 +503,22 @@ export default function BuyerCheckoutPage() {
         }}
       />
     </AppShell>
+  );
+}
+
+export default function BuyerCheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="min-h-screen flex items-center justify-center p-6 text-base font-medium"
+          style={{ backgroundColor: "var(--m3-bg)", color: "var(--m3-ink)" }}
+        >
+          Memuat halaman konfirmasi pesanan...
+        </div>
+      }
+    >
+      <BuyerCheckoutContent />
+    </Suspense>
   );
 }

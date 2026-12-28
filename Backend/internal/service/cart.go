@@ -100,9 +100,14 @@ func (s *CartService) GetCart(ctx context.Context, buyerID string) (*CartSummary
 			continue
 		}
 		mp := priceMap[st.CommoditySlug]
+		// Always prefer the farmer's live stock price over the stale cart snapshot.
+		unitPrice := st.PricePerKg
+		if unitPrice <= 0 {
+			unitPrice = ci.BidPricePerKg
+		}
 		marketPrice := mp.ConsumerPricePerKg
 		if marketPrice <= 0 {
-			marketPrice = int64(math.Round(float64(ci.BidPricePerKg) * 1.3))
+			marketPrice = int64(math.Round(float64(unitPrice) * 1.3))
 		}
 		title := st.Title
 		if title == "" {
@@ -112,7 +117,7 @@ func (s *CartService) GetCart(ctx context.Context, buyerID string) (*CartSummary
 		if minOrder <= 0 {
 			minOrder = 10
 		}
-		sub := int64(math.Round(ci.QuantityKg * float64(ci.BidPricePerKg)))
+		sub := int64(math.Round(ci.QuantityKg * float64(unitPrice)))
 		mkt := int64(math.Round(ci.QuantityKg * float64(marketPrice)))
 
 		summary.Items = append(summary.Items, CartItemView{
@@ -125,7 +130,7 @@ func (s *CartService) GetCart(ctx context.Context, buyerID string) (*CartSummary
 			MinOrderKg:       minOrder,
 			AvailableKg:      st.AvailableVolumeKg,
 			QuantityKg:       ci.QuantityKg,
-			BidPricePerKg:    ci.BidPricePerKg,
+			BidPricePerKg:    unitPrice,
 			MarketPricePerKg: marketPrice,
 			Subtotal:         sub,
 			Checked:          ci.Checked,
@@ -401,7 +406,7 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 				BuyerLng:        lng,
 				StockID:         it.StockID,
 				QuantityKg:      it.QuantityKg,
-				BidPricePerKg:   it.BidPricePerKg,
+				BidPricePerKg:   0, // Always charge farmer's live stock.PricePerKg at checkout time.
 				DeliveryDate:    delivery,
 				DeliverySlot:    slot,
 				DeliveryAddress: addr,
@@ -424,6 +429,13 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 		return nil
 	})
 	return result, err
+}
+
+func shouldRejectPriceFloor(bid, stockPrice int64, priceStatus string) bool {
+	if stockPrice > 0 && bid >= stockPrice {
+		return false
+	}
+	return priceStatus == model.PriceStatusRed
 }
 
 type stockOrderLine struct {
@@ -475,7 +487,8 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 	}
 
 	bench := EvaluatePriceBenchmark(bid, ref)
-	if bench.PriceStatus == model.PriceStatusRed {
+	// Allow farmer-set discount/clearance prices; block <85% only when buyer bids below the official stock price.
+	if shouldRejectPriceFloor(bid, st.PricePerKg, bench.PriceStatus) {
 		return nil, ErrPriceBelowFloor
 	}
 
