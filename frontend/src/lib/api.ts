@@ -608,20 +608,26 @@ export const buyerApi = {
       method: "DELETE",
     }),
 
-  checkoutCart: (payload: {
-    item_ids?: string[];
-    delivery_date?: string;
-    delivery_slot?: string;
-    delivery_address?: string;
-    delivery_note?: string;
-    buyer_area?: string;
-    buyer_lat?: number;
-    buyer_lng?: number;
-    payment_method?: string;
-    dp_percent?: number;
-  }) =>
+  checkoutCart: (
+    payload: {
+      item_ids?: string[];
+      delivery_date?: string;
+      delivery_slot?: string;
+      delivery_address?: string;
+      delivery_note?: string;
+      buyer_area?: string;
+      buyer_lat?: number;
+      buyer_lng?: number;
+      payment_method?: string;
+      dp_percent?: number;
+    },
+    idempotencyKey = generateIdempotencyKey()
+  ) =>
     apiFetch<CartCheckoutResultAPI>("/v1/buyer/cart/checkout", {
       method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+      },
       body: JSON.stringify(payload),
     }),
 

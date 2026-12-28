@@ -314,8 +314,46 @@ function BuyerMarketplaceContent() {
     else if (found) setError(found.price_benchmark?.warning_message || "Harga penawaran belum memenuhi acuan wajar petani.");
   };
 
-  const executeCheckout = async () => {
-    if (!searchResult?.pooling_package) return;
+  const executeCheckout = async (): Promise<{ refCode: string; orderId?: string }> => {
+    if (!searchResult?.pooling_package) {
+      const found = await runSearch(selectedProduct, volumeKg, bidPrice);
+      if (!found?.pooling_package) {
+        throw new Error(
+          found?.price_benchmark?.warning_message ||
+            "Stok atau harga penawaran belum mencukupi."
+        );
+      }
+      setCheckingOut(true);
+      setError(null);
+      setExpiredError(false);
+      try {
+        const res = await buyerApi.checkoutOrder({
+          package_id: found.pooling_package.package_id,
+          delivery_date: deliveryDate || addDaysISO(1),
+          delivery_slot: deliverySlot,
+          delivery_address: deliveryAddress,
+          delivery_note: deliveryNote,
+          payment_method: paymentMethod,
+          dp_percent: dpPercent,
+        });
+        saveOrderMeta(res.data.order_id, { deliveryAddress, deliveryNote });
+        showSnack(`Pesanan ${volumeKg} kg ${selectedProduct.short} berhasil dibuat`);
+        const suffix = res.data.order_id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+        return {
+          refCode: `TRX-ESC-${suffix || Date.now().toString().slice(-6)}`,
+          orderId: res.data.order_id,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Pesanan gagal diproses. Cek ulang stok lalu coba lagi.";
+        if (msg.includes("PACKAGE_EXPIRED") || /kedaluwarsa|expired/i.test(msg)) setExpiredError(true);
+        const clean = msg.replace(/^\[[A-Z0-9_]+\]\s*/, "");
+        setError(clean);
+        throw new Error(clean);
+      } finally {
+        setCheckingOut(false);
+      }
+    }
+
     setCheckingOut(true);
     setError(null);
     setExpiredError(false);
@@ -326,18 +364,32 @@ function BuyerMarketplaceContent() {
         payment_method: paymentMethod, dp_percent: dpPercent,
       });
       saveOrderMeta(res.data.order_id, { deliveryAddress, deliveryNote });
-      setConfirmOpen(false);
       showSnack(`Pesanan ${volumeKg} kg ${selectedProduct.short} berhasil dibuat`);
-      router.push(`/buyer/orders/${res.data.order_id}`);
+      const suffix = res.data.order_id.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+      return {
+        refCode: `TRX-ESC-${suffix || Date.now().toString().slice(-6)}`,
+        orderId: res.data.order_id,
+      };
     } catch (err) {
-      setConfirmOpen(false);
       const msg = err instanceof Error ? err.message : "Pesanan gagal diproses. Cek ulang stok lalu coba lagi.";
       if (msg.includes("PACKAGE_EXPIRED") || /kedaluwarsa|expired/i.test(msg)) setExpiredError(true);
-      else setError(msg.replace(/^\[[A-Z0-9_]+\]\s*/, ""));
+      const clean = msg.replace(/^\[[A-Z0-9_]+\]\s*/, "");
+      setError(clean);
+      throw new Error(clean);
     } finally {
       setCheckingOut(false);
     }
   };
+
+  // Automatically validate stock/smart pooling in background when checkout qty or date changes
+  useEffect(() => {
+    if (subView !== "checkout" || !selectedProduct) return;
+    if (searchResult?.pooling_package || confirmOpen) return;
+    const t = window.setTimeout(() => {
+      void runSearch(selectedProduct, volumeKg, bidPrice);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [subView, selectedProduct, volumeKg, bidPrice, deliveryDate, searchResult, confirmOpen, runSearch]);
 
   const {
     refPrice, consumerRef, sliderMin, sliderMax, sliderVal, fix95,
@@ -412,28 +464,28 @@ function BuyerMarketplaceContent() {
     return (
       <BuyerCheckoutView
         user={user} product={selectedProduct} orderCount={orderCount} slots={DELIVERY_SLOTS}
-        volumeKg={volumeKg} bidPrice={bidPrice} refPrice={refPrice} consumerRef={consumerRef}
-        sliderMin={sliderMin} sliderMax={sliderMax} sliderVal={sliderVal} fix95={fix95}
-        liveGuardrail={liveGuardrail} guardText={guardText}
+        volumeKg={volumeKg} bidPrice={bidPrice} liveGuardrail={liveGuardrail}
         datePreset={datePreset === "2DAYS" ? "2DAYS" : "TOMORROW"}
-        deliveryDate={deliveryDate} deliverySlot={deliverySlot} deliveryAddress={deliveryAddress}
+        deliverySlot={deliverySlot} deliveryAddress={deliveryAddress}
         deliveryNote={deliveryNote} dpPercent={dpPercent} paymentMethod={paymentMethod}
         searchResult={searchResult} searching={searching} checkingOut={checkingOut}
         switchingBuyer={switchingBuyer} cartJustAdded={cartJustAdded} confirmOpen={confirmOpen}
-        error={error} expiredError={expiredError} remainingSec={remainingSec}
+        error={error}
         estWeightKg={estWeightKg} estFleet={estFleet} estShipping={estShipping}
         estDistrict={estDistrict} totalAmount={totalAmount} estGrandTotal={estGrandTotal}
-        estDpAmount={estDpAmount} totalSaving={totalSaving} formatCountdown={formatCountdown}
+        estDpAmount={estDpAmount} totalSaving={totalSaving}
         onBack={() => setSubView("detail")}
         onVolumeChange={(kg) => { setVolumeKg(kg); setSearchResult(null); }}
-        onBidPriceChange={(price) => { setBidPrice(price); setSearchResult(null); }}
         onSelectDatePreset={handleSelectDatePreset} onSlotChange={setDeliverySlot}
         onAddressChange={setDeliveryAddress} onNoteChange={setDeliveryNote}
         onDpChange={setDpPercent} onPaymentMethodChange={setPaymentMethod}
-        onRunSearch={() => runSearch(selectedProduct, volumeKg, bidPrice)}
         onAddToCart={handleAddToCart} onClickPay={handleClickPay}
         onConfirmCheckout={executeCheckout} onCancelConfirm={() => setConfirmOpen(false)}
-        onQuickBuyerLogin={handleQuickBuyerLogin} onNotify={showSnack}
+        onViewOrders={() => {
+          setConfirmOpen(false);
+          router.push("/buyer/orders");
+        }}
+        onQuickBuyerLogin={handleQuickBuyerLogin}
       />
     );
   }

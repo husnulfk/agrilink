@@ -17,6 +17,7 @@ interface CheckoutSummaryAsideProps {
   payLabel: string;
   estDpAmount: number;
   saving: number;
+  serviceFee?: number;
   payDisabled: boolean;
   payText: string;
   onClickPay: () => void;
@@ -35,6 +36,7 @@ export function CheckoutSummaryAside({
   payLabel,
   estDpAmount,
   saving,
+  serviceFee = 0,
   payDisabled,
   payText,
   onClickPay,
@@ -63,10 +65,12 @@ export function CheckoutSummaryAside({
           <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">Titik Kumpul Poktan {hubLabel}</div>
         </div>
 
-        <div className="flex justify-between gap-3">
-          <span className="text-[var(--md-sys-color-on-surface-variant)]">Biaya Layanan</span>
-          <strong className="text-[var(--md-sys-color-primary)]">Rp0</strong>
-        </div>
+        {serviceFee > 0 ? (
+          <div className="flex justify-between gap-3">
+            <span className="text-[var(--md-sys-color-on-surface-variant)]">Biaya Layanan</span>
+            <strong className="text-[var(--md-sys-color-on-surface)]">{formatRupiah(serviceFee)}</strong>
+          </div>
+        ) : null}
       </div>
 
       <div className="pt-4 flex justify-between items-baseline gap-2 num border-t border-[color-mix(in_srgb,var(--md-sys-color-outline-variant)_50%,transparent)]">

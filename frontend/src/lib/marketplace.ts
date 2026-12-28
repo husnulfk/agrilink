@@ -447,9 +447,9 @@ export const SAVED_ADDRESSES = [
 ];
 
 export const DELIVERY_NOTE_PRESETS = [
-  "Kirim lewat pintu dapur belakang sebelum jam 06.00",
-  "Hubungi satpam saat armada tiba",
-  "Wajib timbang bersama kepala dapur",
+  "Pintu belakang",
+  "Hubungi satpam",
+  "Timbang bareng",
 ];
 
 export interface ChatMessage {

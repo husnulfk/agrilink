@@ -8,8 +8,8 @@ import { AppShell } from "@/components/AppShell";
 import { CheckoutDeliveryPayment } from "@/components/buyer/CheckoutDeliveryPayment";
 import { CheckoutStep1Items } from "@/components/buyer/CheckoutStep1Items";
 import { CheckoutSummaryAside } from "@/components/buyer/CheckoutSummaryAside";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { addDaysISO, formatDateIndo } from "@/components/StatusBadges";
+import { QrisPaymentModal } from "@/components/buyer/QrisPaymentModal";
+import { addDaysISO } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -142,8 +142,13 @@ export default function BuyerCheckoutPage() {
     setConfirmOpen(true);
   };
 
-  const handleCheckoutSelected = async () => {
-    if (selectedItems.length === 0) return;
+  const handleCheckoutSelected = async (): Promise<{
+    refCode: string;
+    orderId?: string;
+  }> => {
+    if (selectedItems.length === 0) {
+      throw new Error("Tidak ada komoditas yang dipilih untuk checkout.");
+    }
     setSubmitting(true);
     setCheckoutError(null);
 
@@ -229,25 +234,26 @@ export default function BuyerCheckoutPage() {
     }
 
     setSubmitting(false);
-    setConfirmOpen(false);
 
-    if (createdOrderIds.length > 0 && failedNames.length === 0) {
-      showSnack(`Pesanan (${selKg} kg) berhasil dibuat`);
-      if (createdOrderIds.length === 1) {
-        router.push(`/buyer/orders/${createdOrderIds[0]}`);
+    if (createdOrderIds.length > 0) {
+      const firstId = createdOrderIds[0];
+      const suffix = firstId.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+      if (failedNames.length > 0) {
+        showSnack(
+          `${createdOrderIds.length} pesanan berhasil, sebagian perlu diperiksa`
+        );
       } else {
-        router.push("/buyer/orders");
+        showSnack(`Pesanan (${selKg} kg) berhasil dibuat`);
       }
-    } else if (createdOrderIds.length > 0) {
-      setCheckoutError(
-        `${createdOrderIds.length} pesanan berhasil dibuat. Gagal diproses: ${failedNames.join("; ")}.`
-      );
-      showSnack(`${createdOrderIds.length} pesanan berhasil, sebagian perlu diperiksa`);
-    } else {
-      setCheckoutError(
-        `Pesanan belum bisa dibuat: ${failedNames.join("; ")}.`
-      );
+      return {
+        refCode: `TRX-ESC-${suffix || Date.now().toString().slice(-6)}`,
+        orderId: firstId,
+      };
     }
+
+    const errMsg = `Pesanan belum bisa dibuat: ${failedNames.join("; ")}.`;
+    setCheckoutError(errMsg);
+    throw new Error(errMsg);
   };
 
   const checkoutMobileDock =
@@ -282,6 +288,7 @@ export default function BuyerCheckoutPage() {
     <AppShell
       requiredRole="BUYER_OR_PUBLIC"
       showTopBar={true}
+      hideSearchBar={true}
       mobileBottomBar={checkoutMobileDock}
     >
       <div className="space-y-2.5">
@@ -291,12 +298,7 @@ export default function BuyerCheckoutPage() {
             <span>Kembali ke Keranjang</span>
           </Link>
         </div>
-        <div>
-          <h1 className="m3-page-title">Konfirmasi Pesanan</h1>
-          <p className="m3-page-subtitle">
-            Cek dulu ya sebelum bayar!
-          </p>
-        </div>
+        <h1 className="m3-page-title">Konfirmasi Pesanan</h1>
       </div>
 
       {!user || user.role !== "BUYER" ? (
@@ -409,28 +411,17 @@ export default function BuyerCheckoutPage() {
         </div>
       )}
 
-      <ConfirmDialog
+      <QrisPaymentModal
         open={confirmOpen}
-        title="Konfirmasi Bayar Pesanan"
-        description="Pesanan resmi akan dibuat untuk semua komoditas terpilih dan langsung menerbitkan nota."
-        items={[
-          { label: "Komoditas Terpilih", value: `${selectedItems.length} item (${selKg} kg)` },
-          {
-            label: "Jadwal Kirim",
-            value: `${formatDateIndo(deliveryDate)} (${deliverySlot})`,
-          },
-          { label: "Alamat Kirim", value: deliveryAddress },
-          { label: "Total + Ongkir", value: formatRupiah(estGrandTotal) },
-          {
-            label: `Tagihan Sekarang (${dpPercent === 100 ? "Lunas 100%" : `DP ${dpPercent}%`} via ${payLabel})`,
-            value: formatRupiah(estDpAmount),
-            highlight: true,
-          },
-        ]}
-        confirmLabel="Bayar Sekarang"
-        busy={submitting}
-        onConfirm={handleCheckoutSelected}
-        onCancel={() => setConfirmOpen(false)}
+        amount={estDpAmount}
+        dpPercent={dpPercent}
+        itemSummary={`${selectedItems.length} item ${selKg} kg`}
+        onConfirmPayment={handleCheckoutSelected}
+        onClose={() => setConfirmOpen(false)}
+        onViewOrders={() => {
+          setConfirmOpen(false);
+          router.push("/buyer/orders");
+        }}
       />
     </AppShell>
   );

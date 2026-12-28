@@ -47,6 +47,7 @@ interface AppShellProps {
   badgeCount?: number;
   showTopBar?: boolean;
   hideSidebar?: boolean;
+  hideSearchBar?: boolean;
   contextualSearch?: ContextualSearchConfig;
   headerLeft?: React.ReactNode;
   topBarExtra?: React.ReactNode;
@@ -73,6 +74,7 @@ export function AppShell({
   badgeCount = 0,
   showTopBar = true,
   hideSidebar,
+  hideSearchBar = false,
   contextualSearch,
   headerLeft,
   topBarExtra,
@@ -409,6 +411,8 @@ export function AppShell({
   const showDockedSearchBar =
     !isFarmerShell &&
     !isAuthRoute &&
+    !hideSearchBar &&
+    pathname !== "/buyer/checkout" &&
     !contextualSearch &&
     !headerLeft &&
     (showTopBar || pathname !== "/profile");
