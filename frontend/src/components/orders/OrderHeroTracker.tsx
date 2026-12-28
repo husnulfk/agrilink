@@ -100,27 +100,35 @@ export function OrderHeroTracker({
       {order.order_status !== "CANCELLED" ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           {ORDER_STEPS.map((label, idx) => {
-            const done = idx < currentStep;
-            const active = idx === currentStep;
+            const isCompletedOrder = order.order_status === "COMPLETED";
+            const done = isCompletedOrder ? true : idx < currentStep;
+            const active = !isCompletedOrder && idx === currentStep;
             return (
               <div key={label} className="space-y-2">
                 <div
                   className={`h-2 rounded-full transition-colors ${
-                    done || active
+                    done
                       ? "bg-[var(--md-sys-color-primary)]"
+                      : active
+                      ? "border border-[#D97706] bg-[color-mix(in_srgb,#F59E0B_22%,transparent)]"
                       : "bg-[var(--md-sys-color-surface-container-highest)]"
-                  } ${done ? "opacity-80" : ""}`}
+                  }`}
                 />
                 <div
-                  className={`font-display text-xs leading-tight ${
+                  className={`font-display text-xs leading-tight inline-flex items-center gap-1 ${
                     active
-                      ? "text-[var(--md-sys-color-primary)] font-extrabold"
+                      ? "text-[#B45309] dark:text-[#FBBF24] font-extrabold"
                       : done
                       ? "text-[var(--md-sys-color-on-surface)] font-bold"
                       : "text-[var(--md-sys-color-on-surface-variant)] font-medium"
                   }`}
                 >
-                  {label}
+                  {done ? (
+                    <Check className="w-3 h-3 shrink-0 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
+                  ) : active ? (
+                    <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  ) : null}
+                  <span>{label}</span>
                 </div>
               </div>
             );

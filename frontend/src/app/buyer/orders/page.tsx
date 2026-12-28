@@ -13,12 +13,13 @@ import { buyerApi, formatRupiah } from "@/lib/api";
 import { normalizeSlug } from "@/lib/marketplace";
 import type { BuyerOrderSummary } from "@/types/api";
 
-const STEPS = ["Pesanan Dibuat", "Konfirmasi Petani", "Siap Panen", "Nota Terbit"];
-
-function stepIndex(status: string): number {
-  if (status === "COMPLETED") return 3;
-  if (status === "CONFIRMED_FOR_HARVEST") return 2;
-  return 1;
+function orderMicroStatus(status: string): string {
+  if (status === "COMPLETED") return "Transaksi selesai • Nota resmi tersedia";
+  if (status === "CONFIRMED_FOR_HARVEST") {
+    return "Pesanan diproses petani, siap untuk serah terima & timbang aktual";
+  }
+  if (status === "CANCELLED") return "Pesanan dibatalkan • Dana dikembalikan penuh";
+  return "Menunggu konfirmasi petani (SLA 24 jam)";
 }
 
 export default function BuyerOrdersPage() {
@@ -173,7 +174,10 @@ export default function BuyerOrdersPage() {
           {filtered.map((o) => {
             const slug = normalizeSlug(o.commodity);
             const p = products.find((item) => item.slug === slug) || products[0];
-            const idx = stepIndex(o.order_status);
+            const isDone = o.order_status === "COMPLETED";
+            const isCancelled = o.order_status === "CANCELLED";
+            const isReadyForHandover = o.order_status === "CONFIRMED_FOR_HARVEST";
+            const canReorder = isDone || isCancelled;
             const reviewed = Boolean(o.reviewed || orderMeta[o.order_id]?.reviewed);
             const reorderHref = `/buyer?commodity=${encodeURIComponent(
               slug
@@ -182,19 +186,19 @@ export default function BuyerOrdersPage() {
             )}&view=checkout`;
 
             return (
-              <div key={o.order_id} className="m3-group-item space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
+              <div key={o.order_id} className="m3-group-item py-3.5 px-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     {p ? (
                       <div
-                        className="photo-tile w-16 h-16 rounded-2xl shrink-0"
+                        className="photo-tile w-14 h-14 rounded-2xl shrink-0"
                         style={{ backgroundColor: dark ? p.bgDark : p.bg }}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnail */}
                         <img src={p.img} alt={o.commodity} />
                       </div>
                     ) : null}
-                    <div className="space-y-1 min-w-0">
+                    <div className="space-y-0.5 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={o.order_status} mode="hilir" />
                         <span
@@ -204,27 +208,39 @@ export default function BuyerOrdersPage() {
                           {o.invoice_number}
                         </span>
                       </div>
-                      <div className="font-display text-base font-bold truncate">
+                      <div className="font-display text-[15px] font-bold truncate">
                         {o.total_volume_kg} kg {o.commodity}
                       </div>
                       <div
-                        className="text-xs"
+                        className="text-xs truncate"
                         style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                       >
                         {o.origin_area} ({formatDateIndo(o.delivery_date)})
                       </div>
+                      <div
+                        className="text-xs font-medium truncate"
+                        style={{
+                          color: isDone
+                            ? "var(--md-sys-color-primary)"
+                            : isCancelled
+                            ? "var(--md-sys-color-error)"
+                            : "var(--md-sys-color-on-surface-variant)",
+                        }}
+                      >
+                        {orderMicroStatus(o.order_status)}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="sm:text-right">
+                  <div className="sm:text-right shrink-0">
                     <div
-                      className="text-xs font-medium"
+                      className="text-[11px] font-medium"
                       style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
                       Total Transaksi
                     </div>
                     <div
-                      className="font-display num text-lg font-extrabold"
+                      className="font-display num text-base sm:text-lg font-extrabold"
                       style={{ color: "var(--md-sys-color-primary)" }}
                     >
                       {formatRupiah(o.total_amount)}
@@ -232,74 +248,65 @@ export default function BuyerOrdersPage() {
                   </div>
                 </div>
 
-                {/* Android 16 Thick 4-Step Progress Tracker */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {STEPS.map((st, sIdx) => (
-                    <div key={st} className="space-y-1.5">
-                      <div
-                        className="h-2 rounded-full"
-                        style={{
-                          backgroundColor:
-                            sIdx <= idx
-                              ? "var(--md-sys-color-primary)"
-                              : "var(--md-sys-color-surface-container-highest)",
-                        }}
-                      />
-                      <div
-                        className={`text-[11px] ${sIdx <= idx ? "font-bold" : ""}`}
-                        style={{
-                          color:
-                            sIdx <= idx
-                              ? "var(--md-sys-color-on-surface)"
-                              : "var(--md-sys-color-on-surface-variant)",
-                        }}
-                      >
-                        {st}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
                 <div
-                  className="flex flex-wrap items-center justify-between gap-3 pt-2"
+                  className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5"
                   style={{ borderTop: "1px solid var(--m3-divider)" }}
                 >
-                  <span className="text-sm" style={{ color: "var(--m3-ink-sub)" }}>
+                  <span className="text-xs sm:text-sm" style={{ color: "var(--m3-ink-sub)" }}>
                     Harga disepakati{" "}
                     <strong className="num" style={{ color: "var(--m3-ink)" }}>
                       {formatRupiah(o.agreed_price_per_kg)}/kg
                     </strong>
                   </span>
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
-                    {o.order_status === "COMPLETED" && !reviewed ? (
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                    {isDone && !reviewed ? (
                       <button
                         type="button"
                         onClick={() => setReviewOrder(o)}
-                        className="m3-btn m3-btn-primary-tonal"
+                        className="m3-btn m3-btn-primary-tonal m3-btn-sm"
                       >
                         <Star
-                          className="w-4 h-4 fill-current"
+                          className="w-3.5 h-3.5 fill-current"
                           style={{ color: "#E3A008" }}
                           aria-hidden="true"
                         />
                         <span>Beri Ulasan</span>
                       </button>
-                    ) : reviewed ? (
-                      <span className="inline-flex items-center gap-1.5 px-3.5 min-h-12 rounded-full text-sm font-medium m3-guard-green">
-                        <Check className="w-4 h-4" aria-hidden="true" />
+                    ) : isDone && reviewed ? (
+                      <span className="inline-flex items-center gap-1 px-3 min-h-[36px] rounded-full text-xs font-medium m3-guard-green">
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Sudah Diulas</span>
                       </span>
                     ) : null}
-                    <Link href={reorderHref} className="m3-btn m3-btn-outlined">
-                      <Repeat className="w-4 h-4" aria-hidden="true" />
-                      <span>Pesan Lagi</span>
-                    </Link>
-                    <Link
-                      href={`/buyer/orders/${o.order_id}`}
-                      className="m3-btn m3-btn-filled"
-                    >
-                      Buka Nota
-                    </Link>
+                    {canReorder ? (
+                      <Link href={reorderHref} className="m3-btn m3-btn-outlined m3-btn-sm">
+                        <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Pesan Lagi</span>
+                      </Link>
+                    ) : null}
+                    {isReadyForHandover ? (
+                      <>
+                        <Link
+                          href={`/buyer/orders/${o.order_id}`}
+                          className="m3-btn m3-btn-outlined m3-btn-sm"
+                        >
+                          Buka Nota
+                        </Link>
+                        <Link
+                          href={`/buyer/orders/${o.order_id}`}
+                          className="m3-btn m3-btn-filled m3-btn-sm"
+                        >
+                          Input Timbangan
+                        </Link>
+                      </>
+                    ) : (
+                      <Link
+                        href={`/buyer/orders/${o.order_id}`}
+                        className="m3-btn m3-btn-filled m3-btn-sm"
+                      >
+                        Buka Nota
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

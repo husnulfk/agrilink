@@ -312,7 +312,7 @@ function BuyerOrderDetailContent() {
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         <span>Kembali ke Pesanan</span>
       </Link>
-      {order ? (
+      {order && (order.order_status === "COMPLETED" || order.order_status === "CANCELLED") ? (
         <Link href={reorderHref} className="m3-btn m3-btn-outlined m3-btn-sm">
           <Repeat className="w-4 h-4" aria-hidden="true" />
           <span>Pesan Lagi</span>
