@@ -14,6 +14,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { buyerApi, formatRupiah } from "@/lib/api";
+import { getDemoAccount, IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import { SAVED_ADDRESSES } from "@/lib/marketplace";
 
 const DELIVERY_SLOTS = ["05.00 - 07.00 WIB", "08.00 - 10.00 WIB"];
@@ -113,11 +114,13 @@ export default function BuyerCheckoutPage() {
   }, [deliveryAddress]);
 
   const handleQuickBuyerLogin = async () => {
+    const demo = getDemoAccount("BUYER");
+    if (!demo) return;
     setSwitchingBuyer(true);
     setCheckoutError(null);
     try {
-      await login("sundarasa@buyer.agrilink.id", "password123", null);
-      showSnack("Berhasil masuk sebagai Pembeli (Katering Sunda Rasa)");
+      await login(demo.email, demo.password, null);
+      showSnack(`Berhasil masuk sebagai ${demo.label}`);
     } catch (err) {
       setCheckoutError(
         err instanceof Error
@@ -315,15 +318,20 @@ export default function BuyerCheckoutPage() {
               : "Masuk dengan akun Pembeli untuk memproses pesanan dan menerbitkan nota."}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={switchingBuyer}
-              onClick={handleQuickBuyerLogin}
-              className="m3-btn m3-btn-filled m3-btn-sm"
+            {IS_DEMO_AUTH_ENABLED ? (
+              <button
+                type="button"
+                disabled={switchingBuyer}
+                onClick={handleQuickBuyerLogin}
+                className="m3-btn m3-btn-filled m3-btn-sm"
+              >
+                {switchingBuyer ? "Memproses..." : "Masuk Pembeli (Demo)"}
+              </button>
+            ) : null}
+            <Link
+              href="/login"
+              className={`m3-btn ${IS_DEMO_AUTH_ENABLED ? "m3-btn-outlined" : "m3-btn-filled"} m3-btn-sm`}
             >
-              {switchingBuyer ? "Memproses..." : "Masuk Pembeli (Demo)"}
-            </button>
-            <Link href="/login" className="m3-btn m3-btn-outlined m3-btn-sm">
               Halaman Masuk
             </Link>
           </div>

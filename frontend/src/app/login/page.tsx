@@ -9,13 +9,14 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { authApi } from "@/lib/api";
+import { getDemoAccount, IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 
 export default function LoginPage() {
   const { user, login, logout } = useAuth();
   const { dark, toggleDark, showSnack } = useTheme();
-  const [email, setEmail] = useState("asep@petani.agrilink.id");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -49,14 +50,16 @@ export default function LoginPage() {
     }
   };
 
-  const quickLogin = async (demoEmail: string, label: string) => {
-    setEmail(demoEmail);
-    setPassword("password123");
+  const quickLogin = async (role: "FARMER" | "BUYER") => {
+    const demo = getDemoAccount(role);
+    if (!demo) return;
+    setEmail(demo.email);
+    setPassword(demo.password);
     setError(null);
     setSubmitting(true);
     try {
-      await login(demoEmail, "password123");
-      showSnack(`Berhasil masuk sebagai ${label}`);
+      await login(demo.email, demo.password);
+      showSnack(`Berhasil masuk sebagai ${demo.label}`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -262,34 +265,32 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Akun Uji Coba Cepat */}
-          <div className="m3-section-rule space-y-3">
-            <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
-              Masuk Cepat Akun Demo
+          {/* Akun Uji Coba Cepat (hanya aktif jika NEXT_PUBLIC_ENABLE_DEMO_AUTH=true) */}
+          {IS_DEMO_AUTH_ENABLED ? (
+            <div className="m3-section-rule space-y-3">
+              <div className="text-sm font-medium" style={{ color: "var(--m3-ink-sub)" }}>
+                Masuk Cepat Akun Demo
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => quickLogin("FARMER")}
+                  className="m3-btn m3-btn-primary-tonal w-full"
+                >
+                  Petani (Kang Asep)
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => quickLogin("BUYER")}
+                  className="m3-btn m3-btn-tonal w-full"
+                >
+                  Pembeli (Sunda Rasa)
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() =>
-                  quickLogin("asep@petani.agrilink.id", "Petani Kang Asep")
-                }
-                className="m3-btn m3-btn-primary-tonal w-full"
-              >
-                Petani (Kang Asep)
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() =>
-                  quickLogin("sundarasa@buyer.agrilink.id", "Pembeli Sunda Rasa")
-                }
-                className="m3-btn m3-btn-tonal w-full"
-              >
-                Buyer (Sunda Rasa)
-              </button>
-            </div>
-          </div>
+          ) : null}
 
           <div className="text-center text-base" style={{ color: "var(--m3-ink-sub)" }}>
             Belum punya akun?{" "}

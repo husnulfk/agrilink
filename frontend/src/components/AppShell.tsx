@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { activityApi, resolveMediaUrl } from "@/lib/api";
+import { getDemoAccount } from "@/lib/demoAuth";
 import { getUserAvatar } from "@/lib/activity";
 import { AgriMascot } from "@/components/AgriMascot";
 import { DesktopRail, MobileBottomNav } from "@/components/AppShellNav";
@@ -315,19 +316,13 @@ export function AppShell({
 
 
   const handleQuickDemoSwitch = async (targetRole: UserRole) => {
+    const demo = getDemoAccount(targetRole);
+    if (!demo) return;
     setSwitchingRole(true);
     setSwitchError(null);
     try {
-      const email =
-        targetRole === "FARMER"
-          ? "asep@petani.agrilink.id"
-          : "sundarasa@buyer.agrilink.id";
-      await login(email, "password123", null);
-      showSnack(
-        targetRole === "FARMER"
-          ? "Berhasil masuk sebagai Petani (Kang Asep)"
-          : "Berhasil masuk sebagai Pembeli (Katering Sunda Rasa)"
-      );
+      await login(demo.email, demo.password, null);
+      showSnack(`Berhasil masuk sebagai ${demo.label}`);
     } catch (err) {
       setSwitchError(
         err instanceof Error

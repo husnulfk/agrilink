@@ -8,6 +8,7 @@ import { CheckoutDeliveryPayment } from "@/components/buyer/CheckoutDeliveryPaym
 import { CheckoutSummaryAside } from "@/components/buyer/CheckoutSummaryAside";
 import { QrisPaymentModal } from "@/components/buyer/QrisPaymentModal";
 import { formatRupiah } from "@/lib/api";
+import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import { SAVED_ADDRESSES, type MarketplaceProduct } from "@/lib/marketplace";
 import type { SmartPoolSearchResult, User } from "@/types/api";
 
@@ -146,10 +147,15 @@ export function BuyerCheckoutView({
               : "Masuk dengan akun Pembeli untuk memesan stok petani dan menerbitkan nota."}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={switchingBuyer} onClick={onQuickBuyerLogin} className="m3-btn m3-btn-filled m3-btn-sm">
-              {switchingBuyer ? "Memproses..." : "Masuk Pembeli (Demo)"}
-            </button>
-            <Link href="/login" className="m3-btn m3-btn-outlined m3-btn-sm">
+            {IS_DEMO_AUTH_ENABLED ? (
+              <button type="button" disabled={switchingBuyer} onClick={onQuickBuyerLogin} className="m3-btn m3-btn-filled m3-btn-sm">
+                {switchingBuyer ? "Memproses..." : "Masuk Pembeli (Demo)"}
+              </button>
+            ) : null}
+            <Link
+              href="/login"
+              className={`m3-btn ${IS_DEMO_AUTH_ENABLED ? "m3-btn-outlined" : "m3-btn-filled"} m3-btn-sm`}
+            >
               Halaman Masuk
             </Link>
           </div>

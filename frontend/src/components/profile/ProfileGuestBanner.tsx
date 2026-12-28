@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 
 interface ProfileGuestBannerProps {
   switchingRole: boolean;
@@ -28,27 +29,29 @@ export function ProfileGuestBanner({ switchingRole, onSwitchDemo }: ProfileGuest
         </div>
       </div>
 
-      <div className="tonal-card space-y-3">
-        <div className="font-display text-base font-extrabold">Coba Cepat Akun Demo</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            disabled={switchingRole}
-            onClick={() => onSwitchDemo("BUYER")}
-            className="m3-btn m3-btn-primary-tonal w-full"
-          >
-            Masuk Pembeli (Sunda Rasa)
-          </button>
-          <button
-            type="button"
-            disabled={switchingRole}
-            onClick={() => onSwitchDemo("FARMER")}
-            className="m3-btn m3-btn-tonal w-full"
-          >
-            Masuk Petani (Kang Asep)
-          </button>
+      {IS_DEMO_AUTH_ENABLED ? (
+        <div className="tonal-card space-y-3">
+          <div className="font-display text-base font-extrabold">Coba Cepat Akun Demo</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={switchingRole}
+              onClick={() => onSwitchDemo("BUYER")}
+              className="m3-btn m3-btn-primary-tonal w-full"
+            >
+              Masuk Pembeli (Sunda Rasa)
+            </button>
+            <button
+              type="button"
+              disabled={switchingRole}
+              onClick={() => onSwitchDemo("FARMER")}
+              className="m3-btn m3-btn-tonal w-full"
+            >
+              Masuk Petani (Kang Asep)
+            </button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }

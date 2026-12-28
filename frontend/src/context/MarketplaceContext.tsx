@@ -41,7 +41,29 @@ const ORDER_META_KEY = "agrilink_m3_order_meta_v1";
 const FARM_PROFILE_KEY = "agrilink_m3_farm_profile_v1";
 const BANK_ACCOUNT_KEY = "agrilink_m3_bank_account_v1";
 
-const DEFAULT_BANK = "BRI 0412-01-009821-50-4 a.n. Asep Suryana";
+const LEGACY_UNSCOPED_KEYS = [
+  CART_KEY,
+  CHATS_KEY,
+  OVERRIDES_KEY,
+  REVIEWS_KEY,
+  ORDER_META_KEY,
+  FARM_PROFILE_KEY,
+  BANK_ACCOUNT_KEY,
+];
+
+const DEFAULT_BANK = "";
+
+function scopedKey(base: string, userId?: string | null): string {
+  return userId ? `${base}_${userId}` : `${base}_guest`;
+}
+
+function isLocalOnlyChatId(chatId: string): boolean {
+  return (
+    chatId === "chat_1" ||
+    chatId === "chat_2" ||
+    chatId.startsWith("chat_local_")
+  );
+}
 
 interface MarketplaceContextValue {
   commodities: Commodity[];
@@ -209,50 +231,88 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   >({});
   const [bankAccount, setBankAccount] = useState<string>(DEFAULT_BANK);
 
-  // Hydrate local caches for instant guest/offline render
+  const uid = user?.user_id || null;
+  const userCartKey = scopedKey(CART_KEY, uid);
+  const userChatsKey = scopedKey(CHATS_KEY, uid);
+  const userOverridesKey = scopedKey(OVERRIDES_KEY, uid);
+  const userReviewsKey = scopedKey(REVIEWS_KEY, uid);
+  const userOrderMetaKey = scopedKey(ORDER_META_KEY, uid);
+  const userFarmProfileKey = scopedKey(FARM_PROFILE_KEY, uid);
+  const userBankKey = scopedKey(BANK_ACCOUNT_KEY, uid);
+
+  // Hydrate strictly user-scoped caches and purge legacy unscoped keys so accounts never leak
   useEffect(() => {
     Promise.resolve().then(() => {
-      const savedCart = safeReadJson<CartItem[]>(CART_KEY, []).map((c) => ({
-        ...c,
-        checked: typeof c.checked === "boolean" ? c.checked : true,
-      }));
-      const savedChats = safeReadJson<ChatThread[]>(CHATS_KEY, []);
-      const savedOv = safeReadJson<Record<string, ProductOverride>>(OVERRIDES_KEY, {});
-      const savedRev = safeReadJson<Record<string, ProductReview[]>>(REVIEWS_KEY, {});
-      const savedMeta = safeReadJson<Record<string, OrderLocalMeta>>(ORDER_META_KEY, {});
+      if (typeof window !== "undefined") {
+        try {
+          LEGACY_UNSCOPED_KEYS.forEach((k) => localStorage.removeItem(k));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (!user) {
+        const guestCart = safeReadJson<CartItem[]>(scopedKey(CART_KEY, null), []).map(
+          (c) => ({
+            ...c,
+            checked: typeof c.checked === "boolean" ? c.checked : true,
+          })
+        );
+        setCart(guestCart);
+        setChats([]);
+        setActiveChatId("");
+        setProductOverrides({});
+        setExtraReviews({});
+        setOrderMeta({});
+        setFarmOverrides({});
+        setBankAccount(DEFAULT_BANK);
+        setDeliveryAddress(SAVED_ADDRESSES[0]);
+        setDeliveryNote(DELIVERY_NOTE_PRESETS[0]);
+        return;
+      }
+
+      const savedCart =
+        user.role === "BUYER"
+          ? safeReadJson<CartItem[]>(scopedKey(CART_KEY, user.user_id), []).map((c) => ({
+              ...c,
+              checked: typeof c.checked === "boolean" ? c.checked : true,
+            }))
+          : [];
+      const savedChats = safeReadJson<ChatThread[]>(
+        scopedKey(CHATS_KEY, user.user_id),
+        []
+      );
+      const savedOv = safeReadJson<Record<string, ProductOverride>>(
+        scopedKey(OVERRIDES_KEY, user.user_id),
+        {}
+      );
+      const savedRev = safeReadJson<Record<string, ProductReview[]>>(
+        scopedKey(REVIEWS_KEY, user.user_id),
+        {}
+      );
+      const savedMeta = safeReadJson<Record<string, OrderLocalMeta>>(
+        scopedKey(ORDER_META_KEY, user.user_id),
+        {}
+      );
       const savedFarm = safeReadJson<Record<string, Partial<FarmerProfileInfo>>>(
-        FARM_PROFILE_KEY,
+        scopedKey(FARM_PROFILE_KEY, user.user_id),
         {}
       );
       const savedBank =
-        typeof window !== "undefined" ? localStorage.getItem(BANK_ACCOUNT_KEY) : null;
+        typeof window !== "undefined"
+          ? localStorage.getItem(scopedKey(BANK_ACCOUNT_KEY, user.user_id))
+          : null;
 
       setCart(savedCart);
-      if (savedChats.length > 0) {
-        setChats(savedChats);
-        setActiveChatId(savedChats[0].id);
-      }
+      setChats(savedChats);
+      setActiveChatId(savedChats.length > 0 ? savedChats[0].id : "");
       setProductOverrides(savedOv);
       setExtraReviews(savedRev);
       setOrderMeta(savedMeta);
       setFarmOverrides(savedFarm);
-      if (savedBank) setBankAccount(savedBank);
-    });
-  }, []);
-
-  // Sync user delivery & bank preferences from authenticated user profile
-  useEffect(() => {
-    if (!user) return;
-    Promise.resolve().then(() => {
-      if (user.default_delivery_address) {
-        setDeliveryAddress(user.default_delivery_address);
-      }
-      if (user.default_delivery_note) {
-        setDeliveryNote(user.default_delivery_note);
-      }
-      if (user.bank_account) {
-        setBankAccount(user.bank_account);
-      }
+      setBankAccount(user.bank_account || savedBank || DEFAULT_BANK);
+      setDeliveryAddress(user.default_delivery_address || SAVED_ADDRESSES[0]);
+      setDeliveryNote(user.default_delivery_note || DELIVERY_NOTE_PRESETS[0]);
     });
   }, [user]);
 
@@ -293,11 +353,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const res = await buyerApi.getCart();
       const mapped = mapApiCart(res.data);
       setCart(mapped);
-      safeWriteJson(CART_KEY, mapped);
+      safeWriteJson(userCartKey, mapped);
     } catch {
       // Keep cached cart when offline
     }
-  }, [user]);
+  }, [user, userCartKey]);
 
   useEffect(() => {
     if (user?.role === "BUYER") {
@@ -310,18 +370,20 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     try {
       const res = await chatApi.listThreads();
       const apiThreads = res.data || [];
-      if (apiThreads.length > 0) {
-        const mapped = apiThreads.map(mapApiThread);
-        setChats(mapped);
-        setActiveChatId((prev) =>
-          mapped.some((t) => t.id === prev) ? prev : mapped[0].id
-        );
-        safeWriteJson(CHATS_KEY, mapped);
-      }
+      const mapped = apiThreads.map(mapApiThread);
+      setChats(mapped);
+      setActiveChatId((prev) =>
+        mapped.length === 0
+          ? ""
+          : mapped.some((t) => t.id === prev)
+          ? prev
+          : mapped[0].id
+      );
+      safeWriteJson(userChatsKey, mapped);
     } catch {
       // Keep cached chats when offline
     }
-  }, [user]);
+  }, [user, userChatsKey]);
 
   useEffect(() => {
     if (user) {
@@ -331,7 +393,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
   const loadThreadMessages = useCallback(
     async (chatId: string) => {
-      if (!user || !chatId || chatId.startsWith("chat_1") || chatId.startsWith("chat_2")) {
+      if (!user || !chatId || isLocalOnlyChatId(chatId)) {
         return;
       }
       try {
@@ -342,14 +404,14 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           const next = exists
             ? prev.map((c) => (c.id === mapped.id ? mapped : c))
             : [mapped, ...prev];
-          safeWriteJson(CHATS_KEY, next);
+          safeWriteJson(userChatsKey, next);
           return next;
         });
       } catch {
         // Ignore when offline
       }
     },
-    [user]
+    [user, userChatsKey]
   );
 
   const farmers = useMemo(() => {
@@ -461,7 +523,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
                 : c
             )
           : [...prev, { slug, stockId: resolvedStockId, kg, bid, checked: true }];
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
 
@@ -476,7 +538,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           .catch(() => {});
       }
     },
-    [products, user, refreshCart]
+    [products, user, refreshCart, userCartKey]
   );
 
   const addBatchToCart = useCallback(
@@ -572,7 +634,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             });
           }
         }
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
 
@@ -620,7 +682,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
       return { addedCount, failedItems };
     },
-    [cart, products, user, refreshCart]
+    [cart, products, user, refreshCart, userCartKey]
   );
 
   const toggleCartItem = useCallback(
@@ -633,7 +695,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         const next = prev.map((c) =>
           matches(c) ? { ...c, checked: !c.checked } : c
         );
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
       if (user?.role === "BUYER" && target?.itemId) {
@@ -642,7 +704,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           .catch(() => {});
       }
     },
-    [cart, user]
+    [cart, user, userCartKey]
   );
 
   const toggleCartAll = useCallback(() => {
@@ -650,7 +712,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     const nextChecked = !all;
     setCart((prev) => {
       const next = prev.map((c) => ({ ...c, checked: nextChecked }));
-      safeWriteJson(CART_KEY, next);
+      safeWriteJson(userCartKey, next);
       return next;
     });
     if (user?.role === "BUYER") {
@@ -662,7 +724,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         }
       });
     }
-  }, [cart, user]);
+  }, [cart, user, userCartKey]);
 
   const toggleFarmerCart = useCallback(
     (farmerId: string) => {
@@ -681,7 +743,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         const next = prev.map((c) =>
           getFarmerId(c) === farmerId ? { ...c, checked: nextChecked } : c
         );
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
       if (user?.role === "BUYER") {
@@ -694,14 +756,14 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         });
       }
     },
-    [products, cart, user]
+    [products, cart, user, userCartKey]
   );
 
   const removeSelectedCart = useCallback(async () => {
     const toRemove = cart.filter((c) => c.checked);
     setCart((prev) => {
       const next = prev.filter((c) => !c.checked);
-      safeWriteJson(CART_KEY, next);
+      safeWriteJson(userCartKey, next);
       return next;
     });
     if (user?.role === "BUYER") {
@@ -712,7 +774,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       );
     }
     return toRemove.length;
-  }, [cart, user]);
+  }, [cart, user, userCartKey]);
 
   const updateCartQty = useCallback(
     (slug: string, delta: number, minOrder: number, stockId?: string) => {
@@ -724,7 +786,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         const next = prev.map((c) =>
           matches(c) ? { ...c, kg: Math.max(minOrder, c.kg + delta) } : c
         );
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
       if (user?.role === "BUYER" && target?.itemId) {
@@ -733,7 +795,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           .catch(() => {});
       }
     },
-    [cart, user]
+    [cart, user, userCartKey]
   );
 
   const removeCartItem = useCallback(
@@ -743,31 +805,34 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const target = cart.find(matches);
       setCart((prev) => {
         const next = prev.filter((c) => !matches(c));
-        safeWriteJson(CART_KEY, next);
+        safeWriteJson(userCartKey, next);
         return next;
       });
       if (user?.role === "BUYER" && target?.itemId) {
         buyerApi.removeCartItem(target.itemId).catch(() => {});
       }
     },
-    [cart, user]
+    [cart, user, userCartKey]
   );
 
   const clearCart = useCallback(() => {
     setCart([]);
-    safeWriteJson(CART_KEY, []);
-  }, []);
+    safeWriteJson(userCartKey, []);
+  }, [userCartKey]);
 
-  const saveOrderMeta = useCallback((orderId: string, meta: OrderLocalMeta) => {
-    setOrderMeta((prev) => {
-      const next = {
-        ...prev,
-        [orderId]: { ...prev[orderId], ...meta },
-      };
-      safeWriteJson(ORDER_META_KEY, next);
-      return next;
-    });
-  }, []);
+  const saveOrderMeta = useCallback(
+    (orderId: string, meta: OrderLocalMeta) => {
+      setOrderMeta((prev) => {
+        const next = {
+          ...prev,
+          [orderId]: { ...prev[orderId], ...meta },
+        };
+        safeWriteJson(userOrderMetaKey, next);
+        return next;
+      });
+    },
+    [userOrderMetaKey]
+  );
 
   const submitProductReview = useCallback(
     async (opts: {
@@ -806,12 +871,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           ...prev,
           [slug]: [newRev, ...(prev[slug] || [])],
         };
-        safeWriteJson(REVIEWS_KEY, next);
+        safeWriteJson(userReviewsKey, next);
         return next;
       });
       saveOrderMeta(opts.orderId, { reviewed: true });
     },
-    [user, products, saveOrderMeta]
+    [user, products, saveOrderMeta, userReviewsKey]
   );
 
   const saveProductOverride = useCallback(
@@ -822,11 +887,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           ...prev,
           [slug]: { ...prev[slug], ...override },
         };
-        safeWriteJson(OVERRIDES_KEY, next);
+        safeWriteJson(userOverridesKey, next);
         return next;
       });
     },
-    []
+    [userOverridesKey]
   );
 
   const saveFarmProfileOverride = useCallback(
@@ -846,11 +911,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           ...prev,
           [farmerId]: { ...prev[farmerId], ...patch },
         };
-        safeWriteJson(FARM_PROFILE_KEY, next);
+        safeWriteJson(userFarmProfileKey, next);
         return next;
       });
     },
-    [user]
+    [user, userFarmProfileKey]
   );
 
   const saveBankAccount = useCallback(
@@ -862,12 +927,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       }
       setBankAccount(clean);
       try {
-        localStorage.setItem(BANK_ACCOUNT_KEY, clean);
+        localStorage.setItem(userBankKey, clean);
       } catch {
         // Ignore
       }
     },
-    [user]
+    [user, userBankKey]
   );
 
   const openOrCreateChat = useCallback(
@@ -902,7 +967,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             const next = exists
               ? prev.map((c) => (c.id === mapped.id ? mapped : c))
               : [mapped, ...prev];
-            safeWriteJson(CHATS_KEY, next);
+            safeWriteJson(userChatsKey, next);
             return next;
           });
           setActiveChatId(mapped.id);
@@ -922,7 +987,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         return existing.id;
       }
 
-      const newId = `chat_${Date.now()}`;
+      const newId = `chat_local_${Date.now()}`;
       const newThread: ChatThread = {
         id: newId,
         txId: opts.txId || "DISKUSI",
@@ -947,13 +1012,13 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 
       setChats((prev) => {
         const next = [newThread, ...prev];
-        safeWriteJson(CHATS_KEY, next);
+        safeWriteJson(userChatsKey, next);
         return next;
       });
       setActiveChatId(newId);
       return newId;
     },
-    [chats, products, user]
+    [chats, products, user, userChatsKey]
   );
 
   const sendChatMessage = useCallback(
@@ -971,11 +1036,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             ? { ...c, messages: [...c.messages, { from, time, text: clean }] }
             : c
         );
-        safeWriteJson(CHATS_KEY, next);
+        safeWriteJson(userChatsKey, next);
         return next;
       });
 
-      if (user && !chatId.startsWith("chat_1") && !chatId.startsWith("chat_2")) {
+      if (user && !isLocalOnlyChatId(chatId)) {
         try {
           await chatApi.sendMessage(chatId, clean);
         } catch {
@@ -983,7 +1048,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         }
       }
     },
-    [user]
+    [user, userChatsKey]
   );
 
   return (

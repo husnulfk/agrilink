@@ -185,7 +185,7 @@ export function OrderHandoverSection({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label htmlFor="otpIn" className="text-xs font-semibold block">
-                    Kode Verifikasi Kurir (6 angka) {order.handover_otp ? `(Kode contoh: ${order.handover_otp})` : ""}
+                    Kode Verifikasi Kurir (6 angka dari kurir/petani)
                   </label>
                   <input
                     id="otpIn"

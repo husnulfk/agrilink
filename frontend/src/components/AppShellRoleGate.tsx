@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import type { User, UserRole } from "@/types/api";
 
 interface AppShellRoleGateProps {
@@ -33,7 +34,9 @@ export function AppShellRoleGate({
       } (${user.name}). Untuk membuka halaman ini, silakan beralih ke akun ${
         targetIsFarmer ? "Petani" : "Pembeli"
       }.`
-    : "Masuk dengan akun Anda atau gunakan akun demo di bawah ini untuk langsung mencoba halaman ini.";
+    : IS_DEMO_AUTH_ENABLED
+    ? "Masuk dengan akun Anda atau gunakan akun demo di bawah ini untuk langsung mencoba halaman ini."
+    : "Silakan masuk dengan akun Anda untuk membuka halaman ini.";
 
   return (
     <section className="tonal-card max-w-lg mx-auto my-8 p-6 sm:p-8 space-y-5">
@@ -49,7 +52,7 @@ export function AppShellRoleGate({
       ) : null}
 
       <div className="space-y-2.5">
-        {targetIsFarmer || requiredRole === "ANY" ? (
+        {IS_DEMO_AUTH_ENABLED && (targetIsFarmer || requiredRole === "ANY") ? (
           <button
             type="button"
             disabled={switchingRole}
@@ -60,7 +63,7 @@ export function AppShellRoleGate({
           </button>
         ) : null}
 
-        {targetIsBuyer || requiredRole === "ANY" ? (
+        {IS_DEMO_AUTH_ENABLED && (targetIsBuyer || requiredRole === "ANY") ? (
           <button
             type="button"
             disabled={switchingRole}
@@ -72,7 +75,10 @@ export function AppShellRoleGate({
         ) : null}
 
         <div className="grid grid-cols-2 gap-2.5 pt-1">
-          <Link href="/login" className="m3-btn m3-btn-outlined w-full">
+          <Link
+            href="/login"
+            className={`m3-btn ${IS_DEMO_AUTH_ENABLED ? "m3-btn-outlined" : "m3-btn-filled"} w-full`}
+          >
             Halaman Masuk
           </Link>
           <Link href={user?.role === "FARMER" ? "/farmer" : "/"} className="m3-btn m3-btn-tonal w-full">
