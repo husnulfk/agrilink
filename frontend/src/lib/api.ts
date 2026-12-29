@@ -10,6 +10,8 @@ import type {
   BuyerSourcingPayload,
   CartCheckoutResultAPI,
   CartSummaryAPI,
+  BuyerAddressAPI,
+  RegionCityAPI,
   ChatMessageAPI,
   ChatThreadAPI,
   CheckoutResult,
@@ -385,6 +387,8 @@ export const publicApi = {
   },
 
   faqs: () => apiFetch<FAQItemAPI[]>("/v1/faqs", { auth: false }),
+
+  regions: () => apiFetch<RegionCityAPI[]>("/v1/regions", { auth: false }),
 };
 
 export const farmerApi = {
@@ -498,6 +502,8 @@ export const buyerApi = {
       delivery_date: string;
       delivery_slot?: string;
       delivery_address?: string;
+      delivery_address_label?: string;
+      delivery_address_text?: string;
       delivery_note?: string;
       payment_method?: string;
       dp_percent?: number;
@@ -520,6 +526,8 @@ export const buyerApi = {
       delivery_date?: string;
       delivery_slot?: string;
       delivery_address?: string;
+      delivery_address_label?: string;
+      delivery_address_text?: string;
       delivery_note?: string;
       buyer_area?: string;
       buyer_lat?: number;
@@ -664,6 +672,8 @@ export const buyerApi = {
       delivery_date?: string;
       delivery_slot?: string;
       delivery_address?: string;
+      delivery_address_label?: string;
+      delivery_address_text?: string;
       delivery_note?: string;
       buyer_area?: string;
       buyer_lat?: number;
@@ -690,6 +700,48 @@ export const buyerApi = {
     apiFetch<ReviewAPI>("/v1/buyer/reviews", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  listAddresses: () => apiFetch<BuyerAddressAPI[]>("/v1/buyer/addresses"),
+
+  createAddress: (payload: {
+    label: string;
+    recipient_name: string;
+    phone: string;
+    district_name: string;
+    city_name: string;
+    full_address: string;
+    latitude?: number;
+    longitude?: number;
+    is_default?: boolean;
+  }) =>
+    apiFetch<BuyerAddressAPI>("/v1/buyer/addresses", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateAddress: (
+    id: string,
+    payload: {
+      label?: string;
+      recipient_name?: string;
+      phone?: string;
+      district_name?: string;
+      city_name?: string;
+      full_address?: string;
+      latitude?: number;
+      longitude?: number;
+      is_default?: boolean;
+    }
+  ) =>
+    apiFetch<BuyerAddressAPI>(`/v1/buyer/addresses/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteAddress: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/v1/buyer/addresses/${encodeURIComponent(id)}`, {
+      method: "DELETE",
     }),
 };
 

@@ -199,8 +199,17 @@ export interface FarmerPayoutsAPI {
 export interface FarmerAllocation {
   allocation_id: string;
   order_id: string;
+  invoice_number?: string;
   commodity: string;
+  quality_grade?: string;
+  buyer_name?: string;
   buyer_area: string;
+  delivery_slot?: string;
+  delivery_note?: string;
+  delivery_address_label?: string;
+  delivery_address_text?: string;
+  escrow_status?: string;
+  order_status?: string;
   my_quota_kg: number;
   total_pool_kg: number;
   offered_price_per_kg: number;
@@ -257,6 +266,8 @@ export interface MarketplaceProductAPI {
   origin: string;
   district: string;
   regency: string;
+  lat?: number;
+  lng?: number;
   dist_km: number;
   farmer_id: string;
   farmer_name: string;
@@ -488,6 +499,12 @@ export interface BuyerOrderDetail {
   delivery_date: string;
   delivery_slot?: string;
   delivery_address?: string;
+  delivery_address_label?: string;
+  delivery_address_text?: string;
+  delivery_lat?: number;
+  delivery_lng?: number;
+  buyer_lat?: number;
+  buyer_lng?: number;
   delivery_note?: string;
   reviewed?: boolean;
   arrival_freshness_days: number;
@@ -496,6 +513,9 @@ export interface BuyerOrderDetail {
   allocations: {
     allocation_id: string;
     farmer_alias: string;
+    district?: string;
+    lat?: number;
+    lng?: number;
     allocated_kg: number;
     actual_weight_kg?: number;
     share_percentage: number;
@@ -507,6 +527,33 @@ export interface BuyerOrderDetail {
     note: string;
   }[];
   complaints?: OrderComplaintAPI[];
+}
+
+export interface RegionDistrictAPI {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface RegionCityAPI {
+  regency: string;
+  districts: RegionDistrictAPI[];
+}
+
+export interface BuyerAddressAPI {
+  id: string;
+  user_id: string;
+  label: string;
+  recipient_name: string;
+  phone: string;
+  district_name: string;
+  city_name: string;
+  full_address: string;
+  latitude: number;
+  longitude: number;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface HandoverResult {

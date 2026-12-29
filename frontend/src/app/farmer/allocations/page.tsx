@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, MessageCircle, MessageSquareText, RefreshCw, Wallet, X } from "lucide-react";
+import { Check, Eye, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, StickyNote, Wallet, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AllocationWaLogs } from "@/components/farmer/AllocationWaLogs";
+import { FarmerAllocationDetailModal } from "@/components/farmer/FarmerAllocationDetailModal";
 import { PriceBadge, StatusBadge, formatDateIndo } from "@/components/StatusBadges";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -43,6 +44,7 @@ export default function FarmerAllocationsPage() {
   const [shortfallConfirmTarget, setShortfallConfirmTarget] =
     useState<FarmerAllocation | null>(null);
   const [waModalOpen, setWaModalOpen] = useState(false);
+  const [detailTarget, setDetailTarget] = useState<FarmerAllocation | null>(null);
   const waDialogRef = useDialogFocusTrap(waModalOpen, () => setWaModalOpen(false));
 
   const loadAllocations = useCallback(async () => {
@@ -277,14 +279,22 @@ export default function FarmerAllocationsPage() {
               a.allocation_status === "CONFIRMED" ||
               a.allocation_status === "CONFIRMED_FOR_HARVEST" ||
               a.allocation_status === "PARTIAL_CONFIRMED";
+            const isEscrowLocked =
+              a.escrow_status === "ESCROW_LOCKED" ||
+              (readyForHarvest && a.escrow_status !== "REFUNDED");
             const currentReason = reasonMap[a.allocation_id] || QUICK_REASONS[0];
 
             return (
               <div key={a.allocation_id} className="m3-group-item space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={a.allocation_status} mode="hulu" />
+                      {a.invoice_number ? (
+                        <span className="font-mono-code text-[11px] px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                          {a.invoice_number}
+                        </span>
+                      ) : null}
                       {waiting ? (
                         <span
                           className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none"
@@ -307,19 +317,34 @@ export default function FarmerAllocationsPage() {
                       className="text-xs"
                       style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
-                      Pembeli {a.buyer_area}, panen {formatDateIndo(a.harvest_deadline)} (total pool {a.total_pool_kg} kg)
+                      {a.buyer_name ? `${a.buyer_name} • ` : ""}
+                      {a.buyer_area} • Target panen {formatDateIndo(a.harvest_deadline)}
+                      {a.delivery_slot ? ` (${a.delivery_slot})` : ""}
+                      {a.total_pool_kg > a.my_quota_kg
+                        ? ` • Pool ${a.total_pool_kg} kg`
+                        : ""}
                     </div>
                     {readyForHarvest ? (
                       <div
                         className="text-xs font-medium"
                         style={{ color: "var(--md-sys-color-primary)" }}
                       >
-                        Siapkan barang untuk panen {formatDateIndo(a.harvest_deadline)} • Menunggu serah terima &amp; timbang aktual dari pembeli agar dana cair.
+                        Siapkan &amp; kemas hasil panen sesuai jadwal • Dana cair otomatis setelah timbang aktual di lokasi pembeli.
+                      </div>
+                    ) : null}
+                    {a.delivery_note ? (
+                      <div
+                        className="flex items-center gap-1.5 text-xs truncate max-w-full"
+                        style={{ color: "var(--md-sys-color-on-surface-variant)" }}
+                        title={a.delivery_note}
+                      >
+                        <StickyNote className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                        <span className="truncate">{a.delivery_note}</span>
                       </div>
                     ) : null}
                   </div>
 
-                  <div className="sm:text-right">
+                  <div className="sm:text-right shrink-0 space-y-1">
                     <div
                       className="font-display num text-xl font-extrabold"
                       style={{ color: "var(--md-sys-color-primary)" }}
@@ -332,6 +357,12 @@ export default function FarmerAllocationsPage() {
                     >
                       {formatRupiah(a.offered_price_per_kg)} per kg
                     </div>
+                    {isEscrowLocked ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold m3-guard-green">
+                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                        <span>DP Escrow Terkunci</span>
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -363,8 +394,17 @@ export default function FarmerAllocationsPage() {
 
                   <button
                     type="button"
-                    onClick={() => openChatForAlloc(a)}
+                    onClick={() => setDetailTarget(a)}
                     className="m3-btn m3-btn-tonal m3-btn-sm"
+                  >
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                    <span>Lihat Rincian</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openChatForAlloc(a)}
+                    className="m3-btn m3-btn-outlined m3-btn-sm"
                   >
                     <MessageCircle className="w-4 h-4" aria-hidden="true" />
                     <span>Chat Pembeli</span>
@@ -440,6 +480,13 @@ export default function FarmerAllocationsPage() {
           })}
         </div>
       )}
+
+      <FarmerAllocationDetailModal
+        allocation={detailTarget}
+        onClose={() => setDetailTarget(null)}
+        onChat={(alloc) => void openChatForAlloc(alloc)}
+        onReportShortfall={(alloc) => setShortfallConfirmTarget(alloc)}
+      />
 
       {waModalOpen ? (
         <div

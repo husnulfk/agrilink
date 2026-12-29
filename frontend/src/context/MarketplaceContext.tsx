@@ -260,6 +260,8 @@ function mergeMarketplaceProducts(
             stockKg: lp.available_volume_kg,
             minOrder: lp.min_order_kg || fallback?.minOrder || 10,
             origin: lp.origin || fallback?.origin || "Jawa Barat",
+            lat: typeof lp.lat === "number" && lp.lat !== 0 ? lp.lat : fallback?.lat,
+            lng: typeof lp.lng === "number" && lp.lng !== 0 ? lp.lng : fallback?.lng,
             distKm:
               typeof lp.dist_km === "number" && lp.dist_km > 0 ? lp.dist_km : 0,
             description:

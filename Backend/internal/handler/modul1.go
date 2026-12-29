@@ -360,9 +360,11 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 	var req struct {
 		PackageID       string `json:"package_id" binding:"required"`
 		DeliveryDate    string `json:"delivery_date"`
-		DeliverySlot    string `json:"delivery_slot"`
-		DeliveryAddress string `json:"delivery_address"`
-		DeliveryNote    string `json:"delivery_note"`
+		DeliverySlot         string `json:"delivery_slot"`
+		DeliveryAddress      string `json:"delivery_address"`
+		DeliveryAddressLabel string `json:"delivery_address_label"`
+		DeliveryAddressText  string `json:"delivery_address_text"`
+		DeliveryNote         string `json:"delivery_note"`
 		PaymentMethod   string `json:"payment_method"`
 		DPPercent       int    `json:"dp_percent"`
 	}
@@ -385,9 +387,11 @@ func (h *Modul1Handler) CheckoutOrder(c *gin.Context) {
 		BuyerID:         buyerID,
 		PackageID:       req.PackageID,
 		DeliveryDate:    deliveryDate,
-		DeliverySlot:    req.DeliverySlot,
-		DeliveryAddress: req.DeliveryAddress,
-		DeliveryNote:    req.DeliveryNote,
+		DeliverySlot:         req.DeliverySlot,
+		DeliveryAddress:      req.DeliveryAddress,
+		DeliveryAddressLabel: req.DeliveryAddressLabel,
+		DeliveryAddressText:  req.DeliveryAddressText,
+		DeliveryNote:         req.DeliveryNote,
 		PaymentMethod:   req.PaymentMethod,
 		DPPercent:       req.DPPercent,
 		IdempotencyKey:  c.GetHeader("Idempotency-Key"),
@@ -472,15 +476,27 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		return
 	}
 
+	stockIDs := make([]string, 0, len(order.Allocations))
+	for _, a := range order.Allocations {
+		if a.StockID != "" {
+			stockIDs = append(stockIDs, a.StockID)
+		}
+	}
+	coordMap := h.svc.LookupStockCoords(c.Request.Context(), stockIDs)
+
 	allocs := make([]gin.H, 0, len(order.Allocations))
 	for _, a := range order.Allocations {
 		alias := a.FarmerAlias
 		if alias == "" {
 			alias = "Petani (" + a.District + ")"
 		}
+		coords := coordMap[a.StockID]
 		allocs = append(allocs, gin.H{
 			"allocation_id":     a.ID,
 			"farmer_alias":      alias,
+			"district":          a.District,
+			"lat":               coords[0],
+			"lng":               coords[1],
 			"allocated_kg":      a.AllocatedKg,
 			"actual_weight_kg":  a.ActualWeightKg,
 			"share_percentage":  a.SharePercentage,
@@ -555,6 +571,12 @@ func (h *Modul1Handler) GetBuyerOrder(c *gin.Context) {
 		"delivery_date":          order.DeliveryDate.Format("2006-01-02"),
 		"delivery_slot":          order.DeliverySlot,
 		"delivery_address":       order.DeliveryAddress,
+		"delivery_address_label": order.DeliveryAddressLabel,
+		"delivery_address_text":  order.DeliveryAddressText,
+		"delivery_lat":           order.DeliveryLat,
+		"delivery_lng":           order.DeliveryLng,
+		"buyer_lat":              order.BuyerLat,
+		"buyer_lng":              order.BuyerLng,
 		"delivery_note":          order.DeliveryNote,
 		"reviewed":               reviewed[order.ID],
 		"arrival_freshness_days": order.ArrivalFreshnessDays,

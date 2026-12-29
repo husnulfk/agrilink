@@ -61,6 +61,8 @@ type ProductCardView struct {
 	Origin            string  `json:"origin"`
 	District          string  `json:"district"`
 	Regency           string  `json:"regency"`
+	Lat               float64 `json:"lat"`
+	Lng               float64 `json:"lng"`
 	DistKm            float64 `json:"dist_km"`
 	FarmerID          string  `json:"farmer_id"`
 	FarmerName        string  `json:"farmer_name"`
@@ -481,6 +483,8 @@ func (s *MarketplaceService) hydrateProductCards(ctx context.Context, stocks []m
 			Origin:            formatDistrictRegency(st.District, st.Regency),
 			District:          st.District,
 			Regency:           st.Regency,
+			Lat:               st.Lat,
+			Lng:               st.Lng,
 			DistKm:            distKm,
 			FarmerID:          st.FarmerID,
 			FarmerName:        farmer.Name,

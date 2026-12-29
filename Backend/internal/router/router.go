@@ -30,6 +30,7 @@ type Dependencies struct {
 	ChatHandler        *handler.ChatHandler
 	MediaHandler       *handler.MediaHandler
 	AgentHandler       *handler.AgentHandler
+	AddressHandler     *handler.AddressHandler
 }
 
 func cacheControl(value string) gin.HandlerFunc {
@@ -153,6 +154,18 @@ func New(deps Dependencies) *gin.Engine {
 			reviews.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleBuyer))
 		}
 		reviews.POST("/reviews", deps.MarketplaceHandler.CreateReview)
+	}
+
+	if deps.AddressHandler != nil {
+		v1.GET("/regions", publicRefCache, deps.AddressHandler.ListRegions)
+		addrBuyer := v1.Group("/buyer/addresses")
+		if deps.TokenManager != nil {
+			addrBuyer.Use(middleware.RequireAuth(deps.TokenManager), middleware.RequireRole(model.RoleBuyer))
+		}
+		addrBuyer.GET("", deps.AddressHandler.ListAddresses)
+		addrBuyer.POST("", deps.AddressHandler.CreateAddress)
+		addrBuyer.PATCH("/:id", deps.AddressHandler.UpdateAddress)
+		addrBuyer.DELETE("/:id", deps.AddressHandler.DeleteAddress)
 	}
 
 	// Buyer Shopping Cart & Direct Single-Product Checkout

@@ -208,6 +208,10 @@ type Order struct {
 	DeliveryDate         time.Time         `gorm:"type:date;not null"`
 	DeliverySlot         string            `gorm:"size:40;not null;default:'05.00 - 07.00 WIB'"`
 	DeliveryAddress      string            `gorm:"size:300;not null;default:''"`
+	DeliveryAddressLabel string            `gorm:"size:80;not null;default:''"`
+	DeliveryAddressText  string            `gorm:"type:text;not null;default:''"`
+	DeliveryLat          float64           `gorm:"not null;default:0"`
+	DeliveryLng          float64           `gorm:"not null;default:0"`
 	DeliveryNote         string            `gorm:"size:300;not null;default:''"`
 	ArrivalFreshnessDays int               `gorm:"not null"`
 	OrderStatus          string            `gorm:"size:40;index;not null"`
@@ -312,6 +316,23 @@ type AIChatSession struct {
 	Messages       []AIChatMessage `gorm:"foreignKey:SessionID;constraint:OnDelete:CASCADE;" json:"-"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+// BuyerAddress stores saved delivery addresses for a buyer account.
+type BuyerAddress struct {
+	ID            string    `gorm:"primaryKey;size:64" json:"id"`
+	UserID        string    `gorm:"size:64;index;not null" json:"user_id"`
+	Label         string    `gorm:"size:80;not null" json:"label"`
+	RecipientName string    `gorm:"size:120;not null" json:"recipient_name"`
+	Phone         string    `gorm:"size:32;not null" json:"phone"`
+	DistrictName  string    `gorm:"size:100;not null" json:"district_name"`
+	CityName      string    `gorm:"size:120;not null" json:"city_name"`
+	FullAddress   string    `gorm:"type:text;not null" json:"full_address"`
+	Latitude      float64   `gorm:"not null" json:"latitude"`
+	Longitude     float64   `gorm:"not null" json:"longitude"`
+	IsDefault     bool      `gorm:"not null;default:false" json:"is_default"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // AIChatMessage stores provider-neutral canonical conversation turns for seamless mid-chat failover.

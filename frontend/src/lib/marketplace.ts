@@ -401,6 +401,8 @@ export interface MarketplaceProduct {
   farmers: number;
   origin: string;
   distKm: number;
+  lat?: number;
+  lng?: number;
   farmerId: string;
   farmerName: string;
   farmerRating: number;

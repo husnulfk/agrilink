@@ -271,34 +271,38 @@ func (s *CartService) RemoveItem(ctx context.Context, buyerID, itemID string) er
 }
 
 type DirectCheckoutInput struct {
-	BuyerID         string
-	StockID         string
-	QuantityKg      float64
-	BidPricePerKg   int64
-	DeliveryDate    time.Time
-	DeliverySlot    string
-	DeliveryAddress string
-	DeliveryNote    string
-	BuyerArea       string
-	BuyerLat        float64
-	BuyerLng        float64
-	PaymentMethod   string
-	DPPercent       int
-	IdempotencyKey  string
+	BuyerID              string
+	StockID              string
+	QuantityKg           float64
+	BidPricePerKg        int64
+	DeliveryDate         time.Time
+	DeliverySlot         string
+	DeliveryAddress      string
+	DeliveryAddressLabel string
+	DeliveryAddressText  string
+	DeliveryNote         string
+	BuyerArea            string
+	BuyerLat             float64
+	BuyerLng             float64
+	PaymentMethod        string
+	DPPercent            int
+	IdempotencyKey       string
 }
 
 type CheckoutCartInput struct {
-	BuyerID         string
-	ItemIDs         []string // optional; defaults to checked=true items
-	DeliveryDate    time.Time
-	DeliverySlot    string
-	DeliveryAddress string
-	DeliveryNote    string
-	BuyerArea       string
-	BuyerLat        float64
-	BuyerLng        float64
-	PaymentMethod   string
-	DPPercent       int
+	BuyerID              string
+	ItemIDs              []string // optional; defaults to checked=true items
+	DeliveryDate         time.Time
+	DeliverySlot         string
+	DeliveryAddress      string
+	DeliveryAddressLabel string
+	DeliveryAddressText  string
+	DeliveryNote         string
+	BuyerArea            string
+	BuyerLat             float64
+	BuyerLng             float64
+	PaymentMethod        string
+	DPPercent            int
 }
 
 type CartCheckoutResult struct {
@@ -334,20 +338,22 @@ func (s *CartService) DirectCheckout(ctx context.Context, in DirectCheckoutInput
 		}
 
 		order, err := s.createOrderForStockTx(ctx, tx, stockOrderLine{
-			BuyerID:         in.BuyerID,
-			BuyerArea:       area,
-			BuyerLat:        lat,
-			BuyerLng:        lng,
-			StockID:         in.StockID,
-			QuantityKg:      in.QuantityKg,
-			BidPricePerKg:   in.BidPricePerKg,
-			DeliveryDate:    delivery,
-			DeliverySlot:    slot,
-			DeliveryAddress: addr,
-			DeliveryNote:    note,
-			PaymentMethod:   in.PaymentMethod,
-			DPPercent:       in.DPPercent,
-			IdempotencyKey:  in.IdempotencyKey,
+			BuyerID:              in.BuyerID,
+			BuyerArea:            area,
+			BuyerLat:             lat,
+			BuyerLng:             lng,
+			StockID:              in.StockID,
+			QuantityKg:           in.QuantityKg,
+			BidPricePerKg:        in.BidPricePerKg,
+			DeliveryDate:         delivery,
+			DeliverySlot:         slot,
+			DeliveryAddress:      addr,
+			DeliveryAddressLabel: strings.TrimSpace(in.DeliveryAddressLabel),
+			DeliveryAddressText:  firstNonEmpty(strings.TrimSpace(in.DeliveryAddressText), addr),
+			DeliveryNote:         note,
+			PaymentMethod:        in.PaymentMethod,
+			DPPercent:            in.DPPercent,
+			IdempotencyKey:       in.IdempotencyKey,
 		})
 		if err != nil {
 			return err
@@ -400,19 +406,21 @@ func (s *CartService) CheckoutCart(ctx context.Context, in CheckoutCartInput) (*
 		out := &CartCheckoutResult{Orders: make([]*model.Order, 0, len(items))}
 		for _, it := range items {
 			ord, err := s.createOrderForStockTx(ctx, tx, stockOrderLine{
-				BuyerID:         in.BuyerID,
-				BuyerArea:       area,
-				BuyerLat:        lat,
-				BuyerLng:        lng,
-				StockID:         it.StockID,
-				QuantityKg:      it.QuantityKg,
-				BidPricePerKg:   0, // Always charge farmer's live stock.PricePerKg at checkout time.
-				DeliveryDate:    delivery,
-				DeliverySlot:    slot,
-				DeliveryAddress: addr,
-				DeliveryNote:    note,
-				PaymentMethod:   in.PaymentMethod,
-				DPPercent:       in.DPPercent,
+				BuyerID:              in.BuyerID,
+				BuyerArea:            area,
+				BuyerLat:             lat,
+				BuyerLng:             lng,
+				StockID:              it.StockID,
+				QuantityKg:           it.QuantityKg,
+				BidPricePerKg:        0, // Always charge farmer's live stock.PricePerKg at checkout time.
+				DeliveryDate:         delivery,
+				DeliverySlot:         slot,
+				DeliveryAddress:      addr,
+				DeliveryAddressLabel: strings.TrimSpace(in.DeliveryAddressLabel),
+				DeliveryAddressText:  firstNonEmpty(strings.TrimSpace(in.DeliveryAddressText), addr),
+				DeliveryNote:         note,
+				PaymentMethod:        in.PaymentMethod,
+				DPPercent:            in.DPPercent,
 			})
 			if err != nil {
 				return err
@@ -439,20 +447,22 @@ func shouldRejectPriceFloor(bid, stockPrice int64, priceStatus string) bool {
 }
 
 type stockOrderLine struct {
-	BuyerID         string
-	BuyerArea       string
-	BuyerLat        float64
-	BuyerLng        float64
-	StockID         string
-	QuantityKg      float64
-	BidPricePerKg   int64
-	DeliveryDate    time.Time
-	DeliverySlot    string
-	DeliveryAddress string
-	DeliveryNote    string
-	PaymentMethod   string
-	DPPercent       int
-	IdempotencyKey  string
+	BuyerID              string
+	BuyerArea            string
+	BuyerLat             float64
+	BuyerLng             float64
+	StockID              string
+	QuantityKg           float64
+	BidPricePerKg        int64
+	DeliveryDate         time.Time
+	DeliverySlot         string
+	DeliveryAddress      string
+	DeliveryAddressLabel string
+	DeliveryAddressText  string
+	DeliveryNote         string
+	PaymentMethod        string
+	DPPercent            int
+	IdempotencyKey       string
 }
 
 func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, line stockOrderLine) (*model.Order, error) {
@@ -587,6 +597,10 @@ func (s *CartService) createOrderForStockTx(ctx context.Context, tx *gorm.DB, li
 		DeliveryDate:         line.DeliveryDate,
 		DeliverySlot:         line.DeliverySlot,
 		DeliveryAddress:      line.DeliveryAddress,
+		DeliveryAddressLabel: line.DeliveryAddressLabel,
+		DeliveryAddressText:  firstNonEmpty(line.DeliveryAddressText, line.DeliveryAddress),
+		DeliveryLat:          line.BuyerLat,
+		DeliveryLng:          line.BuyerLng,
 		DeliveryNote:         line.DeliveryNote,
 		ArrivalFreshnessDays: freshness,
 		OrderStatus:          model.OrderStatusWaitingFarmer,

@@ -2,17 +2,18 @@
 
 import React, { useState } from "react";
 import { Check, MapPin, Plus, QrCode, ShieldCheck } from "lucide-react";
+import { AddressSelector } from "@/components/buyer/AddressSelector";
 import { DELIVERY_NOTE_PRESETS } from "@/lib/marketplace";
+import type { BuyerAddressAPI, User } from "@/types/api";
 
 interface CheckoutDeliveryPaymentProps {
   idPrefix: string;
-  userName?: string;
-  addressOptions: string[];
-  deliveryAddress: string;
+  user: User | null;
+  selectedAddress: BuyerAddressAPI | null;
+  onSelectAddress: (addr: BuyerAddressAPI | null) => void;
   deliveryNote: string;
   dpPercent: 30 | 50 | 100;
   paymentMethod: "QRIS" | "VA_BRI" | "VA_BCA";
-  onAddressChange: (addr: string) => void;
   onNoteChange: (note: string) => void;
   onDpChange: (pct: 30 | 50 | 100) => void;
   onPaymentMethodChange: (method: "QRIS" | "VA_BRI" | "VA_BCA") => void;
@@ -20,11 +21,11 @@ interface CheckoutDeliveryPaymentProps {
 
 export function CheckoutDeliveryPayment({
   idPrefix,
-  addressOptions,
-  deliveryAddress,
+  user,
+  selectedAddress,
+  onSelectAddress,
   deliveryNote,
   dpPercent,
-  onAddressChange,
   onNoteChange,
   onDpChange,
   onPaymentMethodChange,
@@ -45,26 +46,11 @@ export function CheckoutDeliveryPayment({
           </h2>
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor={`${idPrefix}Addr`}
-            className="font-display text-xs font-bold block text-[var(--md-sys-color-on-surface-variant)]"
-          >
-            Alamat Dapur Tujuan
-          </label>
-          <select
-            id={`${idPrefix}Addr`}
-            value={deliveryAddress}
-            onChange={(e) => onAddressChange(e.target.value)}
-            className="m3-input w-full"
-          >
-            {addressOptions.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </div>
+        <AddressSelector
+          user={user}
+          selectedAddress={selectedAddress}
+          onSelectAddress={onSelectAddress}
+        />
 
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">

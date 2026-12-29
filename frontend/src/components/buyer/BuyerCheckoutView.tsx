@@ -9,8 +9,8 @@ import { CheckoutSummaryAside } from "@/components/buyer/CheckoutSummaryAside";
 import { QrisPaymentModal } from "@/components/buyer/QrisPaymentModal";
 import { formatRupiah } from "@/lib/api";
 import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
-import { SAVED_ADDRESSES, type MarketplaceProduct } from "@/lib/marketplace";
-import type { SmartPoolSearchResult, User } from "@/types/api";
+import type { MarketplaceProduct } from "@/lib/marketplace";
+import type { BuyerAddressAPI, SmartPoolSearchResult, User } from "@/types/api";
 
 interface BuyerCheckoutViewProps {
   user: User | null;
@@ -103,6 +103,14 @@ export function BuyerCheckoutView({
 }: BuyerCheckoutViewProps) {
   const pkg = searchResult?.pooling_package || null;
   const unitBidPrice = pkg ? Math.round(totalAmount / Math.max(1, estWeightKg)) : bidPrice;
+  const [selectedAddress, setSelectedAddress] = React.useState<BuyerAddressAPI | null>(null);
+  const handleSelectAddress = (addr: BuyerAddressAPI | null) => {
+    setSelectedAddress(addr);
+    if (addr?.full_address) {
+      onAddressChange(addr.full_address);
+    }
+  };
+
   const payLabel = paymentMethod.replace("_", " ");
   const payDisabled = liveGuardrail === "RED" || searching || checkingOut;
   const payText = searching ? "Memvalidasi Stok..." : checkingOut ? "Memproses..." : "Bayar Sekarang";
@@ -239,15 +247,15 @@ export function BuyerCheckoutView({
                 <div className="font-display text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">
                   Jam Tiba Armada
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {slots.slice(0, 2).map((slot) => (
                     <button
                       key={slot}
                       type="button"
                       onClick={() => onSlotChange(slot)}
-                      className={`m3-chip ${deliverySlot === slot ? "active" : ""}`}
+                      className={`m3-chip justify-center px-2.5 text-xs whitespace-nowrap ${deliverySlot === slot ? "active" : ""}`}
                     >
-                      {deliverySlot === slot ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                      {deliverySlot === slot ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : null}
                       <span>{slot}</span>
                     </button>
                   ))}
@@ -262,13 +270,12 @@ export function BuyerCheckoutView({
 
           <CheckoutDeliveryPayment
             idPrefix="chk"
-            userName={user?.name}
-            addressOptions={SAVED_ADDRESSES}
-            deliveryAddress={deliveryAddress}
+            user={user}
+            selectedAddress={selectedAddress}
+            onSelectAddress={handleSelectAddress}
             deliveryNote={deliveryNote}
             dpPercent={dpPercent}
             paymentMethod={paymentMethod}
-            onAddressChange={onAddressChange}
             onNoteChange={onNoteChange}
             onDpChange={onDpChange}
             onPaymentMethodChange={onPaymentMethodChange}

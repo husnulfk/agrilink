@@ -103,15 +103,15 @@ export function CheckoutStep1Items({
           <div className="font-display text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">
             Jam Tiba Armada
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {slots.map((slot) => (
               <button
                 key={slot}
                 type="button"
                 onClick={() => onSlotChange(slot)}
-                className={`m3-chip ${deliverySlot === slot ? "active" : ""}`}
+                className={`m3-chip justify-center px-2.5 text-xs whitespace-nowrap ${deliverySlot === slot ? "active" : ""}`}
               >
-                {deliverySlot === slot ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                {deliverySlot === slot ? <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : null}
                 <span>{slot}</span>
               </button>
             ))}

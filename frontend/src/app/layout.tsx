@@ -35,7 +35,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "AgriLink | Belanja Hasil Panen Langsung dari Petani",
+  title: "AgriLink | Belanja Hasil Panen Langsung dari Petani ",
   description:
     "Platform jual panen langsung dari petani ke restoran dan UMKM dengan acuan harga resmi Bapanas dan pembagian hasil sesuai berat aktual."
 };

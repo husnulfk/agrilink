@@ -15,9 +15,22 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { buyerApi, formatRupiah } from "@/lib/api";
 import { getDemoAccount, IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
-import { SAVED_ADDRESSES } from "@/lib/marketplace";
+import type { BuyerAddressAPI } from "@/types/api";
 
 const DELIVERY_SLOTS = ["05.00 - 07.00 WIB", "08.00 - 10.00 WIB"];
+
+function haversineRoadKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371.0;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.25;
+}
 
 function estimateLineShipping(weightKg: number, distKm: number) {
   const safeDist = Math.max(3, distKm || 12);
@@ -67,6 +80,14 @@ function BuyerCheckoutContent() {
   const [submitting, setSubmitting] = useState(false);
   const [switchingBuyer, setSwitchingBuyer] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [selectedAddress, setSelectedAddress] = useState<BuyerAddressAPI | null>(null);
+
+  const handleSelectAddress = (addr: BuyerAddressAPI | null) => {
+    setSelectedAddress(addr);
+    if (addr?.full_address) {
+      setDeliveryAddress(addr.full_address);
+    }
+  };
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -118,8 +139,23 @@ function BuyerCheckoutContent() {
   const selMarket = selectedItems.reduce((s, x) => s + x.kg * x.prod.market, 0);
   const selSave = Math.max(0, selMarket - selVal);
 
+  const activeLat = selectedAddress?.latitude || user?.lat || 0;
+  const activeLng = selectedAddress?.longitude || user?.lng || 0;
+  const activeArea = selectedAddress?.city_name || user?.regency || "Kota Bandung";
+  const activeAddressText = selectedAddress
+    ? `${selectedAddress.full_address} — ${selectedAddress.district_name}, ${selectedAddress.city_name}`
+    : deliveryAddress;
+  const activeAddressLabel = selectedAddress?.label || "Utama";
+
+  const calcLineDistKm = (item: (typeof selectedItems)[number]) => {
+    if (activeLat && activeLng && item.prod.lat && item.prod.lng) {
+      return Math.round(haversineRoadKm(activeLat, activeLng, item.prod.lat, item.prod.lng));
+    }
+    return item.prod.distKm;
+  };
+
   const estShippingTotal = selectedItems.reduce(
-    (sum, item) => sum + estimateLineShipping(item.kg, item.prod.distKm).cost,
+    (sum, item) => sum + estimateLineShipping(item.kg, calcLineDistKm(item)).cost,
     0
   );
   const estFleet =
@@ -135,13 +171,6 @@ function BuyerCheckoutContent() {
   const estGrandTotal = selVal + estShippingTotal;
   const estDpAmount = Math.round((estGrandTotal * dpPercent) / 100);
   const payLabel = paymentMethod.replace("_", " ");
-
-  const addressOptions = useMemo(() => {
-    if (deliveryAddress && !SAVED_ADDRESSES.includes(deliveryAddress)) {
-      return [deliveryAddress, ...SAVED_ADDRESSES];
-    }
-    return SAVED_ADDRESSES;
-  }, [deliveryAddress]);
 
   const handleQuickBuyerLogin = async () => {
     const demo = getDemoAccount("BUYER");
@@ -205,11 +234,13 @@ function BuyerCheckoutContent() {
           bid_price_per_kg: line.prod.price > 0 ? line.prod.price : line.bid,
           delivery_date: targetDate,
           delivery_slot: deliverySlot,
-          delivery_address: deliveryAddress,
+          delivery_address: activeAddressText,
+          delivery_address_label: activeAddressLabel,
+          delivery_address_text: activeAddressText,
           delivery_note: deliveryNote,
-          buyer_area: user?.regency || "Kota Bandung",
-          buyer_lat: user?.lat || -6.8915,
-          buyer_lng: user?.lng || 107.6107,
+          buyer_area: activeArea,
+          buyer_lat: activeLat || -6.8915,
+          buyer_lng: activeLng || 107.6107,
           payment_method: paymentMethod,
           dp_percent: dpPercent,
         });
@@ -242,11 +273,13 @@ function BuyerCheckoutContent() {
           item_ids: apiItems.map((x) => x.itemId as string),
           delivery_date: targetDate,
           delivery_slot: deliverySlot,
-          delivery_address: deliveryAddress,
+          delivery_address: activeAddressText,
+          delivery_address_label: activeAddressLabel,
+          delivery_address_text: activeAddressText,
           delivery_note: deliveryNote,
-          buyer_area: user?.regency || "Kota Bandung",
-          buyer_lat: user?.lat || -6.9175,
-          buyer_lng: user?.lng || 107.6191,
+          buyer_area: activeArea,
+          buyer_lat: activeLat || -6.8915,
+          buyer_lng: activeLng || 107.6107,
           payment_method: paymentMethod,
           dp_percent: dpPercent,
         });
@@ -456,13 +489,12 @@ function BuyerCheckoutContent() {
 
             <CheckoutDeliveryPayment
               idPrefix="cartChk"
-              userName={user?.name}
-              addressOptions={addressOptions}
-              deliveryAddress={deliveryAddress}
+              user={user}
+              selectedAddress={selectedAddress}
+              onSelectAddress={handleSelectAddress}
               deliveryNote={deliveryNote}
               dpPercent={dpPercent}
               paymentMethod={paymentMethod}
-              onAddressChange={setDeliveryAddress}
               onNoteChange={setDeliveryNote}
               onDpChange={setDpPercent}
               onPaymentMethodChange={setPaymentMethod}

@@ -91,9 +91,11 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 	var req struct {
 		ItemIDs         []string `json:"item_ids"`
 		DeliveryDate    string   `json:"delivery_date"`
-		DeliverySlot    string   `json:"delivery_slot"`
-		DeliveryAddress string   `json:"delivery_address"`
-		DeliveryNote    string   `json:"delivery_note"`
+		DeliverySlot         string   `json:"delivery_slot"`
+		DeliveryAddress      string   `json:"delivery_address"`
+		DeliveryAddressLabel string   `json:"delivery_address_label"`
+		DeliveryAddressText  string   `json:"delivery_address_text"`
+		DeliveryNote         string   `json:"delivery_note"`
 		BuyerArea       string   `json:"buyer_area"`
 		BuyerLat        float64  `json:"buyer_lat"`
 		BuyerLng        float64  `json:"buyer_lng"`
@@ -119,9 +121,11 @@ func (h *CartHandler) CheckoutCart(c *gin.Context) {
 		BuyerID:         buyerID,
 		ItemIDs:         req.ItemIDs,
 		DeliveryDate:    deliveryDate,
-		DeliverySlot:    req.DeliverySlot,
-		DeliveryAddress: req.DeliveryAddress,
-		DeliveryNote:    req.DeliveryNote,
+		DeliverySlot:         req.DeliverySlot,
+		DeliveryAddress:      req.DeliveryAddress,
+		DeliveryAddressLabel: req.DeliveryAddressLabel,
+		DeliveryAddressText:  req.DeliveryAddressText,
+		DeliveryNote:         req.DeliveryNote,
 		BuyerArea:       req.BuyerArea,
 		BuyerLat:        req.BuyerLat,
 		BuyerLng:        req.BuyerLng,
@@ -143,9 +147,11 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		QuantityKg      float64 `json:"quantity_kg" binding:"required,gt=0"`
 		BidPricePerKg   int64   `json:"bid_price_per_kg"`
 		DeliveryDate    string  `json:"delivery_date"`
-		DeliverySlot    string  `json:"delivery_slot"`
-		DeliveryAddress string  `json:"delivery_address"`
-		DeliveryNote    string  `json:"delivery_note"`
+		DeliverySlot         string  `json:"delivery_slot"`
+		DeliveryAddress      string  `json:"delivery_address"`
+		DeliveryAddressLabel string  `json:"delivery_address_label"`
+		DeliveryAddressText  string  `json:"delivery_address_text"`
+		DeliveryNote         string  `json:"delivery_note"`
 		BuyerArea       string  `json:"buyer_area"`
 		BuyerLat        float64 `json:"buyer_lat"`
 		BuyerLng        float64 `json:"buyer_lng"`
@@ -173,9 +179,11 @@ func (h *CartHandler) DirectCheckout(c *gin.Context) {
 		QuantityKg:      req.QuantityKg,
 		BidPricePerKg:   req.BidPricePerKg,
 		DeliveryDate:    deliveryDate,
-		DeliverySlot:    req.DeliverySlot,
-		DeliveryAddress: req.DeliveryAddress,
-		DeliveryNote:    req.DeliveryNote,
+		DeliverySlot:         req.DeliverySlot,
+		DeliveryAddress:      req.DeliveryAddress,
+		DeliveryAddressLabel: req.DeliveryAddressLabel,
+		DeliveryAddressText:  req.DeliveryAddressText,
+		DeliveryNote:         req.DeliveryNote,
 		BuyerArea:       req.BuyerArea,
 		BuyerLat:        req.BuyerLat,
 		BuyerLng:        req.BuyerLng,

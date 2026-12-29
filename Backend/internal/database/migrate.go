@@ -28,5 +28,6 @@ func Migrate(db *gorm.DB) error {
 		&model.ChatMessage{},
 		&model.AIChatSession{},
 		&model.AIChatMessage{},
+		&model.BuyerAddress{},
 	)
 }

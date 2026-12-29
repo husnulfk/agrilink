@@ -594,8 +594,17 @@ func (s *Modul1Service) ListFarmerStocks(ctx context.Context, farmerID string, p
 type FarmerAllocationView struct {
 	AllocationID          string  `json:"allocation_id"`
 	OrderID               string  `json:"order_id"`
+	InvoiceNumber         string  `json:"invoice_number"`
 	Commodity             string  `json:"commodity"`
+	QualityGrade          string  `json:"quality_grade,omitempty"`
+	BuyerName             string  `json:"buyer_name,omitempty"`
 	BuyerArea             string  `json:"buyer_area"`
+	DeliverySlot          string  `json:"delivery_slot,omitempty"`
+	DeliveryNote          string  `json:"delivery_note,omitempty"`
+	DeliveryAddressLabel  string  `json:"delivery_address_label,omitempty"`
+	DeliveryAddressText   string  `json:"delivery_address_text,omitempty"`
+	EscrowStatus          string  `json:"escrow_status,omitempty"`
+	OrderStatus           string  `json:"order_status,omitempty"`
 	MyQuotaKg             float64 `json:"my_quota_kg"`
 	TotalPoolKg           float64 `json:"total_pool_kg"`
 	OfferedPricePerKg     int64   `json:"offered_price_per_kg"`
@@ -638,18 +647,29 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 
 	var rows []struct {
 		model.OrderAllocation
-		Commodity           string
-		BuyerArea           string
-		TotalVolumeKg       float64
-		AgreedPricePerKg    int64
-		ReferencePricePerKg int64
-		PriceStatus         string
+		InvoiceNumber        string
+		Commodity            string
+		QualityGrade         string
+		BuyerName            string
+		BuyerArea            string
+		DeliverySlot         string
+		DeliveryNote         string
+		DeliveryAddressLabel string
+		DeliveryAddressText  string
+		EscrowStatus         string
+		OrderStatus          string
+		TotalVolumeKg        float64
+		AgreedPricePerKg     int64
+		ReferencePricePerKg  int64
+		PriceStatus          string
 	}
 
 	query := s.db.WithContext(ctx).
 		Table("order_allocations").
-		Select("order_allocations.*, orders.commodity, orders.buyer_area, orders.total_volume_kg, orders.agreed_price_per_kg, orders.reference_price_per_kg, orders.price_status").
+		Select("order_allocations.*, orders.invoice_number, orders.commodity, orders.buyer_area, orders.delivery_slot, orders.delivery_note, orders.delivery_address_label, COALESCE(NULLIF(orders.delivery_address_text, ''), orders.delivery_address) AS delivery_address_text, orders.escrow_status, orders.order_status, orders.total_volume_kg, orders.agreed_price_per_kg, orders.reference_price_per_kg, orders.price_status, COALESCE(users.name, '') AS buyer_name, COALESCE(farmer_stocks.quality_grade, '') AS quality_grade").
 		Joins("JOIN orders ON orders.id = order_allocations.order_id").
+		Joins("LEFT JOIN users ON users.id = orders.buyer_id").
+		Joins("LEFT JOIN farmer_stocks ON farmer_stocks.id = order_allocations.stock_id").
 		Where("order_allocations.farmer_id = ?", farmerID)
 	if len(statusClause) > 0 {
 		query = query.Where("order_allocations.allocation_status IN ?", statusClause)
@@ -671,8 +691,17 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 		out = append(out, FarmerAllocationView{
 			AllocationID:          r.ID,
 			OrderID:               r.OrderID,
+			InvoiceNumber:         r.InvoiceNumber,
 			Commodity:             r.Commodity,
+			QualityGrade:          r.QualityGrade,
+			BuyerName:             r.BuyerName,
 			BuyerArea:             r.BuyerArea,
+			DeliverySlot:          r.DeliverySlot,
+			DeliveryNote:          r.DeliveryNote,
+			DeliveryAddressLabel:  r.DeliveryAddressLabel,
+			DeliveryAddressText:   r.DeliveryAddressText,
+			EscrowStatus:          r.EscrowStatus,
+			OrderStatus:           r.OrderStatus,
 			MyQuotaKg:             r.AllocatedKg,
 			TotalPoolKg:           r.TotalVolumeKg,
 			OfferedPricePerKg:     r.AgreedPricePerKg,
@@ -901,12 +930,14 @@ type CheckoutOrderInput struct {
 	BuyerID         string
 	PackageID       string
 	DeliveryDate    time.Time
-	DeliverySlot    string
-	DeliveryAddress string
-	DeliveryNote    string
-	PaymentMethod   string
-	DPPercent       int
-	IdempotencyKey  string
+	DeliverySlot         string
+	DeliveryAddress      string
+	DeliveryAddressLabel string
+	DeliveryAddressText  string
+	DeliveryNote         string
+	PaymentMethod        string
+	DPPercent            int
+	IdempotencyKey       string
 }
 
 // CheckoutOrder atomically converts a DRAFT PoolingPackage into an Order.
@@ -1082,6 +1113,10 @@ func (s *Modul1Service) CheckoutOrder(ctx context.Context, in CheckoutOrderInput
 			DeliveryDate:         delivery,
 			DeliverySlot:         slot,
 			DeliveryAddress:      addr,
+			DeliveryAddressLabel: strings.TrimSpace(in.DeliveryAddressLabel),
+			DeliveryAddressText:  firstNonEmpty(strings.TrimSpace(in.DeliveryAddressText), addr),
+			DeliveryLat:          pkg.BuyerLat,
+			DeliveryLng:          pkg.BuyerLng,
 			DeliveryNote:         note,
 			ArrivalFreshnessDays: pkg.ArrivalFreshnessDays,
 			OrderStatus:          model.OrderStatusWaitingFarmer,
@@ -1206,6 +1241,20 @@ func (s *Modul1Service) LookupConsumerPrice(ctx context.Context, commoditySlug s
 		Where("commodity_slug = ? AND region_slug = ?", commoditySlug, DefaultRegionSlug).
 		Order("price_date DESC").First(&mp).Error
 	return mp.ConsumerPricePerKg
+}
+
+// LookupStockCoords returns map[stock_id] -> (lat, lng) for order map visualization.
+func (s *Modul1Service) LookupStockCoords(ctx context.Context, stockIDs []string) map[string][2]float64 {
+	out := make(map[string][2]float64, len(stockIDs))
+	if len(stockIDs) == 0 {
+		return out
+	}
+	var rows []model.FarmerStock
+	_ = s.db.WithContext(ctx).Select("id, lat, lng").Where("id IN ?", stockIDs).Find(&rows).Error
+	for _, r := range rows {
+		out[r.ID] = [2]float64{r.Lat, r.Lng}
+	}
+	return out
 }
 
 // GetBuyerOrder verifies buyer ownership (Audit 1.2) and preloads anonymized allocations + repooling history (Audit 1.3).
