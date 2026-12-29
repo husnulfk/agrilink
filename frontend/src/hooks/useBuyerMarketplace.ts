@@ -147,7 +147,10 @@ export function useBuyerUrlAndTimers({
 
       const qKg = Number(searchParams.get("kg"));
       const qPrice = Number(searchParams.get("price"));
-      const safeKg = Number.isFinite(qKg) && qKg >= found.minOrder ? qKg : 80;
+      const minOrd = Math.max(1, found.minOrder || 10);
+      const defaultKg =
+        found.stockKg > 0 ? Math.min(Math.floor(found.stockKg), minOrd) : minOrd;
+      const safeKg = Number.isFinite(qKg) && qKg >= minOrd ? qKg : defaultKg;
       const safePrice = Number.isFinite(qPrice) && qPrice >= 1000 ? qPrice : found.price;
       Promise.resolve().then(() => {
         setSelectedSlug(found.slug);

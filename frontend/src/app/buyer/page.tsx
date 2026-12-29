@@ -40,6 +40,7 @@ function BuyerMarketplaceContent() {
   const { showSnack } = useTheme();
   const {
     products,
+    loadingCatalog,
     farmers,
     addToCart,
     searchQuery,
@@ -252,7 +253,8 @@ function BuyerMarketplaceContent() {
     setSelectedSlug(product.slug);
     setSelectedStockId(product.stockId || null);
     setBidPrice(product.price);
-    setVolumeKg(Math.max(product.minOrder, 80));
+    const minOrd = Math.max(1, product.minOrder || 10);
+    setVolumeKg(product.stockKg > 0 ? Math.min(Math.floor(product.stockKg), minOrd) : minOrd);
     setSearchResult(null);
     setError(null);
     setExpiredError(false);
@@ -280,8 +282,11 @@ function BuyerMarketplaceContent() {
     }
   };
 
-  const handleAddToCart = (e?: React.MouseEvent<HTMLButtonElement>) => {
-    const addedKg = volumeKg;
+  const handleAddToCart = (
+    e?: React.MouseEvent<HTMLButtonElement>,
+    qtyOverride?: number
+  ) => {
+    const addedKg = qtyOverride ?? volumeKg;
     const addedShort = selectedProduct.short;
     addToCart(selectedProduct.slug, addedKg, bidPrice, selectedProduct.stockId);
     setCartJustAdded(true);
@@ -446,8 +451,13 @@ function BuyerMarketplaceContent() {
   if (subView !== "shop" && !selectedProduct) {
     return (
       <AppShell requiredRole="BUYER_OR_PUBLIC" badgeCount={orderCount} showTopBar={true}>
-        <div className="tonal-card py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-          Memuat detail produk...
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" aria-busy="true" aria-label="Memuat detail produk">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="aspect-[16/10] max-h-[380px] rounded-2xl animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+            <div className="h-8 w-64 rounded-xl animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+            <div className="tonal-card h-44 animate-pulse" />
+          </div>
+          <div className="hidden lg:block lg:col-span-5 tonal-card h-80 animate-pulse" />
         </div>
       </AppShell>
     );
@@ -457,7 +467,10 @@ function BuyerMarketplaceContent() {
     return (
       <BuyerProductDetailView
         product={selectedProduct}
+        allProducts={products}
+        loadingCatalog={loadingCatalog}
         orderCount={orderCount}
+        volumeKg={volumeKg}
         refPrice={refPrice}
         consumerRef={consumerRef}
         savePct={savePct}
@@ -465,6 +478,10 @@ function BuyerMarketplaceContent() {
         benchmark={benchmark}
         cartJustAdded={cartJustAdded}
         onBack={() => setSubView("shop")}
+        onVolumeChange={(kg) => {
+          setVolumeKg(kg);
+          setSearchResult(null);
+        }}
         onAddToCart={handleAddToCart}
         onProceedCheckout={() => {
           setSubView("checkout");
@@ -472,6 +489,7 @@ function BuyerMarketplaceContent() {
         }}
         onOpenFarmerProfile={openFarmerProfile}
         onOpenChat={handleOpenChat}
+        onSelectProduct={openDetail}
       />
     );
   }
