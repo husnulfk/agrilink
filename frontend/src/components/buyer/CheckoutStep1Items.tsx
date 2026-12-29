@@ -7,6 +7,8 @@ import { formatRupiah } from "@/lib/api";
 import type { MarketplaceProduct } from "@/lib/marketplace";
 
 interface SelectedCartLine {
+  itemId?: string;
+  stockId?: string;
   slug: string;
   kg: number;
   bid: number;
@@ -51,7 +53,7 @@ export function CheckoutStep1Items({
       <div className="space-y-2.5">
         {items.map((item) => (
           <div
-            key={item.slug}
+            key={item.itemId || item.stockId || item.slug}
             className="rounded-[18px] p-3.5 flex items-center gap-3.5 bg-[var(--md-sys-color-surface-container)]"
           >
             <div

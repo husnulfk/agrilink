@@ -116,10 +116,10 @@ export function BuyerProductDetailView({
             <h1 className="text-2xl sm:text-[28px] font-extrabold m-0">{product.name}</h1>
             <div className="flex flex-wrap items-baseline gap-2.5 num">
               <span className="font-display text-[26px] font-extrabold text-[var(--md-sys-color-primary)]">
-                {formatRupiah(refPrice)}
+                {formatRupiah(product.price > 0 ? product.price : refPrice)}
               </span>
               <span className="text-sm text-[var(--md-sys-color-on-surface-variant)]">per kg</span>
-              {consumerRef > refPrice ? (
+              {consumerRef > (product.price > 0 ? product.price : refPrice) ? (
                 <span className="text-sm line-through text-[var(--md-sys-color-outline)]">
                   {formatRupiah(consumerRef)}
                 </span>
@@ -227,7 +227,7 @@ export function BuyerProductDetailView({
           <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">Harga Petani</div>
           <div className="flex items-baseline gap-2 num">
             <span className="font-display text-[26px] font-extrabold text-[var(--md-sys-color-primary)]">
-              {formatRupiah(refPrice)}
+              {formatRupiah(product.price > 0 ? product.price : refPrice)}
             </span>
             <span className="text-sm text-[var(--md-sys-color-on-surface-variant)]">/kg</span>
           </div>

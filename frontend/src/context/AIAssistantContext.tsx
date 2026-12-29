@@ -676,7 +676,9 @@ export function AIAssistantProvider({
       .then((res) => {
         if (cancelled) return;
         const dbMsgs = normalizeRestoredMessages(res.data?.messages);
-        if (localMsgs.length === 0 && dbMsgs.length > 0) {
+        if (dbMsgs.length > 0) {
+          // Server DB session is authoritative for logged-in users so stale localStorage
+          // on another device never overwrites newer conversation history.
           writeLocalChat(key, dbMsgs);
           lastSavedSigRef.current = JSON.stringify({
             provider: DEFAULT_PROVIDER,
@@ -686,11 +688,11 @@ export function AIAssistantProvider({
           setMessages(dbMsgs);
           setHoveredStockId(null);
           setPicksHidden(false);
-        } else if (localMsgs.length > 0 && dbMsgs.length === localMsgs.length) {
+        } else if (localMsgs.length === 0) {
           lastSavedSigRef.current = JSON.stringify({
             provider: DEFAULT_PROVIDER,
             thinking_mode: DEFAULT_THINKING_MODE,
-            messages: serializeChatMessages(localMsgs),
+            messages: [],
           });
         }
         hydratedKeyRef.current = key;

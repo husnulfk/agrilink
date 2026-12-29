@@ -13,7 +13,7 @@ import { categoryLabel, commodityImage, formatDateIndo } from "@/components/Stat
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
-import { farmerApi, formatRupiah, publicApi } from "@/lib/api";
+import { farmerApi, formatRupiah, publicApi, resolveMediaUrl } from "@/lib/api";
 import { getStockPhotoLocal } from "@/lib/activity";
 import { inferCommodityCategory, normalizeSlug } from "@/lib/marketplace";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
@@ -357,7 +357,11 @@ export default function FarmerDashboardPage() {
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- local compressed or static image */}
                     <img
-                      src={localImg || commodityImage(s.commodity_slug || s.commodity)}
+                      src={
+                        resolveMediaUrl(s.image_url) ||
+                        localImg ||
+                        commodityImage(s.commodity_slug || s.commodity)
+                      }
                       alt={s.commodity}
                     />
                   </div>

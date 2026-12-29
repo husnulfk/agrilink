@@ -9,7 +9,14 @@ import React, {
   useState,
 } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { authApi, buyerApi, chatApi, farmerApi, publicApi } from "@/lib/api";
+import {
+  authApi,
+  buyerApi,
+  chatApi,
+  farmerApi,
+  publicApi,
+  resolveMediaUrl,
+} from "@/lib/api";
 import {
   DELIVERY_NOTE_PRESETS,
   SAVED_ADDRESSES,
@@ -207,6 +214,106 @@ function mapApiCart(summary: CartSummaryAPI): CartItem[] {
   }));
 }
 
+function mergeMarketplaceProducts(
+  commodities: Commodity[],
+  benchmarks: LatestBenchmarkSummary[],
+  liveProducts: MarketplaceProductAPI[],
+  productOverrides: Record<string, ProductOverride>,
+  extraReviews: Record<string, ProductReview[]>
+): MarketplaceProduct[] {
+  const baseList = buildCatalogProducts(commodities, benchmarks, productOverrides);
+  const baseBySlug = new Map(baseList.map((p) => [p.slug, p]));
+
+  // Map every live stock listing independently so multi-farmer offers never collide by slug.
+  const mergedList =
+    liveProducts.length > 0
+      ? liveProducts.map((lp) => {
+          const slug = normalizeSlug(lp.commodity_slug);
+          const fallback = baseBySlug.get(slug) || baseList[0];
+          const ov = productOverrides[slug];
+          return {
+            ...fallback,
+            stockId: lp.stock_id,
+            slug,
+            name: lp.name || ov?.name || fallback?.name || lp.commodity,
+            short: lp.short_name || fallback?.short || lp.commodity,
+            promptName: lp.commodity || fallback?.promptName || lp.name,
+            cat: isValidCategory(lp.category)
+              ? lp.category
+              : fallback?.cat || inferCommodityCategory(slug),
+            harvestKey: (lp.harvest_key || fallback?.harvestKey || "TODAY") as
+              | "TODAY"
+              | "TOMORROW"
+              | "NEXT3",
+            harvestLabel:
+              lp.harvest_label || fallback?.harvestLabel || "Panen Hari Ini",
+            harvestDateText: lp.harvest_date || fallback?.harvestDateText || "",
+            storage:
+              lp.storage_method === "COLD_STORAGE"
+                ? "Ruang Pendingin"
+                : lp.storage_method === "VENTILATED_SHADE"
+                ? "Teduh Berventilasi"
+                : "Suhu Ruang",
+            qualityGrade: lp.quality_grade || "GRADE_A",
+            price: lp.price_per_kg || ov?.price || fallback?.price || 0,
+            market: lp.market_price_per_kg || fallback?.market || 0,
+            stockKg: lp.available_volume_kg,
+            minOrder: lp.min_order_kg || fallback?.minOrder || 10,
+            origin: lp.origin || fallback?.origin || "Jawa Barat",
+            distKm:
+              typeof lp.dist_km === "number" && lp.dist_km > 0 ? lp.dist_km : 0,
+            description:
+              lp.description || ov?.description || fallback?.description || "",
+            img:
+              resolveMediaUrl(lp.image_url) ||
+              resolveMediaUrl(ov?.img) ||
+              fallback?.img ||
+              "/images/produce-crates.webp",
+            farmerId: lp.farmer_id || fallback?.farmerId || "frm_kbb_014",
+            farmerName: lp.farmer_name || fallback?.farmerName || "Petani Mitra",
+            farmerRating: lp.farmer_rating || fallback?.farmerRating || 4.9,
+            farmerDeals: lp.farmer_deals || fallback?.farmerDeals || 0,
+            shelfLifeDays:
+              lp.base_shelf_life_days || fallback?.shelfLifeDays || 7,
+          };
+        })
+      : baseList;
+
+  return mergedList.map((p) => {
+    const added = extraReviews[p.slug] || [];
+    if (added.length === 0) return p;
+    const allReviews = [...added, ...p.reviews];
+    const avg =
+      allReviews.reduce((s, r) => s + r.rating, 0) /
+      Math.max(1, allReviews.length);
+    return {
+      ...p,
+      reviews: allReviews,
+      farmerRating: Number(avg.toFixed(1)),
+    };
+  });
+}
+
+function useCatalogProducts(
+  commodities: Commodity[],
+  benchmarks: LatestBenchmarkSummary[],
+  liveProducts: MarketplaceProductAPI[],
+  productOverrides: Record<string, ProductOverride>,
+  extraReviews: Record<string, ProductReview[]>
+): MarketplaceProduct[] {
+  return useMemo(
+    () =>
+      mergeMarketplaceProducts(
+        commodities,
+        benchmarks,
+        liveProducts,
+        productOverrides,
+        extraReviews
+      ),
+    [commodities, benchmarks, liveProducts, productOverrides, extraReviews]
+  );
+}
+
 export function MarketplaceProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
 
@@ -316,12 +423,19 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     });
   }, [user]);
 
+  const userLat = user?.lat;
+  const userLng = user?.lng;
+  const userRole = user?.role;
+
   const refreshCatalog = useCallback(async () => {
-    const productParams: Parameters<typeof publicApi.products>[0] = { limit: 250 };
-    if (user?.lat && user?.lng) {
-      productParams.lat = user.lat;
-      productParams.lng = user.lng;
-    } else if (user?.role === "BUYER" || !user) {
+    const productParams: Parameters<typeof publicApi.products>[0] = {
+      limit: 250,
+      max_dist_km: 9999,
+    };
+    if (userLat && userLng) {
+      productParams.lat = userLat;
+      productParams.lng = userLng;
+    } else if (userRole === "BUYER" || !userRole) {
       // Default to Coblong, Kota Bandung when guest/unset
       productParams.lat = -6.8915;
       productParams.lng = 107.6107;
@@ -344,7 +458,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setIsLiveApi(true);
     }
     setLoadingCatalog(false);
-  }, [user]);
+  }, [userLat, userLng, userRole]);
 
   useEffect(() => {
     let active = true;
@@ -448,73 +562,13 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     return merged;
   }, [farmOverrides, liveProducts]);
 
-  const products = useMemo(() => {
-    const baseList = buildCatalogProducts(commodities, benchmarks, productOverrides);
-    const baseBySlug = new Map(baseList.map((p) => [p.slug, p]));
-
-    // Map every live stock listing independently so multi-farmer offers never collide by slug.
-    const mergedList =
-      liveProducts.length > 0
-        ? liveProducts.map((lp) => {
-            const slug = normalizeSlug(lp.commodity_slug);
-            const fallback = baseBySlug.get(slug) || baseList[0];
-            const ov = productOverrides[slug];
-            return {
-              ...fallback,
-              stockId: lp.stock_id,
-              slug,
-              name: lp.name || ov?.name || fallback?.name || lp.commodity,
-              short: lp.short_name || fallback?.short || lp.commodity,
-              promptName: lp.commodity || fallback?.promptName || lp.name,
-              cat: isValidCategory(lp.category)
-                ? lp.category
-                : fallback?.cat || inferCommodityCategory(slug),
-              harvestKey: (lp.harvest_key || fallback?.harvestKey || "TODAY") as
-                | "TODAY"
-                | "TOMORROW"
-                | "NEXT3",
-              harvestLabel: lp.harvest_label || fallback?.harvestLabel || "Panen Hari Ini",
-              harvestDateText: lp.harvest_date || fallback?.harvestDateText || "",
-              storage:
-                lp.storage_method === "COLD_STORAGE"
-                  ? "Ruang Pendingin"
-                  : lp.storage_method === "VENTILATED_SHADE"
-                  ? "Teduh Berventilasi"
-                  : "Suhu Ruang",
-              qualityGrade: lp.quality_grade || "GRADE_A",
-              price: lp.price_per_kg || ov?.price || fallback?.price || 0,
-              market: lp.market_price_per_kg || fallback?.market || 0,
-              stockKg: lp.available_volume_kg,
-              minOrder: lp.min_order_kg || fallback?.minOrder || 10,
-              origin: lp.origin || fallback?.origin || "Jawa Barat",
-              distKm:
-                typeof lp.dist_km === "number" && lp.dist_km > 0
-                  ? lp.dist_km
-                  : 0,
-              description: lp.description || ov?.description || fallback?.description || "",
-              img: lp.image_url || ov?.img || fallback?.img || "/images/produce-crates.webp",
-              farmerId: lp.farmer_id || fallback?.farmerId || "frm_kbb_014",
-              farmerName: lp.farmer_name || fallback?.farmerName || "Petani Mitra",
-              farmerRating: lp.farmer_rating || fallback?.farmerRating || 4.9,
-              farmerDeals: lp.farmer_deals || fallback?.farmerDeals || 0,
-              shelfLifeDays: lp.base_shelf_life_days || fallback?.shelfLifeDays || 7,
-            };
-          })
-        : baseList;
-
-    return mergedList.map((p) => {
-      const added = extraReviews[p.slug] || [];
-      if (added.length === 0) return p;
-      const allReviews = [...added, ...p.reviews];
-      const avg =
-        allReviews.reduce((s, r) => s + r.rating, 0) / Math.max(1, allReviews.length);
-      return {
-        ...p,
-        reviews: allReviews,
-        farmerRating: Number(avg.toFixed(1)),
-      };
-    });
-  }, [commodities, benchmarks, liveProducts, productOverrides, extraReviews]);
+  const products = useCatalogProducts(
+    commodities,
+    benchmarks,
+    liveProducts,
+    productOverrides,
+    extraReviews
+  );
 
   const addToCart = useCallback(
     (rawSlug: string, kg: number, bid: number, stockId?: string) => {
@@ -862,8 +916,13 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const rating = Math.max(1, Math.min(5, opts.rating));
 
       if (user?.role === "BUYER") {
+        // When reviewing an order, omit stock_id unless explicitly given so backend resolves
+        // the true farmer stock from order.Allocations instead of the first catalog match.
         const resolvedStockId =
-          opts.stockId || products.find((p) => p.slug === slug)?.stockId;
+          opts.stockId ||
+          (!opts.orderId
+            ? products.find((p) => p.slug === slug)?.stockId
+            : undefined);
         await buyerApi.createReview({
           order_id: opts.orderId,
           stock_id: resolvedStockId,

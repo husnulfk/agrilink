@@ -83,23 +83,53 @@ export function generateIdempotencyKey(): string {
   return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-async function tryRefreshToken(): Promise<boolean> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
+let refreshInFlight: Promise<boolean> | null = null;
 
+function notifySessionExpired() {
+  clearTokens();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("agrilink-session-expired"));
+  }
+}
+
+function isJwtExpiredOrExpiringSoon(token: string, skewSec = 20): boolean {
   try {
-    const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    if (!res.ok) return false;
-    const json: ApiResponse<AuthResult> = await res.json();
-    saveTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
-    return true;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() + skewSec * 1000;
   } catch {
     return false;
   }
+}
+
+async function tryRefreshToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) return false;
+      const json: ApiResponse<AuthResult> = await res.json();
+      saveTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 export async function apiFetch<T>(
@@ -133,7 +163,7 @@ export async function apiFetch<T>(
     if (refreshed) {
       return apiFetch<T>(path, { ...options, retry: false });
     }
-    clearTokens();
+    notifySessionExpired();
   }
 
   let json: ApiResponse<T> | null = null;
@@ -182,18 +212,25 @@ async function apiUpload<T>(
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  } catch {
+    throw new Error(
+      "Tidak dapat terhubung ke server AgriLink saat mengunggah file."
+    );
+  }
 
   if (res.status === 401 && retry) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       return apiUpload<T>(path, formData, false);
     }
-    clearTokens();
+    notifySessionExpired();
   }
 
   let json: ApiResponse<T> | null = null;
@@ -509,13 +546,24 @@ export const buyerApi = {
     apiFetch<BuyerOrderDetail>(`/v1/buyer/orders/${orderId}`),
 
   downloadOrderCSV: async (orderId: string, filename = "nota.csv") => {
-    const token = getAccessToken();
-    const res = await fetch(
-      `${API_BASE}/v1/buyer/orders/${encodeURIComponent(orderId)}/export.csv`,
-      {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    const doFetch = () => {
+      const token = getAccessToken();
+      return fetch(
+        `${API_BASE}/v1/buyer/orders/${encodeURIComponent(orderId)}/export.csv`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+    };
+    let res = await doFetch();
+    if (res.status === 401) {
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        res = await doFetch();
+      } else {
+        notifySessionExpired();
       }
-    );
+    }
     if (!res.ok) {
       throw new Error("Gagal mengunduh file CSV dari server.");
     }
@@ -734,18 +782,30 @@ export const agentApi = {
       signal?: AbortSignal;
     }
   ): Promise<ApiResponse<AgentResponseAPI>> => {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream",
+    const doStreamFetch = () => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      };
+      const token = getAccessToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      return fetch(`${API_BASE}/v1/agent/farmer-assistant/stream`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: opts?.signal,
+      });
     };
-    const token = getAccessToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/v1/agent/farmer-assistant/stream`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-      signal: opts?.signal,
-    });
+
+    let res = await doStreamFetch();
+    if (res.status === 401) {
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        res = await doStreamFetch();
+      } else {
+        notifySessionExpired();
+      }
+    }
     if (res.status === 404 || res.status === 405) {
       return agentApi.farmerAssistant(payload, opts?.signal);
     }
@@ -774,6 +834,17 @@ export const agentApi = {
       signal?: AbortSignal;
     }
   ): Promise<ApiResponse<AgentResponseAPI>> => {
+    // Proactively refresh an expired access token before calling OptionalAuth stream
+    // so logged-in users are never silently downgraded to guest quota.
+    const existingToken = getAccessToken();
+    if (
+      existingToken &&
+      isJwtExpiredOrExpiringSoon(existingToken) &&
+      getRefreshToken()
+    ) {
+      await tryRefreshToken();
+    }
+
     const makeStreamRequest = async () => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -806,13 +877,15 @@ export const agentApi = {
       // If a logged-in user's short-lived access token expired, refresh once so OptionalAuth
       // never mistakes them for an unauthenticated guest hitting GUEST_AI_LIMIT_REACHED.
       if (
-        res.status === 403 &&
-        errCode === "GUEST_AI_LIMIT_REACHED" &&
+        (res.status === 401 ||
+          (res.status === 403 && errCode === "GUEST_AI_LIMIT_REACHED")) &&
         getRefreshToken()
       ) {
         const refreshed = await tryRefreshToken();
         if (refreshed) {
           res = await makeStreamRequest();
+        } else if (res.status === 401) {
+          notifySessionExpired();
         }
       }
 

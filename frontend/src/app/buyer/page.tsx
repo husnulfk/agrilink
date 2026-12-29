@@ -19,7 +19,6 @@ import { launchCartBallisticPill } from "@/lib/cartFlyAnimation";
 import {
   BUYER_DELIVERY_SLOTS,
   calcBuyerCheckoutMetrics,
-  formatCountdown,
   useBuyerUrlAndTimers,
   type BuyerSubView,
 } from "@/hooks/useBuyerMarketplace";
@@ -336,6 +335,9 @@ function BuyerMarketplaceContent() {
           delivery_slot: deliverySlot,
           delivery_address: deliveryAddress,
           delivery_note: deliveryNote,
+          buyer_area: user?.regency || "Kota Bandung",
+          buyer_lat: user?.lat || -6.8915,
+          buyer_lng: user?.lng || 107.6107,
           payment_method: paymentMethod,
           dp_percent: dpPercent,
         });
@@ -435,8 +437,8 @@ function BuyerMarketplaceContent() {
   const livePrice =
     selectedProduct && selectedProduct.price > 0 ? selectedProduct.price : bidPrice;
   const {
-    refPrice, consumerRef, sliderMin, sliderMax, sliderVal, fix95,
-    liveGuardrail, guardText, totalAmount, estWeightKg, estFleet,
+    refPrice, consumerRef,
+    liveGuardrail, totalAmount, estWeightKg, estFleet,
     estShipping, estGrandTotal, estDpAmount, estDistrict, totalSaving,
   } = calcBuyerCheckoutMetrics(selectedProduct, benchmark, searchResult, volumeKg, livePrice, dpPercent);
   const savePct = selectedProduct ? calcSavePct(selectedProduct) : 0;
