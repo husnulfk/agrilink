@@ -88,7 +88,15 @@ function BuyerOrderDetailContent() {
       const res = await buyerApi.getOrder(orderId);
       setOrder(res.data);
       const initW: Record<string, number> = {};
-      (res.data.allocations || []).forEach((al) => { initW[al.allocation_id] = al.allocated_kg; });
+      const isCompleted = res.data.order_status === "COMPLETED";
+      (res.data.allocations || []).forEach((al) => {
+        const hasActual =
+          typeof al.actual_weight_kg === "number" && al.actual_weight_kg >= 0;
+        initW[al.allocation_id] =
+          isCompleted && hasActual && al.actual_weight_kg !== undefined
+            ? al.actual_weight_kg
+            : al.allocated_kg;
+      });
       setWeights(initW);
       publicApi.benchmark(normalizeSlug(res.data.commodity)).then((bRes) => setBenchmark(bRes.data || null)).catch(() => {});
     } catch (err) {
@@ -189,10 +197,14 @@ function BuyerOrderDetailContent() {
   };
 
   const liveTotalWeight = order
-    ? order.allocations.reduce(
-        (sum, al) => sum + Number(weights[al.allocation_id] ?? al.allocated_kg),
-        0
-      )
+    ? order.allocations.reduce((sum, al) => {
+        const fallbackW =
+          order.order_status === "COMPLETED" &&
+          typeof al.actual_weight_kg === "number"
+            ? al.actual_weight_kg
+            : al.allocated_kg;
+        return sum + Number(weights[al.allocation_id] ?? fallbackW);
+      }, 0)
     : 0;
   const shrinkagePct =
     order && order.total_volume_kg > 0

@@ -139,7 +139,12 @@ export default function FarmerAllocationsPage() {
   ) => {
     const matched = allocations.find((a) => a.allocation_id === log.allocation_id);
     const quota = matched?.my_quota_kg || 100;
-    const confirmedKg = action === "ACCEPT" ? quota : Math.max(10, Math.round(quota * 0.5));
+    const confirmedKg =
+      action === "ACCEPT"
+        ? quota
+        : quota > 1
+        ? Math.max(1, Math.min(quota - 1, Math.round(quota * 0.5)))
+        : 0;
     setWaBusyId(log.log_id);
     try {
       const res = await farmerApi.replyWhatsAppLog(log.log_id, {

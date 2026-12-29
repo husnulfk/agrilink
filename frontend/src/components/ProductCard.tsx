@@ -49,10 +49,10 @@ function InlineCartAction({ product }: { product: MarketplaceProduct }) {
           aria-label={`Kurangi ${product.name}`}
           onClick={() => {
             if (cartItem.kg - step < product.minOrder) {
-              removeCartItem(cartItem.slug);
+              removeCartItem(cartItem.slug, cartItem.stockId);
               showSnack(`${product.short} dihapus dari keranjang`);
             } else {
-              updateCartQty(cartItem.slug, -step, product.minOrder);
+              updateCartQty(cartItem.slug, -step, product.minOrder, cartItem.stockId);
             }
           }}
         >
@@ -65,7 +65,13 @@ function InlineCartAction({ product }: { product: MarketplaceProduct }) {
           type="button"
           className="m3-pill-step-btn"
           aria-label={`Tambah ${product.name}`}
-          onClick={() => updateCartQty(cartItem.slug, step, product.minOrder)}
+          onClick={() => {
+            if (product.stockKg > 0 && cartItem.kg + step > product.stockKg) {
+              showSnack(`Stok maksimal ${product.short} adalah ${product.stockKg} kg`);
+              return;
+            }
+            updateCartQty(cartItem.slug, step, product.minOrder, cartItem.stockId);
+          }}
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
@@ -86,6 +92,10 @@ function InlineCartAction({ product }: { product: MarketplaceProduct }) {
         e.stopPropagation();
         if (!user) {
           router.push("/login");
+          return;
+        }
+        if (user.role === "FARMER") {
+          showSnack("Masuk dengan akun Pembeli untuk menambahkan ke keranjang");
           return;
         }
         const sourceEl = e.currentTarget;

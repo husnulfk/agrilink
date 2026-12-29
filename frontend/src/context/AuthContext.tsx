@@ -55,8 +55,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
     void init();
+    const onSessionExpired = () => {
+      if (active) setUser(null);
+    };
+    window.addEventListener("agrilink-session-expired", onSessionExpired);
     return () => {
       active = false;
+      window.removeEventListener("agrilink-session-expired", onSessionExpired);
     };
   }, []);
 

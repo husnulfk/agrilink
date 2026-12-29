@@ -207,6 +207,9 @@ function BuyerCheckoutContent() {
           delivery_slot: deliverySlot,
           delivery_address: deliveryAddress,
           delivery_note: deliveryNote,
+          buyer_area: user?.regency || "Kota Bandung",
+          buyer_lat: user?.lat || -6.8915,
+          buyer_lng: user?.lng || 107.6107,
           payment_method: paymentMethod,
           dp_percent: dpPercent,
         });
@@ -297,7 +300,7 @@ function BuyerCheckoutContent() {
         });
         saveOrderMeta(orderRes.data.order_id, { deliveryAddress, deliveryNote });
         createdOrderIds.push(orderRes.data.order_id);
-        removeCartItem(item.slug);
+        removeCartItem(item.slug, item.stockId);
       } catch (err) {
         const msg =
           err instanceof Error
