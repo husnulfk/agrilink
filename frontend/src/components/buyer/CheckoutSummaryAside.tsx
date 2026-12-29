@@ -47,8 +47,8 @@ export function CheckoutSummaryAside({
   return (
     <aside className="lg:col-span-5 lg:sticky lg:top-4 tonal-card space-y-5">
       <div>
-        <h2 className="text-[17px] font-extrabold m-0">Ringkasan Pembayaran</h2>
-        <div className="text-xs mt-0.5 truncate text-[var(--md-sys-color-on-surface-variant)]">{subtitle}</div>
+        <h2 className="text-lg font-extrabold m-0">Ringkasan Pembayaran</h2>
+        <div className="text-xs mt-1 truncate text-[var(--md-sys-color-on-surface-variant)]">{subtitle}</div>
       </div>
 
       <div className="space-y-3 text-sm num">
@@ -75,20 +75,20 @@ export function CheckoutSummaryAside({
 
       <div className="pt-4 flex justify-between items-baseline gap-2 num border-t border-[color-mix(in_srgb,var(--md-sys-color-outline-variant)_50%,transparent)]">
         <span className="font-display text-sm font-bold text-[var(--md-sys-color-on-surface)]">Total + Ongkir</span>
-        <strong className="font-display text-[22px] font-extrabold text-[var(--md-sys-color-on-surface)]">
+        <strong className="font-display text-2xl font-extrabold text-[var(--md-sys-color-on-surface)]">
           {formatRupiah(estGrandTotal)}
         </strong>
       </div>
 
-      <div className="rounded-[20px] p-4 space-y-1.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+      <div className="rounded-2xl p-4 space-y-2 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-display text-xs font-bold opacity-90">Tagihan Sekarang</span>
-          <span className="font-display text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[color-mix(in_srgb,var(--md-sys-color-on-primary-container)_14%,transparent)]">
+          <span className="font-display text-xs font-bold">Tagihan Sekarang</span>
+          <span className="font-display text-xs font-bold px-2.5 py-0.5 rounded-full num bg-[color-mix(in_srgb,var(--md-sys-color-on-primary-container)_14%,transparent)]">
             {dpPercent === 100 ? "Lunas 100%" : `DP ${dpPercent}%`} via {payLabel}
           </span>
         </div>
-        <div className="font-display text-[26px] font-extrabold num leading-tight">{formatRupiah(estDpAmount)}</div>
-        <div className="text-xs opacity-90">
+        <div className="font-display text-2xl sm:text-3xl font-extrabold num leading-tight">{formatRupiah(estDpAmount)}</div>
+        <div className="text-xs num">
           {dpPercent < 100
             ? `Sisa pelunasan ${formatRupiah(estRemaining)} sebelum atau saat serah terima`
             : "Pembayaran penuh diamankan di Rekening Bersama"}
@@ -96,7 +96,7 @@ export function CheckoutSummaryAside({
       </div>
 
       {saving > 0 ? (
-        <div className="rounded-[14px] px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold num bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-primary)]">
+        <div className="rounded-xl px-4 py-3 flex items-center gap-2 text-xs font-bold num bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-primary)]">
           <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Hemat {formatRupiah(saving)} dibanding pasar konsumen</span>
         </div>

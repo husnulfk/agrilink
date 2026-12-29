@@ -205,7 +205,7 @@ export default function FarmerAllocationsPage() {
           <button
             type="button"
             onClick={() => setWaModalOpen(true)}
-            className="m3-btn m3-btn-outlined m3-btn-sm flex-1 sm:flex-initial"
+            className="m3-btn m3-btn-outlined m3-btn-sm num flex-1 sm:flex-initial"
           >
             <MessageSquareText className="w-4 h-4" aria-hidden="true" />
             <span>Simulasi WA Bot ({waLogs.length})</span>
@@ -231,7 +231,7 @@ export default function FarmerAllocationsPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`m3-chip ${filter === key ? "active" : ""}`}
+            className={`m3-chip num ${filter === key ? "active" : ""}`}
           >
             {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
             <span>{label}</span>
@@ -290,31 +290,25 @@ export default function FarmerAllocationsPage() {
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={a.allocation_status} mode="hulu" />
+                      {waiting ? (
+                        <PriceBadge status={a.price_status} suffix={`(${ratio}%)`} />
+                      ) : null}
                       {a.invoice_number ? (
-                        <span className="font-mono-code text-[11px] px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                        <span className="font-mono-code text-xs num text-[var(--md-sys-color-on-surface-variant)]">
                           {a.invoice_number}
                         </span>
                       ) : null}
                       {waiting ? (
-                        <span
-                          className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none"
-                          style={{
-                            backgroundColor: "var(--md-sys-color-surface-container-high)",
-                            color: "var(--md-sys-color-on-surface-variant)",
-                          }}
-                        >
-                          Sisa waktu 18 jam
+                        <span className="text-xs font-semibold num text-[var(--m3-warning-accent)]">
+                          • Sisa waktu 18 jam
                         </span>
                       ) : null}
-                      {waiting ? (
-                        <PriceBadge status={a.price_status} suffix={`(${ratio}%)`} />
-                      ) : null}
                     </div>
-                    <div className="font-display text-base font-extrabold">
+                    <div className="font-display text-base font-extrabold num">
                       {a.my_quota_kg} kg {a.commodity}
                     </div>
                     <div
-                      className="text-xs"
+                      className="text-xs num"
                       style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
                       {a.buyer_name ? `${a.buyer_name} • ` : ""}
@@ -358,8 +352,8 @@ export default function FarmerAllocationsPage() {
                       {formatRupiah(a.offered_price_per_kg)} per kg
                     </div>
                     {isEscrowLocked ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold m3-guard-green">
-                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold leading-none m3-guard-green">
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>DP Escrow Terkunci</span>
                       </span>
                     ) : null}
@@ -413,7 +407,7 @@ export default function FarmerAllocationsPage() {
 
                 {waiting && openPartialId === a.allocation_id ? (
                   <div
-                    className="p-4 rounded-[18px] space-y-4 mt-2"
+                    className="p-4 rounded-2xl space-y-4 mt-2"
                     style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
                   >
                     <div className="space-y-2">
@@ -501,7 +495,7 @@ export default function FarmerAllocationsPage() {
           }}
         >
           <div
-            className="m3-sheet-enter w-full max-w-[640px] max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4 rounded-t-[28px] sm:rounded-[28px]"
+            className="m3-sheet-enter w-full max-w-[640px] max-h-[85vh] overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 rounded-t-3xl sm:rounded-3xl"
             style={{
               backgroundColor: "var(--md-sys-color-surface-container-high)",
               color: "var(--md-sys-color-on-surface)",

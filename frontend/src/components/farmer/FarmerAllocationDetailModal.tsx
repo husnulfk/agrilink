@@ -72,7 +72,7 @@ export function FarmerAllocationDetailModal({
       }}
     >
       <div
-        className="m3-sheet-enter w-full max-w-[600px] max-h-[88vh] overflow-y-auto p-5 sm:p-6 space-y-5 rounded-t-[28px] sm:rounded-[28px]"
+        className="m3-sheet-enter w-full max-w-[600px] max-h-[88vh] overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-5 rounded-t-3xl sm:rounded-3xl"
         style={{
           backgroundColor: "var(--md-sys-color-surface-container-high)",
           color: "var(--md-sys-color-on-surface)",
@@ -84,12 +84,12 @@ export function FarmerAllocationDetailModal({
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={allocation.allocation_status} mode="hulu" />
               {allocation.invoice_number ? (
-                <span className="font-mono-code text-xs px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]">
+                <span className="font-mono-code text-xs num text-[var(--md-sys-color-on-surface-variant)]">
                   {allocation.invoice_number}
                 </span>
               ) : null}
             </div>
-            <h2 className="font-display text-lg sm:text-xl font-extrabold m-0">
+            <h2 className="font-display text-lg sm:text-xl font-extrabold m-0 num">
               {allocation.my_quota_kg} kg {allocation.commodity}
             </h2>
           </div>
@@ -104,25 +104,25 @@ export function FarmerAllocationDetailModal({
         </div>
 
         {/* 1. 4-Step Progress Stepper */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {FARMER_STEPS.map((label, idx) => {
             const done = isCompleted ? true : idx < step;
             const active = !isCompleted && idx === step;
             return (
-              <div key={label} className="space-y-1.5">
+              <div key={label} className="space-y-2">
                 <div
                   className={`h-2 rounded-full ${
                     done
                       ? "bg-[var(--md-sys-color-primary)]"
                       : active
-                      ? "border border-[#D97706] bg-[color-mix(in_srgb,#F59E0B_24%,transparent)]"
+                      ? "border border-[var(--m3-warning-border)] bg-[var(--m3-warning-surface)]"
                       : "bg-[var(--md-sys-color-surface-container-highest)]"
                   }`}
                 />
                 <div
-                  className={`text-[11px] leading-tight font-display inline-flex items-center gap-1 ${
+                  className={`text-xs leading-tight font-display inline-flex items-center gap-1 ${
                     active
-                      ? "text-[#B45309] dark:text-[#FBBF24] font-extrabold"
+                      ? "text-[var(--m3-warning-accent)] font-extrabold"
                       : done
                       ? "text-[var(--md-sys-color-on-surface)] font-bold"
                       : "text-[var(--md-sys-color-on-surface-variant)]"
@@ -213,8 +213,8 @@ export function FarmerAllocationDetailModal({
               Estimasi Dana Petani
             </span>
             {escrowLocked ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold m3-guard-green">
-                <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold leading-none m3-guard-green">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>DP Escrow Terkunci</span>
               </span>
             ) : null}

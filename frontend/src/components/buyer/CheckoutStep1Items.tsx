@@ -41,7 +41,7 @@ export function CheckoutStep1Items({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold m-0">Komoditas &amp; Jadwal Kirim</h2>
-          <div className="text-xs mt-0.5 text-[var(--md-sys-color-on-surface-variant)]">
+          <div className="text-xs mt-1 num text-[var(--md-sys-color-on-surface-variant)]">
             Ada {items.length} komoditas pilihan kamu, total {selKg} kg
           </div>
         </div>
@@ -50,14 +50,14 @@ export function CheckoutStep1Items({
         </Link>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {items.map((item) => (
           <div
             key={item.itemId || item.stockId || item.slug}
-            className="rounded-[18px] p-3.5 flex items-center gap-3.5 bg-[var(--md-sys-color-surface-container)]"
+            className="rounded-2xl p-4 flex items-center gap-4 bg-[var(--md-sys-color-surface-container)]"
           >
             <div
-              className="photo-tile w-14 h-14 rounded-[14px] shrink-0"
+              className="photo-tile w-14 h-14 rounded-xl shrink-0"
               style={{ backgroundColor: dark ? item.prod.bgDark : item.prod.bg }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnail */}
@@ -65,7 +65,7 @@ export function CheckoutStep1Items({
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-display text-sm font-extrabold truncate">{item.prod.name}</div>
-              <div className="text-xs truncate mt-0.5 text-[var(--md-sys-color-on-surface-variant)]">
+              <div className="text-xs truncate mt-0.5 num text-[var(--md-sys-color-on-surface-variant)]">
                 {item.prod.farmerName}, {item.prod.origin} ({item.prod.distKm} km)
               </div>
               <div className="text-xs num mt-0.5 text-[var(--md-sys-color-on-surface-variant)]">

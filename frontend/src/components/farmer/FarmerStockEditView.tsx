@@ -70,8 +70,20 @@ export function FarmerStockEditView({
   onConfirmSave,
   onCancelSave,
 }: FarmerStockEditViewProps) {
+  const editMobileDock = (
+    <div className="flex items-center gap-3">
+      <button type="button" onClick={onBack} className="m3-btn m3-btn-outlined">
+        Batal
+      </button>
+      <button type="button" onClick={onOpenSave} className="m3-btn m3-btn-filled flex-1">
+        <Check className="w-4 h-4" aria-hidden="true" />
+        <span>Simpan Perubahan</span>
+      </button>
+    </div>
+  );
+
   return (
-    <AppShell requiredRole="FARMER" showTopBar={false}>
+    <AppShell requiredRole="FARMER" showTopBar={false} mobileBottomBar={editMobileDock}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={onBack} className="m3-btn m3-btn-tonal m3-btn-sm">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -115,10 +127,10 @@ export function FarmerStockEditView({
           e.preventDefault();
           onOpenSave();
         }}
-        className="m3-view-enter max-w-2xl tonal-card space-y-5"
+        className="m3-view-enter max-w-2xl tonal-card space-y-5 pb-6"
       >
-        <div className="p-4 rounded-[18px] flex flex-wrap items-center justify-between gap-4 bg-[var(--md-sys-color-surface-container)]">
-          <div className="flex items-center gap-3.5">
+        <div className="p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4 bg-[var(--md-sys-color-surface-container)]">
+          <div className="flex items-center gap-4">
             <div className="photo-tile w-20 h-20 rounded-2xl shrink-0 bg-[var(--md-sys-color-surface-container-high)]">
               {/* eslint-disable-next-line @next/next/no-img-element -- product photo preview */}
               <img src={resolveMediaUrl(edImg) || commodityImage(stock.commodity_slug)} alt={edName} />
@@ -187,7 +199,7 @@ export function FarmerStockEditView({
           />
         </div>
 
-        <div className="flex flex-wrap gap-3 pt-2">
+        <div className="hidden lg:flex flex-wrap gap-3 pt-2">
           <button type="submit" className="m3-btn m3-btn-filled">
             <Check className="w-4 h-4" aria-hidden="true" />
             <span>Simpan Perubahan</span>

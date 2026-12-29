@@ -23,32 +23,32 @@ export function FarmerStockCard({ stock: s, category, displayImg, displayPrice, 
   return (
     <article className="tonal-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div className="flex items-start gap-4 min-w-0 flex-1">
-        <div className="photo-tile w-20 h-20 rounded-[18px] shrink-0 bg-[var(--md-sys-color-surface-container)]">
+        <div className="photo-tile w-20 h-20 rounded-2xl shrink-0 bg-[var(--md-sys-color-surface-container)]">
           {/* eslint-disable-next-line @next/next/no-img-element -- product photo */}
           <img src={displayImg} alt={s.title || s.commodity} decoding="async" />
         </div>
 
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[17px] font-extrabold m-0 truncate">{s.title || s.commodity}</h2>
-            <span className="font-display text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
-              {categoryLabel(category)}
-            </span>
+            <h2 className="text-base sm:text-lg font-extrabold m-0 truncate">{s.title || s.commodity}</h2>
             {isAvailable ? (
               <StatusBadge status="ACTIVE_IN_POOL" mode="hulu" />
             ) : (
-              <span className="inline-flex items-center rounded-full px-3 py-0.5 font-display text-xs font-bold m3-guard-red">Habis</span>
+              <span className="inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none m3-guard-red">Habis</span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            <span className="inline-flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+              {categoryLabel(category)}
+            </span>
+            <span aria-hidden="true">•</span>
+            <span className="inline-flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Panen {formatDateIndo(s.harvest_date)}</span>
             </span>
-            <span className="px-2.5 py-0.5 rounded-full font-medium bg-[var(--md-sys-color-surface-container-high)]">
-              {storageLabel(s.storage_method, "hulu")}
-            </span>
+            <span aria-hidden="true">•</span>
+            <span>{storageLabel(s.storage_method, "hulu")}</span>
           </div>
 
           <div className="max-w-md space-y-1 pt-0.5">

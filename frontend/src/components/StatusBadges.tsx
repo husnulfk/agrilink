@@ -65,7 +65,7 @@ export function StatusBadge({ status, mode = "hilir" }: { status: string; mode?:
   const cfg = STATUS_DICT[status];
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none ${cfg ? cfg.cls : ""}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none whitespace-nowrap ${cfg ? cfg.cls : ""}`}
       style={
         !cfg
           ? {

@@ -181,14 +181,14 @@ export function ProductCard({
         />
 
         {save > 0 ? (
-          <span className="pill-hemat absolute top-2.5 left-2.5">
+          <span className="pill-hemat num absolute top-2.5 left-2.5">
             Hemat {save}%
           </span>
         ) : null}
 
         {aiRank ? (
           <span
-            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm"
+            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-xs font-extrabold inline-flex items-center gap-1 shadow-sm num"
             style={{
               backgroundColor:
                 aiRank === 1
@@ -206,7 +206,7 @@ export function ProductCard({
         ) : null}
 
         <span
-          className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-[11px] font-bold inline-flex items-center gap-1 text-white"
+          className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-xs font-bold inline-flex items-center gap-1 text-white"
           style={{
             backgroundColor: "rgba(14, 22, 16, 0.76)",
             backdropFilter: "blur(6px)",
@@ -221,7 +221,7 @@ export function ProductCard({
         {/* Zone 1: Title + Grade Pill + Farmer + Location/Stock */}
         <div className="space-y-1.5">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="font-display text-[15px] font-extrabold leading-snug m-0 line-clamp-1 min-w-0">
+            <h3 className="font-display text-base font-extrabold leading-snug m-0 line-clamp-1 min-w-0">
               {product.name}
             </h3>
             <span
@@ -240,7 +240,7 @@ export function ProductCard({
           </div>
 
           <div
-            className="flex items-center justify-between gap-2 text-[11.5px] num"
+            className="flex items-center justify-between gap-2 text-xs num"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
             <span className="inline-flex items-center gap-1 min-w-0 truncate">
@@ -262,10 +262,10 @@ export function ProductCard({
           }}
         >
           <div className="flex items-baseline flex-wrap gap-x-1.5 min-w-0">
-            <span className="font-display text-[17px] font-extrabold leading-none">
+            <span className="font-display text-base font-extrabold leading-none">
               {formatRupiah(product.price)}
               <span
-                className="text-[11.5px] font-medium ml-0.5"
+                className="text-xs font-medium ml-0.5"
                 style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
                 /kg
@@ -273,8 +273,8 @@ export function ProductCard({
             </span>
             {product.market > product.price ? (
               <span
-                className="text-[11px] line-through"
-                style={{ color: "var(--md-sys-color-outline)" }}
+                className="text-xs line-through"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
                 {formatRupiah(product.market)}
               </span>
@@ -282,7 +282,7 @@ export function ProductCard({
           </div>
 
           <span
-            className="text-[11px] font-medium shrink-0"
+            className="text-xs font-medium shrink-0"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
             Min. {product.minOrder} kg
@@ -331,7 +331,7 @@ export function CompactHarvestCard({
           className="w-full h-full object-cover block"
         />
         {save > 0 ? (
-          <span className="pill-hemat absolute top-1 left-1 px-1.5 py-0.5 text-[10px]">
+          <span className="pill-hemat num absolute top-1 left-1 px-2 py-0.5 text-xs">
             -{save}%
           </span>
         ) : null}
@@ -339,8 +339,8 @@ export function CompactHarvestCard({
 
       <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
         <div className="flex-1 min-w-0 flex flex-col gap-0.5 sm:gap-1">
-          <div className="flex items-center justify-between sm:justify-start gap-1.5 min-w-0">
-            <h3 className="font-display text-[14px] sm:text-[14.5px] font-extrabold truncate m-0 min-w-0">
+          <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+            <h3 className="font-display text-sm sm:text-base font-extrabold truncate m-0 min-w-0">
               {product.name}
             </h3>
             <span
@@ -351,7 +351,7 @@ export function CompactHarvestCard({
             </span>
           </div>
           <div
-            className="text-xs truncate"
+            className="text-xs truncate num"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
             <strong style={{ color: "var(--md-sys-color-primary)" }}>
@@ -360,22 +360,22 @@ export function CompactHarvestCard({
             · {shortOrigin} ({product.distKm} km)
           </div>
           <div
-            className="text-[11px] num"
+            className="text-xs num"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
             Min. {product.minOrder} kg · Stok {product.stockKg} kg
           </div>
         </div>
 
-        <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 sm:gap-1.5 shrink-0 num pt-1 sm:pt-0">
-          <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
+        <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 shrink-0 num pt-1 sm:pt-0">
+          <div className="flex items-baseline gap-2 sm:block sm:text-right">
             <div
-              className="font-display text-[15px] sm:text-[15.5px] font-extrabold leading-tight"
+              className="font-display text-base font-extrabold leading-tight"
               style={{ color: "var(--md-sys-color-primary)" }}
             >
               {formatRupiah(product.price)}
               <span
-                className="text-[11px] font-medium"
+                className="text-xs font-medium"
                 style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
                 /kg
@@ -383,8 +383,8 @@ export function CompactHarvestCard({
             </div>
             {product.market > product.price ? (
               <div
-                className="text-[11px] line-through"
-                style={{ color: "var(--md-sys-color-outline)" }}
+                className="text-xs line-through"
+                style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
                 {formatRupiah(product.market)}
               </div>

@@ -264,11 +264,9 @@ export function AddressSelector({
       </div>
 
       <div
-        className="rounded-[18px] p-3.5 flex items-start justify-between gap-3"
+        className="rounded-2xl p-4 flex items-start justify-between gap-3"
         style={{
           backgroundColor: "var(--md-sys-color-surface-container)",
-          border:
-            "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent)",
         }}
       >
         {loading ? (
@@ -277,7 +275,7 @@ export function AddressSelector({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className="inline-flex items-center px-2 py-0.5 rounded-full font-display text-[11px] font-bold leading-none"
+                className="inline-flex items-center px-2.5 py-1 rounded-full font-display text-xs font-bold leading-none"
                 style={{
                   backgroundColor: "var(--md-sys-color-primary-container)",
                   color: "var(--md-sys-color-on-primary-container)",
@@ -333,7 +331,7 @@ export function AddressSelector({
           }}
         >
           <div
-            className="m3-sheet-enter w-full max-w-[520px] max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4 rounded-t-[28px] sm:rounded-[28px]"
+            className="m3-sheet-enter w-full max-w-[520px] max-h-[85vh] overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 rounded-t-3xl sm:rounded-3xl"
             style={{
               backgroundColor: "var(--md-sys-color-surface-container-high)",
               color: "var(--md-sys-color-on-surface)",
@@ -366,14 +364,14 @@ export function AddressSelector({
                 return (
                   <div
                     key={addr.id}
-                    className="rounded-[18px] p-3.5 transition-colors cursor-pointer"
+                    className="rounded-2xl p-4 transition-colors cursor-pointer"
                     style={{
                       backgroundColor: isSelected
                         ? "color-mix(in srgb, var(--md-sys-color-primary-container) 55%, var(--md-sys-color-surface-container))"
                         : "var(--md-sys-color-surface-container)",
                       border: isSelected
                         ? "1.5px solid var(--md-sys-color-primary)"
-                        : "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)",
+                        : "1.5px solid transparent",
                     }}
                     onClick={() => {
                       onSelectAddress(addr);
@@ -397,7 +395,7 @@ export function AddressSelector({
                           </span>
                           {addr.is_default ? (
                             <span
-                              className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                              className="px-2.5 py-0.5 rounded-full text-xs font-bold leading-none"
                               style={{
                                 backgroundColor: "var(--md-sys-color-primary)",
                                 color: "var(--md-sys-color-on-primary)",
@@ -434,9 +432,9 @@ export function AddressSelector({
                             e.stopPropagation();
                             openEditForm(addr);
                           }}
-                          className="m3-icon-btn w-8 h-8"
+                          className="m3-icon-btn"
                         >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Pencil className="w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -446,9 +444,9 @@ export function AddressSelector({
                             e.stopPropagation();
                             void handleDelete(addr.id);
                           }}
-                          className="m3-icon-btn w-8 h-8"
+                          className="m3-icon-btn"
                         >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -484,7 +482,7 @@ export function AddressSelector({
         >
           <form
             onSubmit={handleSave}
-            className="m3-sheet-enter w-full max-w-[520px] max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 rounded-t-[28px] sm:rounded-[28px]"
+            className="m3-sheet-enter w-full max-w-[520px] max-h-[90vh] overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 rounded-t-3xl sm:rounded-3xl"
             style={{
               backgroundColor: "var(--md-sys-color-surface-container-high)",
               color: "var(--md-sys-color-on-surface)",

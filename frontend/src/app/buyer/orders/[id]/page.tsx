@@ -337,8 +337,23 @@ function BuyerOrderDetailContent() {
     <AppShell requiredRole="BUYER" showTopBar={true} headerLeft={headerLeft}>
 
       {loading ? (
-        <div className="tonal-card text-sm" style={{ color: "var(--md-sys-color-on-surface-variant)" }}>
-          Memuat detail nota...
+        <div className="space-y-6" aria-busy="true" aria-label="Memuat detail nota">
+          <div className="tonal-card space-y-4">
+            <div className="flex gap-2">
+              <div className="h-6 w-28 rounded-full animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+              <div className="h-6 w-36 rounded-full animate-pulse bg-[var(--md-sys-color-surface-container)]" />
+            </div>
+            <div className="h-8 w-64 max-w-full rounded-xl animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-8 rounded-xl animate-pulse bg-[var(--md-sys-color-surface-container)]" />
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 tonal-card h-56 animate-pulse" />
+            <div className="lg:col-span-5 tonal-card h-56 animate-pulse" />
+          </div>
         </div>
       ) : !order ? (
         <div role="alert" className="p-5 rounded-3xl m3-guard-red text-base font-medium">

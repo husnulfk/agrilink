@@ -143,11 +143,10 @@ export function CheckoutDeliveryPayment({
                 onPaymentMethodChange("QRIS");
               }
             }}
-            className="rounded-[18px] p-3.5 flex items-center justify-between gap-3 cursor-pointer"
+            className="rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
             style={{
               backgroundColor: "var(--md-sys-color-surface-container)",
-              border:
-                "1.5px solid color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent)",
+              border: "1.5px solid var(--md-sys-color-primary)",
             }}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -170,7 +169,7 @@ export function CheckoutDeliveryPayment({
               </div>
             </div>
             <span
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-display text-[11px] font-bold shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-display text-xs font-bold shrink-0"
               style={{
                 backgroundColor: "var(--md-sys-color-primary)",
                 color: "var(--md-sys-color-on-primary)",

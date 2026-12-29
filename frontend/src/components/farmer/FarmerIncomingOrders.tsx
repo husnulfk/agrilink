@@ -18,7 +18,7 @@ export function FarmerIncomingCard({ allocation: a, busy, onAccept, onShortfall,
   return (
     <section className="tonal-card space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-4">
           <div className="photo-tile w-16 h-16 rounded-2xl shrink-0 bg-[var(--md-sys-color-surface-container)]">
             {/* eslint-disable-next-line @next/next/no-img-element -- commodity thumbnail */}
             <img src={commodityImage(a.commodity)} alt={a.commodity} decoding="async" />
@@ -26,16 +26,13 @@ export function FarmerIncomingCard({ allocation: a, busy, onAccept, onShortfall,
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={a.allocation_status} mode="hulu" />
-              <span className="font-display text-xs font-bold px-2.5 py-1 rounded-full leading-none bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-                Sisa waktu 18 jam
-              </span>
               <PriceBadge status={a.price_status} />
             </div>
-            <div className="font-display text-base font-extrabold">
+            <div className="font-display text-base font-extrabold num">
               {a.my_quota_kg} kg {a.commodity}
             </div>
-            <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              Pembeli {a.buyer_area}, panen {formatDateIndo(a.harvest_deadline)}
+            <div className="text-xs num text-[var(--md-sys-color-on-surface-variant)]">
+              Pembeli {a.buyer_area} • Panen {formatDateIndo(a.harvest_deadline)} • Sisa waktu 18 jam
             </div>
           </div>
         </div>
@@ -98,14 +95,14 @@ export function ShortfallModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="shortfall-modal-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+      className="m3-scrim-enter fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-[420px] p-6 rounded-[28px] space-y-5 bg-[var(--m3-surface-low)] text-[var(--m3-ink)] shadow-[var(--m3-elev-3)]"
+        className="m3-sheet-enter w-full max-w-[440px] max-h-[90vh] overflow-y-auto p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 rounded-t-3xl sm:rounded-3xl space-y-5 bg-[var(--m3-surface-low)] text-[var(--m3-ink)] shadow-[var(--m3-elev-3)]"
       >
         <div>
           <h3 id="shortfall-modal-title" className="text-xl font-medium m-0">Lapor Stok Turun?</h3>
@@ -139,7 +136,7 @@ export function ShortfallModal({
                 type="button"
                 aria-pressed={reason === chip}
                 onClick={() => onReasonChange(chip)}
-                className={`m3-chip min-h-[42px] text-[14px] ${reason === chip ? "active" : ""}`}
+                className={`m3-chip ${reason === chip ? "active" : ""}`}
               >
                 {chip}
               </button>

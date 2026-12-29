@@ -185,7 +185,7 @@ export function QrisPaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       style={{
         backgroundColor: "rgba(0, 0, 0, 0.56)",
         backdropFilter: "blur(6px)",
@@ -230,7 +230,7 @@ export function QrisPaymentModal({
         role="dialog"
         aria-modal="true"
         aria-label="Pembayaran QRIS Escrow AgriLink"
-        className="w-full max-w-[420px] rounded-[28px] p-5 sm:p-6 space-y-5 shadow-2xl"
+        className="m3-sheet-enter w-full max-w-[420px] max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-5 shadow-2xl"
         style={{
           backgroundColor: "var(--md-sys-color-surface)",
           color: "var(--md-sys-color-on-surface)",
@@ -241,7 +241,7 @@ export function QrisPaymentModal({
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1.5 min-w-0">
                 <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-display text-[11px] font-extrabold"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-display text-xs font-extrabold"
                   style={{
                     backgroundColor: "var(--md-sys-color-primary-container)",
                     color: "var(--md-sys-color-on-primary-container)",
@@ -261,35 +261,34 @@ export function QrisPaymentModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup modal pembayaran"
-                className="android-icon-btn shrink-0"
-                style={{ width: 34, height: 34 }}
+                className="m3-icon-btn shrink-0"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             <div
-              className="rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-3"
+              className="rounded-2xl p-4 flex items-center justify-between gap-3"
               style={{
                 backgroundColor: "var(--md-sys-color-surface-container)",
               }}
             >
               <div>
                 <div
-                  className="text-[11px] font-semibold"
+                  className="text-xs font-semibold"
                   style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                 >
                   Tagihan Sekarang
                 </div>
                 <div
-                  className="font-display text-[24px] font-extrabold num leading-tight"
+                  className="font-display text-2xl font-extrabold num leading-tight"
                   style={{ color: "var(--md-sys-color-primary)" }}
                 >
                   {formatRupiah(amount)}
                 </div>
               </div>
               <span
-                className="font-display text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                className="font-display text-xs font-bold px-2.5 py-1 rounded-full shrink-0 num"
                 style={{
                   backgroundColor: "var(--md-sys-color-secondary-container)",
                   color: "var(--md-sys-color-on-secondary-container)",
@@ -387,7 +386,7 @@ export function QrisPaymentModal({
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="font-display text-[22px] font-extrabold m-0">
+              <h3 className="font-display text-2xl font-extrabold m-0">
                 Pembayaran Berhasil!
               </h3>
               <p
@@ -401,7 +400,7 @@ export function QrisPaymentModal({
             </div>
 
             <div
-              className="w-full rounded-[20px] p-4 space-y-2.5 text-sm num text-left"
+              className="w-full rounded-2xl p-4 space-y-3 text-sm num text-left"
               style={{
                 backgroundColor: "var(--md-sys-color-surface-container)",
               }}

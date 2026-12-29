@@ -235,14 +235,14 @@ export default function FarmerDashboardPage() {
       <Link
         href="/farmer/payouts"
         aria-label="Ringkasan kebun dan pencairan dana"
-        className="p-5 sm:p-6 rounded-[24px] flex flex-wrap items-end justify-between gap-4 no-underline"
+        className="p-5 sm:p-6 rounded-3xl flex flex-wrap items-end justify-between gap-4 no-underline"
         style={{
           backgroundColor: "var(--md-sys-color-primary-container)",
           color: "var(--md-sys-color-on-primary-container)",
         }}
       >
         <div>
-          <div className="font-display text-xs font-bold opacity-85 flex items-center gap-1.5">
+          <div className="font-display text-xs font-bold flex items-center gap-1.5">
             <Wallet className="w-4 h-4" aria-hidden="true" />
             <span>Uang Masuk (Dana Cair)</span>
           </div>
@@ -260,7 +260,7 @@ export default function FarmerDashboardPage() {
         </div>
         <div className="flex gap-6">
           <div>
-            <div className="text-xs opacity-75">Stok Tersedia</div>
+            <div className="text-xs font-medium">Stok Tersedia</div>
             <div className="font-display num text-base font-extrabold">
               <CountUp
                 value={totalAvailableKg}
@@ -272,7 +272,7 @@ export default function FarmerDashboardPage() {
             </div>
           </div>
           <div>
-            <div className="text-xs opacity-75">Menunggu</div>
+            <div className="text-xs font-medium">Menunggu</div>
             <div className="font-display num text-base font-extrabold">
               <CountUp
                 value={waitingAllocations.length}
@@ -302,7 +302,7 @@ export default function FarmerDashboardPage() {
       {/* Stok Barang (Android Segmented List) */}
       <section className="m3-section-rule space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="m3-section-title">
+          <h2 className="m3-section-title num">
             Stok Barang Kamu ({stocks.length})
           </h2>
           <Link href="/farmer/stocks" className="m3-btn m3-btn-text m3-btn-sm">
@@ -371,9 +371,6 @@ export default function FarmerDashboardPage() {
                         <span className="font-display text-base font-bold truncate">
                           {s.title || s.commodity}
                         </span>
-                      <span className="font-display text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-                        {categoryLabel(inferCommodityCategory(s.commodity_slug || s.commodity))}
-                      </span>
                       {isSoldOut ? (
                         <span className="inline-flex items-center rounded-full px-2.5 py-1 font-display text-xs font-bold leading-none m3-guard-red shrink-0">
                           Habis
@@ -384,8 +381,8 @@ export default function FarmerDashboardPage() {
                       {s.available_volume_kg} kg
                     </span>
                   </div>
-                  <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    Panen {formatDateIndo(s.harvest_date)} (terpesan {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg)
+                  <div className="text-xs num text-[var(--md-sys-color-on-surface-variant)]">
+                    {categoryLabel(inferCommodityCategory(s.commodity_slug || s.commodity))} • Panen {formatDateIndo(s.harvest_date)} (terpesan {s.allocated_volume_kg} dari {s.estimated_volume_kg} kg)
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden bg-[var(--md-sys-color-surface-container-highest)]">
                     <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: isSoldOut ? "var(--m3-outline)" : "var(--m3-primary)" }} />

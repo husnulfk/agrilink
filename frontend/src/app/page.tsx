@@ -171,7 +171,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto shrink-0">
             <Link
               href="/categories"
-              className="m3-btn m3-btn-lg m3-btn-primary-tonal w-full sm:w-auto"
+              className="m3-btn m3-btn-lg m3-btn-filled w-full sm:w-auto"
             >
               <Store className="w-4 h-4" aria-hidden="true" />
               <span>Jelajahi Katalog</span>
@@ -254,10 +254,10 @@ export default function LandingPage() {
                     mode="currency"
                     duration={0.85}
                     delay={idx * 0.06}
-                    className="font-display text-[18px] font-extrabold"
+                    className="font-display text-lg font-extrabold"
                   />
                   <span
-                    className="text-[11.5px] font-medium ml-0.5"
+                    className="text-xs font-medium ml-0.5"
                     style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                   >
                     /kg
@@ -265,7 +265,7 @@ export default function LandingPage() {
                 </div>
                 {save > 0 ? (
                   <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                    <span className="pill-hemat">
+                    <span className="pill-hemat num">
                       <CountUp
                         value={save}
                         mode="percent"
@@ -275,7 +275,7 @@ export default function LandingPage() {
                       />
                     </span>
                     <span
-                      className="text-[11px]"
+                      className="text-xs"
                       style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
                       dari pasar

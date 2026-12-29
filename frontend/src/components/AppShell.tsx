@@ -538,13 +538,21 @@ export function AppShell({
                 <div
                   role="status"
                   aria-busy="true"
-                  className="tonal-card max-w-md mx-auto my-12 px-7 py-5 flex items-center gap-3 text-base font-medium"
+                  aria-label="Memuat ruang kerja AgriLink"
+                  className="space-y-6 py-2"
                 >
-                  <span
-                    className="w-3 h-3 rounded-full animate-pulse"
-                    style={{ backgroundColor: "var(--md-sys-color-primary)" }}
-                  />
-                  <span>Memuat ruang kerja AgriLink...</span>
+                  <div className="space-y-2">
+                    <div className="h-7 w-56 rounded-xl animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+                    <div className="h-4 w-72 max-w-full rounded-lg animate-pulse bg-[var(--md-sys-color-surface-container-low)]" />
+                  </div>
+                  <div className="m3-group">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="m3-group-item space-y-3">
+                        <div className="h-5 w-48 rounded-lg animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+                        <div className="h-4 w-80 max-w-full rounded-lg animate-pulse bg-[var(--md-sys-color-surface-container)]" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : needsAuthGate ? (
                 <AppShellRoleGate
@@ -584,7 +592,11 @@ export function AppShell({
         {/* STICKY MOBILE ACTION DOCK (Detail & Checkout) */}
         {mobileBottomBar && !needsAuthGate ? (
           <div
-            className="lg:hidden px-4 py-3 shrink-0 z-30"
+            className={`lg:hidden px-4 pt-3 shrink-0 z-30 ${
+              shouldHideSidebar
+                ? "pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                : "pb-3"
+            }`}
             style={{
               backgroundColor: "var(--md-sys-color-surface-container-low)",
               boxShadow: "0 -4px 16px rgba(0, 0, 0, 0.08)",

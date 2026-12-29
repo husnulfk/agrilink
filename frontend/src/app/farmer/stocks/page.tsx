@@ -340,7 +340,7 @@ export default function FarmerStocksPage() {
               type="button"
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className={`m3-chip ${filter === key ? "active" : ""}`}
+              className={`m3-chip num ${filter === key ? "active" : ""}`}
             >
               {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
               <span>{label}</span>
@@ -353,7 +353,7 @@ export default function FarmerStocksPage() {
             value={activeCatFilter}
             onChange={(e) => setCatFilter(e.target.value as CategoryFilter)}
             aria-label="Filter kategori produk"
-            className="m3-input w-auto max-w-full min-h-[38px] py-1.5 pl-3 pr-8 rounded-full font-display text-xs sm:text-sm font-bold cursor-pointer shrink-0"
+            className="m3-input num w-auto max-w-full min-h-11 md:min-h-9 py-2 md:py-1.5 pl-4 pr-10 rounded-full font-display text-base md:text-sm font-bold cursor-pointer shrink-0"
           >
             <option value="ALL">Semua Kategori</option>
             {ownedCategories.map((cat) => (
@@ -366,7 +366,7 @@ export default function FarmerStocksPage() {
       </div>
 
       {loadError ? (
-        <div role="alert" className="p-4 rounded-[22px] m3-guard-red flex flex-wrap items-center justify-between gap-3">
+        <div role="alert" className="p-4 rounded-2xl m3-guard-red flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm font-medium">{loadError}</div>
           <button
             type="button"

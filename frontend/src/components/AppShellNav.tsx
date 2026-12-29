@@ -113,7 +113,7 @@ export function DesktopRail({
                 {t.badge > 0 ? (
                   <span
                     data-cart-badge={isCartTab ? "true" : undefined}
-                    className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
+                    className={`min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
                   >
                     {t.badge}
                   </span>
@@ -129,7 +129,7 @@ export function DesktopRail({
                 {t.badge > 0 ? (
                   <span
                     data-cart-badge={isCartTab ? "true" : undefined}
-                    className={`absolute top-0 right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
+                    className={`absolute top-0 right-1 min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
                   >
                     {t.badge}
                   </span>
@@ -155,7 +155,7 @@ export function DesktopRail({
             {railExpanded ? <span className="truncate flex-1">Notifikasi</span> : null}
             {unreadCount > 0 ? (
               <span
-                className={`${railExpanded ? "" : "absolute top-1.5 right-1.5"} min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold num flex items-center justify-center bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]`}
+                className={`${railExpanded ? "" : "absolute top-1 right-1"} min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]`}
               >
                 {unreadCount}
               </span>
@@ -216,7 +216,7 @@ export function MobileBottomNav({ mobileTabs, mobileNavRef, mobileIndicatorRef, 
                 {t.badge > 0 ? (
                   <span
                     data-cart-badge={isCartTab ? "true" : undefined}
-                    className={`absolute top-0 right-2 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
+                    className={`absolute top-0 right-2 min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center ${badgeCls(t.badgeTone)}`}
                   >
                     {t.badge}
                   </span>

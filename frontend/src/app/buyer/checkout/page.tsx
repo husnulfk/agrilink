@@ -371,13 +371,13 @@ function BuyerCheckoutContent() {
       <div className="flex items-center gap-3">
         <div className="flex-1 num">
           <div
-            className="text-[11px]"
+            className="text-xs"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
             {dpPercent === 100 ? "Lunas 100%" : `DP ${dpPercent}%`} ({payLabel})
           </div>
           <div
-            className="font-display text-[17px] font-extrabold"
+            className="font-display text-lg font-extrabold"
             style={{ color: "var(--md-sys-color-primary)" }}
           >
             {formatRupiah(estDpAmount)}
@@ -413,7 +413,7 @@ function BuyerCheckoutContent() {
 
       {!user || user.role !== "BUYER" ? (
         <div
-          className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-3"
+          className="p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3"
           style={{
             backgroundColor: "var(--md-sys-color-primary-container)",
             color: "var(--md-sys-color-on-primary-container)",
@@ -546,10 +546,19 @@ export default function BuyerCheckoutPage() {
     <Suspense
       fallback={
         <div
-          className="min-h-screen flex items-center justify-center p-6 text-base font-medium"
+          aria-busy="true"
+          aria-label="Memuat halaman konfirmasi pesanan"
+          className="min-h-screen p-4 sm:p-6 max-w-[1180px] mx-auto space-y-6"
           style={{ backgroundColor: "var(--m3-bg)", color: "var(--m3-ink)" }}
         >
-          Memuat halaman konfirmasi pesanan...
+          <div className="h-8 w-56 rounded-xl animate-pulse bg-[var(--md-sys-color-surface-container-high)]" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-5">
+              <div className="tonal-card h-56 animate-pulse" />
+              <div className="tonal-card h-48 animate-pulse" />
+            </div>
+            <div className="lg:col-span-5 tonal-card h-72 animate-pulse" />
+          </div>
         </div>
       }
     >

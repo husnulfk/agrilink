@@ -118,10 +118,10 @@ export function BuyerCheckoutView({
   const mobileDock = (
     <div className="flex items-center gap-3">
       <div className="flex-1 num">
-        <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+        <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
           {dpPercent === 100 ? "Lunas 100%" : `DP ${dpPercent}%`} ({payLabel})
         </div>
-        <div className="font-display text-[17px] font-extrabold text-[var(--md-sys-color-primary)]">
+        <div className="font-display text-lg font-extrabold text-[var(--md-sys-color-primary)]">
           {formatRupiah(estDpAmount)}
         </div>
       </div>
@@ -148,7 +148,7 @@ export function BuyerCheckoutView({
       </div>
 
       {!user || user.role !== "BUYER" ? (
-        <div className="p-4 rounded-[22px] flex flex-wrap items-center justify-between gap-3 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+        <div className="p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
           <div className="text-sm sm:text-base font-medium">
             {user?.role === "FARMER"
               ? `Anda masuk sebagai Petani (${user.name}). Masuk dengan akun Pembeli untuk membuat pesanan.`
@@ -174,15 +174,15 @@ export function BuyerCheckoutView({
         <div className="lg:col-span-7 space-y-5">
           {/* Step 1: Barang, Jumlah & Jadwal */}
           <section className="tonal-card space-y-5">
-            <div className="rounded-[20px] p-3.5 flex items-center gap-3.5 bg-[var(--md-sys-color-surface-container)]">
+            <div className="rounded-2xl p-4 flex items-center gap-4 bg-[var(--md-sys-color-surface-container)]">
               {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnail */}
-              <img src={product.img} alt={product.name} decoding="async" className="w-14 h-14 rounded-2xl object-cover shrink-0" />
+              <img src={product.img} alt={product.name} decoding="async" className="w-14 h-14 rounded-xl object-cover shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="font-display text-base font-extrabold truncate">{product.name}</div>
                 <div className="text-xs font-bold num mt-0.5 text-[var(--md-sys-color-primary)]">
                   {formatRupiah(unitBidPrice)}/kg
                 </div>
-                <div className="text-xs mt-0.5 truncate text-[var(--md-sys-color-on-surface-variant)]">
+                <div className="text-xs mt-0.5 truncate num text-[var(--md-sys-color-on-surface-variant)]">
                   {pkg
                     ? `${pkg.farmer_count} petani di ${pkg.origin_area}`
                     : `${product.farmerName} — ${product.origin} (${product.distKm} km)`}

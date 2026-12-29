@@ -79,7 +79,7 @@ export function OrderHeroTracker({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <h1 className="text-2xl sm:text-[26px] font-extrabold m-0 leading-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold m-0 leading-tight tracking-tight">
             Nota Pesanan {order.commodity}
           </h1>
           <div className="text-sm num text-[var(--md-sys-color-on-surface-variant)]">
@@ -91,7 +91,7 @@ export function OrderHeroTracker({
           <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
             Total Tagihan {shippingCost > 0 ? "(termasuk ongkir)" : ""}
           </div>
-          <div className="font-display num text-2xl sm:text-[30px] font-extrabold leading-tight mt-0.5 text-[var(--md-sys-color-primary)]">
+          <div className="font-display num text-2xl sm:text-3xl font-extrabold leading-tight mt-0.5 text-[var(--md-sys-color-primary)]">
             {formatRupiah(grandTotal)}
           </div>
         </div>
@@ -110,14 +110,14 @@ export function OrderHeroTracker({
                     done
                       ? "bg-[var(--md-sys-color-primary)]"
                       : active
-                      ? "border border-[#D97706] bg-[color-mix(in_srgb,#F59E0B_22%,transparent)]"
+                      ? "border border-[var(--m3-warning-border)] bg-[var(--m3-warning-surface)]"
                       : "bg-[var(--md-sys-color-surface-container-highest)]"
                   }`}
                 />
                 <div
                   className={`font-display text-xs leading-tight inline-flex items-center gap-1 ${
                     active
-                      ? "text-[#B45309] dark:text-[#FBBF24] font-extrabold"
+                      ? "text-[var(--m3-warning-accent)] font-extrabold"
                       : done
                       ? "text-[var(--md-sys-color-on-surface)] font-bold"
                       : "text-[var(--md-sys-color-on-surface-variant)] font-medium"
@@ -136,7 +136,7 @@ export function OrderHeroTracker({
         </div>
       ) : null}
 
-      <div className="rounded-[18px] p-3.5 flex items-center gap-3 bg-[var(--md-sys-color-surface-container)]">
+      <div className="rounded-2xl p-4 flex items-center gap-3 bg-[var(--md-sys-color-surface-container)]">
         <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${statusNote.cls}`}>
           <StatusIcon className="w-4 h-4" aria-hidden="true" />
         </div>

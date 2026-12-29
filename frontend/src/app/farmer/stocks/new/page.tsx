@@ -215,8 +215,42 @@ export default function NewFarmerStockPage() {
     }
   };
 
+  const newStockMobileDock = (
+    <div className="flex items-center justify-between gap-3">
+      <button
+        type="button"
+        onClick={() =>
+          step > 1 ? setStep((s) => (s - 1) as 1 | 2 | 3) : router.push("/farmer")
+        }
+        className="m3-btn m3-btn-outlined"
+      >
+        {step > 1 ? "Sebelumnya" : "Batal"}
+      </button>
+
+      {step < 3 ? (
+        <button
+          type="button"
+          onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
+          className="m3-btn m3-btn-filled flex-1"
+        >
+          Lanjut
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => setConfirmOpen(true)}
+          className="m3-btn m3-btn-filled flex-1"
+        >
+          <Check className="w-4 h-4" aria-hidden="true" />
+          <span>{submitting ? "Menyimpan..." : "Simpan Stok"}</span>
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <AppShell requiredRole="FARMER" showTopBar={false}>
+    <AppShell requiredRole="FARMER" showTopBar={false} mobileBottomBar={newStockMobileDock}>
       <div className="space-y-3 max-w-2xl">
         <div>
           <h1 className="m3-page-title">Catat Panen Baru</h1>
@@ -319,7 +353,7 @@ export default function NewFarmerStockPage() {
                     type="button"
                     aria-pressed={unitValue === v}
                     onClick={() => setUnitValue(v)}
-                    className={`m3-chip ${unitValue === v ? "active" : ""}`}
+                    className={`m3-chip num ${unitValue === v ? "active" : ""}`}
                   >
                     {v} {unit.toLowerCase()}
                   </button>
@@ -338,18 +372,18 @@ export default function NewFarmerStockPage() {
             </div>
 
             <div
-              className="p-5 rounded-[20px] flex items-center justify-between gap-3"
+              className="p-5 rounded-2xl flex items-center justify-between gap-3"
               style={{
                 backgroundColor: "var(--md-sys-color-primary-container)",
                 color: "var(--md-sys-color-on-primary-container)",
               }}
             >
               <div>
-                <div className="text-xs font-semibold opacity-85">Total Stok</div>
+                <div className="text-xs font-semibold">Total Stok</div>
                 <div className="font-display num text-2xl font-extrabold">{totalVolumeKg} kg</div>
               </div>
               <div className="text-right">
-                <div className="text-xs font-semibold opacity-85">Perkiraan Nilai</div>
+                <div className="text-xs font-semibold">Perkiraan Nilai</div>
                 <div className="font-display num text-2xl font-extrabold">
                   {formatRupiah(estRevenue)}
                 </div>
@@ -362,7 +396,7 @@ export default function NewFarmerStockPage() {
           <div className="space-y-4">
             {aiTitle || aiPrice || aiDescription ? (
               <div
-                className="rounded-[20px] p-4 space-y-3"
+                className="rounded-2xl p-4 space-y-3"
                 style={{
                   backgroundColor: "var(--md-sys-color-primary-container)",
                   color: "var(--md-sys-color-on-primary-container)",
@@ -374,7 +408,7 @@ export default function NewFarmerStockPage() {
                   </div>
                   {aiPromoLabel ? (
                     <span
-                      className="px-2.5 py-0.5 rounded-full font-display text-[11px] font-bold"
+                      className="px-2.5 py-0.5 rounded-full font-display text-xs font-bold"
                       style={{
                         backgroundColor: "var(--md-sys-color-surface)",
                         color: "var(--md-sys-color-primary)",
@@ -463,7 +497,7 @@ export default function NewFarmerStockPage() {
         ) : null}
       </div>
 
-      <div className="max-w-2xl flex items-center justify-between gap-3">
+      <div className="hidden lg:flex max-w-2xl items-center justify-between gap-3">
         <button
           type="button"
           onClick={() =>

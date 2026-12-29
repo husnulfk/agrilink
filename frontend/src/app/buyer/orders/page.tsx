@@ -107,7 +107,7 @@ export default function BuyerOrdersPage() {
             type="button"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`m3-chip ${filter === key ? "active" : ""}`}
+            className={`m3-chip num ${filter === key ? "active" : ""}`}
           >
             {filter === key ? <Check className="w-4 h-4" aria-hidden="true" /> : null}
             <span>{label}</span>
@@ -186,7 +186,7 @@ export default function BuyerOrdersPage() {
             )}&view=checkout`;
 
             return (
-              <div key={o.order_id} className="m3-group-item py-3.5 px-4 space-y-3">
+              <div key={o.order_id} className="m3-group-item py-4 px-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     {p ? (
@@ -198,7 +198,7 @@ export default function BuyerOrdersPage() {
                         <img src={p.img} alt={o.commodity} />
                       </div>
                     ) : null}
-                    <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge status={o.order_status} mode="hilir" />
                         <span
@@ -208,7 +208,7 @@ export default function BuyerOrdersPage() {
                           {o.invoice_number}
                         </span>
                       </div>
-                      <div className="font-display text-[15px] font-bold truncate">
+                      <div className="font-display text-base font-bold truncate num">
                         {o.total_volume_kg} kg {o.commodity}
                       </div>
                       <div
@@ -234,7 +234,7 @@ export default function BuyerOrdersPage() {
 
                   <div className="sm:text-right shrink-0">
                     <div
-                      className="text-[11px] font-medium"
+                      className="text-xs font-medium"
                       style={{ color: "var(--md-sys-color-on-surface-variant)" }}
                     >
                       Total Transaksi
@@ -249,7 +249,7 @@ export default function BuyerOrdersPage() {
                 </div>
 
                 <div
-                  className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 pt-3"
                   style={{ borderTop: "1px solid var(--m3-divider)" }}
                 >
                   <span className="text-xs sm:text-sm" style={{ color: "var(--m3-ink-sub)" }}>
@@ -267,7 +267,7 @@ export default function BuyerOrdersPage() {
                       >
                         <Star
                           className="w-3.5 h-3.5 fill-current"
-                          style={{ color: "#E3A008" }}
+                          style={{ color: "var(--m3-warning-accent)" }}
                           aria-hidden="true"
                         />
                         <span>Beri Ulasan</span>
