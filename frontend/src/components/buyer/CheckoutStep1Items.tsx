@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { formatRupiah } from "@/lib/api";
+import { calcLocalBackwardSchedule, formatWibTime } from "@/lib/backwardSchedule";
 import type { MarketplaceProduct } from "@/lib/marketplace";
 
 interface SelectedCartLine {
@@ -116,6 +117,23 @@ export function CheckoutStep1Items({
               </button>
             ))}
           </div>
+          {(() => {
+            const maxDist = items.reduce((m, it) => Math.max(m, it.prod.distKm || 0), 0);
+            const sched = calcLocalBackwardSchedule(
+              deliverySlot,
+              maxDist,
+              datePreset === "2DAYS" ? 2 : 1
+            );
+            return (
+              <p className="text-xs num m-0 text-[var(--md-sys-color-on-surface-variant)]">
+                Jadwal hulu: petani mulai panen maks. pukul{" "}
+                <strong className="text-[var(--md-sys-color-on-surface)]">
+                  {formatWibTime(sched.harvestDeadlineAt)} WIB
+                </strong>{" "}
+                agar tiba segar.
+              </p>
+            );
+          })()}
         </div>
       </div>
     </section>

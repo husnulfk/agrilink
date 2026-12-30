@@ -8,6 +8,7 @@ import { CheckoutDeliveryPayment } from "@/components/buyer/CheckoutDeliveryPaym
 import { CheckoutSummaryAside } from "@/components/buyer/CheckoutSummaryAside";
 import { QrisPaymentModal } from "@/components/buyer/QrisPaymentModal";
 import { formatRupiah } from "@/lib/api";
+import { calcLocalBackwardSchedule, formatWibTime } from "@/lib/backwardSchedule";
 import { IS_DEMO_AUTH_ENABLED } from "@/lib/demoAuth";
 import type { MarketplaceProduct } from "@/lib/marketplace";
 import type { BuyerAddressAPI, SmartPoolSearchResult, User } from "@/types/api";
@@ -260,6 +261,20 @@ export function BuyerCheckoutView({
                     </button>
                   ))}
                 </div>
+                <p className="text-xs num m-0 text-[var(--md-sys-color-on-surface-variant)]">
+                  Jadwal hulu: petani mulai panen maks. pukul{" "}
+                  <strong className="text-[var(--md-sys-color-on-surface)]">
+                    {formatWibTime(
+                      calcLocalBackwardSchedule(
+                        deliverySlot,
+                        product.distKm || 0,
+                        datePreset === "2DAYS" ? 2 : 1
+                      ).harvestDeadlineAt
+                    )}{" "}
+                    WIB
+                  </strong>{" "}
+                  agar tiba segar.
+                </p>
               </div>
             </div>
 

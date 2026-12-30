@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, Check, MapPin, MessageCircle, ShieldCheck, StickyNote, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, MapPin, MessageCircle, ShieldCheck, StickyNote, X } from "lucide-react";
 import { StatusBadge, formatDateIndo } from "@/components/StatusBadges";
 import { formatRupiah } from "@/lib/api";
+import { formatWibDayPrefix, formatWibTime } from "@/lib/backwardSchedule";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type { FarmerAllocation } from "@/types/api";
 
@@ -137,6 +138,56 @@ export function FarmerAllocationDetailModal({
         </div>
 
         {/* 2. Ringkasan Panen & Pengemasan */}
+        {allocation.backward_schedule ? (
+          <div
+            className="rounded-2xl p-4 space-y-2.5 text-xs sm:text-sm"
+            style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-display text-xs font-bold uppercase tracking-wide text-[var(--md-sys-color-on-surface-variant)] inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Hitung Mundur Jadwal (WIB)</span>
+              </span>
+              {allocation.backward_schedule.is_urgent && !isCompleted ? (
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: "var(--m3-warning-accent)" }}
+                >
+                  Segera mulai panen
+                </span>
+              ) : null}
+            </div>
+            <ol className="space-y-1.5 m-0 pl-4 list-decimal num text-xs">
+              <li
+                style={
+                  allocation.backward_schedule.is_urgent && !isCompleted
+                    ? { color: "var(--m3-warning-accent)", fontWeight: 700 }
+                    : undefined
+                }
+              >
+                <strong>Mulai Panen &amp; Packing</strong> (maks.{" "}
+                {formatWibDayPrefix(allocation.backward_schedule.harvest_deadline_at)}
+                {formatWibTime(allocation.backward_schedule.harvest_deadline_at)} WIB)
+              </li>
+              <li>
+                <strong>Siap Angkut Armada</strong> (
+                {formatWibDayPrefix(allocation.backward_schedule.pickup_ready_at)}
+                {formatWibTime(allocation.backward_schedule.pickup_ready_at)} WIB)
+              </li>
+              <li className="text-[var(--md-sys-color-on-surface-variant)]">
+                Estimasi Perjalanan (~{allocation.backward_schedule.transit_minutes} menit, jarak{" "}
+                {allocation.backward_schedule.distance_km} km)
+              </li>
+              <li>
+                <strong>Target Tiba di Pembeli</strong> (
+                {allocation.delivery_slot ||
+                  `${formatWibTime(allocation.backward_schedule.arrival_at)} WIB`}
+                )
+              </li>
+            </ol>
+          </div>
+        ) : null}
+
         <div
           className="rounded-2xl p-4 space-y-2.5 text-sm"
           style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}

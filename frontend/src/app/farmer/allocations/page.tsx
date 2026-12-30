@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Eye, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, StickyNote, Wallet, X } from "lucide-react";
+import { Check, Clock, Eye, MessageCircle, MessageSquareText, RefreshCw, ShieldCheck, StickyNote, Wallet, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AllocationWaLogs } from "@/components/farmer/AllocationWaLogs";
@@ -13,6 +13,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { farmerApi, formatRupiah } from "@/lib/api";
+import { formatWibDayPrefix, formatWibTime } from "@/lib/backwardSchedule";
 import { normalizeSlug } from "@/lib/marketplace";
 import { useDialogFocusTrap } from "@/lib/useDialogFocusTrap";
 import type { FarmerAllocation, WhatsAppLogAPI } from "@/types/api";
@@ -318,6 +319,24 @@ export default function FarmerAllocationsPage() {
                         ? ` • Pool ${a.total_pool_kg} kg`
                         : ""}
                     </div>
+                    {a.backward_schedule && a.allocation_status !== "COMPLETED" ? (
+                      <div
+                        className="flex items-center gap-1.5 text-xs font-medium num"
+                        style={{
+                          color: a.backward_schedule.is_urgent
+                            ? "var(--m3-warning-accent)"
+                            : "var(--md-sys-color-on-surface-variant)",
+                        }}
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Panen maks. {formatWibDayPrefix(a.backward_schedule.harvest_deadline_at)}
+                          {formatWibTime(a.backward_schedule.harvest_deadline_at)} · Siap angkut{" "}
+                          {formatWibDayPrefix(a.backward_schedule.pickup_ready_at)}
+                          {formatWibTime(a.backward_schedule.pickup_ready_at)}
+                        </span>
+                      </div>
+                    ) : null}
                     {readyForHarvest ? (
                       <div
                         className="text-xs font-medium"

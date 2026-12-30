@@ -196,6 +196,15 @@ export interface FarmerPayoutsAPI {
   items: FarmerPayoutItemAPI[];
 }
 
+export interface BackwardScheduleAPI {
+  harvest_deadline_at: string;
+  pickup_ready_at: string;
+  arrival_at: string;
+  transit_minutes: number;
+  distance_km: number;
+  is_urgent: boolean;
+}
+
 export interface FarmerAllocation {
   allocation_id: string;
   order_id: string;
@@ -221,6 +230,7 @@ export interface FarmerAllocation {
   harvest_deadline: string;
   response_deadline?: string;
   allocation_status: string;
+  backward_schedule?: BackwardScheduleAPI;
 }
 
 export interface RespondAllocationResult {

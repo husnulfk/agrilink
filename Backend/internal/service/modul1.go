@@ -613,9 +613,10 @@ type FarmerAllocationView struct {
 	EstimatedGrossRevenue int64   `json:"estimated_gross_revenue"`
 	ActualWeightKg        float64 `json:"actual_weight_kg"`
 	PayoutAmount          int64   `json:"payout_amount"`
-	HarvestDeadline       string  `json:"harvest_deadline"`
-	ResponseDeadline      string  `json:"response_deadline,omitempty"`
-	AllocationStatus      string  `json:"allocation_status"`
+	HarvestDeadline       string            `json:"harvest_deadline"`
+	ResponseDeadline      string            `json:"response_deadline,omitempty"`
+	AllocationStatus      string            `json:"allocation_status"`
+	BackwardSchedule      *BackwardSchedule `json:"backward_schedule,omitempty"`
 }
 
 // ListFarmerAllocations enforces strict inter-farmer privacy (WHERE farmer_id = jwt.user_id) with single JOIN query (zero N+1).
@@ -658,6 +659,12 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 		DeliveryAddressText  string
 		EscrowStatus         string
 		OrderStatus          string
+		DeliveryDate         time.Time
+		DistanceKm           float64
+		BuyerLat             float64
+		BuyerLng             float64
+		StockLat             float64
+		StockLng             float64
 		TotalVolumeKg        float64
 		AgreedPricePerKg     int64
 		ReferencePricePerKg  int64
@@ -666,7 +673,7 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 
 	query := s.db.WithContext(ctx).
 		Table("order_allocations").
-		Select("order_allocations.*, orders.invoice_number, orders.commodity, orders.buyer_area, orders.delivery_slot, orders.delivery_note, orders.delivery_address_label, COALESCE(NULLIF(orders.delivery_address_text, ''), orders.delivery_address) AS delivery_address_text, orders.escrow_status, orders.order_status, orders.total_volume_kg, orders.agreed_price_per_kg, orders.reference_price_per_kg, orders.price_status, COALESCE(users.name, '') AS buyer_name, COALESCE(farmer_stocks.quality_grade, '') AS quality_grade").
+		Select("order_allocations.*, orders.invoice_number, orders.commodity, orders.buyer_area, orders.delivery_slot, orders.delivery_date, orders.distance_km, orders.buyer_lat, orders.buyer_lng, orders.delivery_note, orders.delivery_address_label, COALESCE(NULLIF(orders.delivery_address_text, ''), orders.delivery_address) AS delivery_address_text, orders.escrow_status, orders.order_status, orders.total_volume_kg, orders.agreed_price_per_kg, orders.reference_price_per_kg, orders.price_status, COALESCE(users.name, '') AS buyer_name, COALESCE(farmer_stocks.quality_grade, '') AS quality_grade, COALESCE(farmer_stocks.lat, 0) AS stock_lat, COALESCE(farmer_stocks.lng, 0) AS stock_lng").
 		Joins("JOIN orders ON orders.id = order_allocations.order_id").
 		Joins("LEFT JOIN users ON users.id = orders.buyer_id").
 		Joins("LEFT JOIN farmer_stocks ON farmer_stocks.id = order_allocations.stock_id").
@@ -687,6 +694,16 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 		var respDeadline string
 		if !r.ResponseDeadline.IsZero() {
 			respDeadline = r.ResponseDeadline.UTC().Format(time.RFC3339)
+		}
+		var bSched *BackwardSchedule
+		if !r.DeliveryDate.IsZero() {
+			dist := r.DistanceKm
+			if dist <= 0 && (r.BuyerLat != 0 || r.BuyerLng != 0) && (r.StockLat != 0 || r.StockLng != 0) {
+				dist = HaversineKm(r.BuyerLat, r.BuyerLng, r.StockLat, r.StockLng)
+			}
+			arrival := ParseDeliveryArrivalWIB(r.DeliveryDate, r.DeliverySlot)
+			sched := CalculateBackwardSchedule(arrival, dist)
+			bSched = &sched
 		}
 		out = append(out, FarmerAllocationView{
 			AllocationID:          r.ID,
@@ -713,6 +730,7 @@ func (s *Modul1Service) ListFarmerAllocations(ctx context.Context, farmerID stri
 			HarvestDeadline:       r.HarvestDeadline.Format("2006-01-02"),
 			ResponseDeadline:      respDeadline,
 			AllocationStatus:      r.AllocationStatus,
+			BackwardSchedule:      bSched,
 		})
 	}
 	return out, total, nil
