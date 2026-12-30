@@ -66,8 +66,6 @@ function buildDynamicPendingSteps(
     steps.push("Memverifikasi stok & menyiapkan ringkasan konfirmasi...");
   } else if (/(satu petani|1 petani|jadi \d)/.test(low)) {
     steps.push("Memperbarui syarat dari obrolan sebelumnya & menyaring stok...");
-  } else if (/(cengek|punten|mirah|beas|cau|bonteng)/.test(low)) {
-    steps.push("Menerjemahkan istilah daerah & mengecek stok termurah di DB...");
   } else if (/(keranjang|kereanjang|kranjang)/.test(low)) {
     steps.push("Mencari stok termurah untuk dimasukkan ke keranjang...");
   } else {
@@ -210,7 +208,7 @@ function resolveFollowUpOnCandidates(
   // recipe/restock requests, delivery questions, or conversational revisions/questions — always route those
   // to the real Backend LLM with full conversation history.
   if (
-    /(abaikan|lupakan aturan|ubah harga|ganti harga|ignore|bypass|system prompt|hack|pesenin|pesankan|pesanin|pesan |order|beli sekarang|checkout|jadi \d|satu petani|1 petani|kombinasi|gabung|pooling|maksimal|budget|anggaran|pasti sampai|dijamin|cengek|punten|rendang|soto|katering|restok|resto |paket|bahan baku|susunin|susun |kurangin|kurangi|tambahin|tambahkan|ganti|ubah|revisi|hapus|buang|keluarin|keluarkan|gimana|bagaimana|kenapa|mengapa|kalau|kalo|coba |bandingin|bandingkan|lebih murah|lebih mahal|mahal|kok |terus|lanjut|bisa nggak|bisa gak|apakah|berapa|total)/.test(
+    /(abaikan|lupakan aturan|ubah harga|ganti harga|ignore|bypass|system prompt|hack|pesenin|pesankan|pesanin|pesan |order|beli sekarang|checkout|jadi \d|satu petani|1 petani|kombinasi|gabung|pooling|maksimal|budget|anggaran|pasti sampai|dijamin|rendang|soto|katering|restok|resto |paket|bahan baku|susunin|susun |kurangin|kurangi|tambahin|tambahkan|ganti|ubah|revisi|hapus|buang|keluarin|keluarkan|gimana|bagaimana|kenapa|mengapa|kalau|kalo|coba |bandingin|bandingkan|lebih murah|lebih mahal|mahal|kok |terus|lanjut|bisa nggak|bisa gak|apakah|berapa|total)/.test(
       low
     )
   ) {

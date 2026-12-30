@@ -2,14 +2,13 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Clock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
+import { Minus, Plus, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
 import { formatRupiah } from "@/lib/api";
 import { launchCartBallisticPill } from "@/lib/cartFlyAnimation";
 import { calcSavePct, type MarketplaceProduct } from "@/lib/marketplace";
-import { gradeLabel } from "@/components/StatusBadges";
 
 interface ProductCardProps {
   product: MarketplaceProduct;
@@ -82,7 +81,11 @@ function InlineCartAction({ product }: { product: MarketplaceProduct }) {
   return (
     <button
       type="button"
-      className="m3-add-squircle"
+      className="m3-add-squircle min-w-[44px] min-h-[44px]"
+      style={{
+        backgroundColor: "var(--md-sys-color-primary)",
+        color: "var(--md-sys-color-on-primary)",
+      }}
       aria-label={
         user
           ? `Tambah ${product.name} ke keranjang`
@@ -135,8 +138,8 @@ export function ProductCard({
   onSelect,
 }: ProductCardProps) {
   const save = calcSavePct(product);
-  const harvestShort = product.harvestLabel.replace("Panen ", "");
-  const shortOrigin = product.origin.split(",")[0].trim();
+  const gradeShort = shortGradeLabel(product.qualityGrade);
+  const isLowStock = product.stockKg > 0 && product.stockKg < 10;
 
   return (
     <article
@@ -204,65 +207,30 @@ export function ProductCard({
             <span>Pilihan AI #{aiRank}</span>
           </span>
         ) : null}
-
-        <span
-          className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full font-display text-xs font-bold inline-flex items-center gap-1 text-white"
-          style={{
-            backgroundColor: "rgba(14, 22, 16, 0.76)",
-            backdropFilter: "blur(6px)",
-          }}
-        >
-          <Clock className="w-3 h-3" aria-hidden="true" />
-          <span>{harvestShort}</span>
-        </span>
       </div>
 
       <div className="px-2 pt-1 pb-1.5 flex-1 flex flex-col gap-2.5">
-        {/* Zone 1: Title + Grade Pill + Farmer + Location/Stock */}
+        {/* Line 1 & 2: Full-width Title + Plain Seller · Grade */}
         <div className="space-y-1.5">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="font-display text-base font-extrabold leading-snug m-0 line-clamp-1 min-w-0">
-              {product.name}
-            </h3>
-            <span
-              className="pill-mutu shrink-0"
-              title={gradeLabel(product.qualityGrade)}
-            >
-              {shortGradeLabel(product.qualityGrade)}
-            </span>
-          </div>
+          <h3 className="font-display text-base font-semibold leading-snug m-0 line-clamp-2 min-w-0">
+            {product.name}
+          </h3>
 
           <div
-            className="font-display text-xs font-bold truncate"
-            style={{ color: "var(--md-sys-color-primary)" }}
-          >
-            {product.farmerName}
-          </div>
-
-          <div
-            className="flex items-center justify-between gap-2 text-xs num"
+            className="text-xs truncate"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            <span className="inline-flex items-center gap-1 min-w-0 truncate">
-              <MapPin className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-              <span className="truncate">
-                {shortOrigin} ({product.distKm} km)
-              </span>
-            </span>
-            <span className="shrink-0 font-medium">Stok {product.stockKg} kg</span>
+            {product.farmerName} · {gradeShort}
           </div>
         </div>
 
-        {/* Zone 2: Clean Divider + Price Footer */}
-        <div
-          className="flex items-baseline justify-between gap-2 mt-auto pt-2.5 num"
-          style={{
-            borderTop:
-              "1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent)",
-          }}
-        >
+        {/* Line 3 & 4: Price Anchor + Short Meta (no divider, no stock unless < 10 kg) */}
+        <div className="mt-auto space-y-1 num">
           <div className="flex items-baseline flex-wrap gap-x-1.5 min-w-0">
-            <span className="font-display text-base font-extrabold leading-none">
+            <span
+              className="font-display text-lg font-bold leading-none"
+              style={{ color: "var(--md-sys-color-primary)" }}
+            >
               {formatRupiah(product.price)}
               <span
                 className="text-xs font-medium ml-0.5"
@@ -281,12 +249,20 @@ export function ProductCard({
             ) : null}
           </div>
 
-          <span
-            className="text-xs font-medium shrink-0"
+          <div
+            className="text-xs truncate"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Min. {product.minOrder} kg
-          </span>
+            Min. {product.minOrder} kg · {product.distKm} km
+            {isLowStock ? (
+              <span
+                className="ml-1.5 font-semibold"
+                style={{ color: "var(--m3-warning-accent)" }}
+              >
+                · Sisa {product.stockKg} kg
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </article>
@@ -304,6 +280,8 @@ export function CompactHarvestCard({
 }) {
   const save = calcSavePct(product);
   const shortOrigin = product.origin.split(",")[0].trim();
+  const gradeShort = shortGradeLabel(product.qualityGrade);
+  const isLowStock = product.stockKg > 0 && product.stockKg < 10;
 
   return (
     <article
@@ -339,43 +317,40 @@ export function CompactHarvestCard({
 
       <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
         <div className="flex-1 min-w-0 flex flex-col gap-0.5 sm:gap-1">
-          <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
-            <h3 className="font-display text-sm sm:text-base font-extrabold truncate m-0 min-w-0">
-              {product.name}
-            </h3>
-            <span
-              className="pill-mutu shrink-0"
-              title={gradeLabel(product.qualityGrade)}
-            >
-              {shortGradeLabel(product.qualityGrade)}
-            </span>
-          </div>
+          <h3 className="font-display text-base font-semibold leading-snug line-clamp-2 m-0 min-w-0">
+            {product.name}
+          </h3>
           <div
             className="text-xs truncate num"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            <strong style={{ color: "var(--md-sys-color-primary)" }}>
-              {product.farmerName}
-            </strong>{" "}
-            · {shortOrigin} ({product.distKm} km)
+            {product.farmerName} · {gradeShort} · {shortOrigin} ({product.distKm} km)
           </div>
           <div
             className="text-xs num"
             style={{ color: "var(--md-sys-color-on-surface-variant)" }}
           >
-            Min. {product.minOrder} kg · Stok {product.stockKg} kg
+            Min. {product.minOrder} kg
+            {isLowStock ? (
+              <span
+                className="ml-1.5 font-semibold"
+                style={{ color: "var(--m3-warning-accent)" }}
+              >
+                · Sisa {product.stockKg} kg
+              </span>
+            ) : null}
           </div>
         </div>
 
         <div className="flex items-center justify-between sm:flex-col sm:items-end gap-2 shrink-0 num pt-1 sm:pt-0">
           <div className="flex items-baseline gap-2 sm:block sm:text-right">
             <div
-              className="font-display text-base font-extrabold leading-tight"
+              className="font-display text-base font-bold leading-tight"
               style={{ color: "var(--md-sys-color-primary)" }}
             >
               {formatRupiah(product.price)}
               <span
-                className="text-xs font-medium"
+                className="text-xs font-medium ml-0.5"
                 style={{ color: "var(--md-sys-color-on-surface-variant)" }}
               >
                 /kg

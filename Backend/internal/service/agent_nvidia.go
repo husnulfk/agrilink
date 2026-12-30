@@ -204,7 +204,7 @@ func openaiBuyerSourcingTools() []nvidiaToolDef {
 			Type: "function",
 			Function: nvidiaToolFunction{
 				Name:        "search_farmers_db",
-				Description: "Mencari daftar petani aktif di database PostgreSQL (mendukung komoditas, dialek Sunda, dan farmer_name seperti Teh Sari / Kang Asep). Mengembalikan matched, rejected_insufficient_stock, dan nearest_above_budget.",
+				Description: "Mencari daftar petani aktif di database PostgreSQL (mendukung komoditas dan farmer_name seperti Teh Sari / Kang Asep). Mengembalikan matched, rejected_insufficient_stock, dan nearest_above_budget.",
 				Parameters: map[string]any{
 					"type": "object",
 					"properties": map[string]any{

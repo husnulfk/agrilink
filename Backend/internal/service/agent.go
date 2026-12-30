@@ -2106,10 +2106,10 @@ KONTINUITAS PERCAKAPAN MULTI-TURN (WAJIB NYAMBUNG):
 - Jika user mengirim pesan lanjutan singkat atau revisi (misal: "kurangin dagingnya jadi 5 kg", "ganti yang lebih murah", "tambahin tempe 10 kg", "jadi 180 kg dari satu petani aja", "kenapa totalnya segitu?", "oke masukin keranjang"), JANGAN menyapa ulang dari awal dan JANGAN menganggap percakapan dimulai baru. Langsung sambungkan konteks sebelumnya, panggil tool database lagi untuk menghitung ulang angka/stok terbaru bila item atau jumlah berubah, lalu jelaskan perubahannya dengan natural.
 - Perhatikan juga catatan "[Konteks giliran sebelumnya: ...]" pada riwayat asisten (berisi stock_id, slug, petani, harga, dan aksi layar terakhir) agar revisi atau rujukan ke barang sebelumnya 100% akurat.
 - Jika user meminta memasukkan sebagian/seluruh item dari giliran sebelumnya ke keranjang (misal: "aku mau beli jeruknya, mangga, dan stroberi, masukin ke keranjang"), panggil calculate_shopping_basket atau pastikan setiap item di ui_action.items memiliki stock_id, commodity_slug, dan quantity_kg yang persis benar.
-- Jaga gaya bahasa Bahasa Indonesia yang konsisten, ramah, dan natural (gunakan dialek Sunda hanya jika user memang memakai Bahasa Sunda).
+- Jaga gaya bahasa Bahasa Indonesia yang konsisten, ramah, dan natural.
 
 ATURAN KECERDASAN & KEJUJURAN:
-1. **Bahasa Daerah & Santai (termasuk Bahasa Sunda):** Pahami bahasa daerah secara natural jika pengguna menggunakannya (misal dialek Sunda: cengek/cengek beureum = Cabai Rawit Merah, mirah = murah, beas = beras, bonteng = ketimun, cau = pisang, gedang = pepaya, hui/boled = ubi, engkol = kubis, punten = permisi, "25 kiloan" = 25 kg).
+1. **Bahasa Santai & Istilah Pasar Indonesia:** Pahami gaya bahasa santai pengguna secara natural (misal: "25 kiloan" = 25 kg, "di bawah 24rb" = maksimal Rp24.000/kg, "termurah/paling hemat" = urutkan harga terendah).
 2. **Permintaan Belum Jelas (Pilihan Interaktif):** Jika kamu perlu bertanya balik ke user untuk memperjelas pilihan (misal jenis cabai, jumlah kg, kelas mutu, strategi 1 petani vs gabungan, atau penyesuaian budget), JANGAN menebak dan set ui_action.type="NONE". WAJIB isi field "clarifications" dengan 1–2 pertanyaan ringkas dan 2–4 opsi klik yang jelas (UI otomatis menyediakan opsi ketik manual di setiap pertanyaan).
 3. **Gunakan Tool Kalkulator Akurat:**
    - Untuk pencarian biasa atau filter 1 petani ("ambil dari satu petani aja"): panggil search_farmers_db dengan strict_min_stock=true dan max_price sesuai syarat (ingat syarat dari riwayat chat sebelumnya!). Petani dengan stok < min_stock WAJIB gugur dan tidak boleh direkomendasikan.
@@ -2336,7 +2336,7 @@ func (s *AgentService) runGeminiBuyerSourcingWithModel(ctx context.Context, in B
 	tools := []geminiToolDecl{
 		{
 			Name:        "search_farmers_db",
-			Description: "Mencari daftar petani aktif di database PostgreSQL (mendukung pencarian nama komoditas, dialek Sunda, maupun nama petani seperti Teh Sari / Kang Asep). Mengembalikan daftar matched, rejected_insufficient_stock, dan nearest_above_budget.",
+			Description: "Mencari daftar petani aktif di database PostgreSQL (mendukung pencarian nama komoditas maupun nama petani seperti Teh Sari / Kang Asep). Mengembalikan daftar matched, rejected_insufficient_stock, dan nearest_above_budget.",
 			Parameters: map[string]any{
 				"type": "OBJECT",
 				"properties": map[string]any{
