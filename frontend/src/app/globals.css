@@ -540,6 +540,15 @@ h4,
   outline-offset: 2px;
 }
 
+/* Prevent double outline on inputs whose wrapper/box-shadow already renders the focus ring */
+.m3-search-bar input:focus,
+.m3-search-bar input:focus-visible,
+.m3-input:focus,
+.m3-input:focus-visible {
+  outline: none;
+  outline-offset: 0;
+}
+
 @layer components {
   .num,
   .font-mono-code {
