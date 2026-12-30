@@ -26,7 +26,6 @@ import { DesktopRail, MobileBottomNav } from "@/components/AppShellNav";
 import { AppShellRoleGate } from "@/components/AppShellRoleGate";
 import { AppShellTopBar } from "@/components/AppShellTopBar";
 import { BerandaAIChatPanel } from "@/components/BerandaAIChatPanel";
-import { NotificationSheet } from "@/components/NotificationSheet";
 import { applyGlidePill, resolveNotifHref, type GlideRect } from "@/lib/appShellHelpers";
 import type { NotificationItem, UserRole } from "@/types/api";
 
@@ -498,6 +497,13 @@ export function AppShell({
             userAvatar={userAvatar}
             userLocLabel={userLocLabel}
             unreadCount={unreadCount}
+            notifOpen={notifOpen}
+            notifs={notifs}
+            effectiveRole={effectiveRole}
+            resolveNotifHref={resolveNotifHref}
+            onMarkAllRead={markAllRead}
+            onClickNotif={handleClickNotif}
+            onCloseNotif={() => setNotifOpen(false)}
             isFarmerShell={isFarmerShell}
             pathname={pathname}
             onToggleNotif={() => setNotifOpen((v) => !v)}
@@ -664,18 +670,6 @@ export function AppShell({
           </aside>
         </>
       ) : null}
-
-      <NotificationSheet
-        open={notifOpen}
-        user={user}
-        notifs={notifs}
-        unreadCount={unreadCount}
-        effectiveRole={effectiveRole}
-        resolveHref={resolveNotifHref}
-        onMarkAllRead={markAllRead}
-        onClickNotif={handleClickNotif}
-        onClose={() => setNotifOpen(false)}
-      />
     </div>
   );
 }

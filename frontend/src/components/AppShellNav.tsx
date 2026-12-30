@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Bell, Menu, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
+import { Menu, Moon, Plus, Settings, Sun, type LucideIcon } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import type { User } from "@/types/api";
 
@@ -142,27 +142,6 @@ export function DesktopRail({
       </nav>
 
       <div className={`flex flex-col gap-1 w-full pt-2 shrink-0 ${railExpanded ? "items-stretch" : "items-center"}`}>
-        {user ? (
-          <button
-            type="button"
-            onClick={onToggleNotif}
-            aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"}
-            aria-expanded={notifOpen}
-            className={railExpanded ? "m3-drawer-btn" : "android-icon-btn"}
-            title="Notifikasi"
-          >
-            <Bell className="w-5 h-5 shrink-0" aria-hidden="true" />
-            {railExpanded ? <span className="truncate flex-1">Notifikasi</span> : null}
-            {unreadCount > 0 ? (
-              <span
-                className={`${railExpanded ? "" : "absolute top-1 right-1"} min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]`}
-              >
-                {unreadCount}
-              </span>
-            ) : null}
-          </button>
-        ) : null}
-
         <Link
           href="/profile"
           className={railExpanded ? `m3-drawer-btn ${isActive("/profile") ? "active" : ""}` : "android-icon-btn"}

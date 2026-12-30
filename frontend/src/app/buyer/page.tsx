@@ -244,11 +244,35 @@ function BuyerMarketplaceContent() {
     showSnack("Filter dikembalikan ke awal");
   };
 
+  const scrollToTopInstant = useCallback(() => {
+    if (typeof document !== "undefined") {
+      document
+        .getElementById("main-content")
+        ?.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+  }, []);
+
+  const urlView = searchParams.get("view");
+  const urlStockId = searchParams.get("stockId");
+  const urlCommodity = searchParams.get("commodity");
+
+  useEffect(() => {
+    if (subView === "detail" || urlView === "detail") {
+      scrollToTopInstant();
+    }
+  }, [subView, urlView, urlStockId, urlCommodity, selectedStockId, selectedSlug, scrollToTopInstant]);
+
   const openDetail = (product: MarketplaceProduct) => {
     if (!user) {
       showSnack("Silakan masuk atau daftar akun untuk melanjutkan");
       router.push("/login");
       return;
+    }
+    if (product.slug !== selectedSlug) {
+      setBenchmark(null);
     }
     setSelectedSlug(product.slug);
     setSelectedStockId(product.stockId || null);
@@ -259,7 +283,11 @@ function BuyerMarketplaceContent() {
     setError(null);
     setExpiredError(false);
     setSubView("detail");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    const qs = new URLSearchParams({ commodity: product.slug, view: "detail" });
+    if (product.stockId) qs.set("stockId", product.stockId);
+    router.replace(`/buyer?${qs.toString()}`, { scroll: false });
+    scrollToTopInstant();
   };
 
   const openFarmerProfile = (farmerId: string, from: string) => {
@@ -466,6 +494,7 @@ function BuyerMarketplaceContent() {
   if (subView === "detail" && selectedProduct) {
     return (
       <BuyerProductDetailView
+        key={selectedProduct.stockId || selectedProduct.slug}
         product={selectedProduct}
         allProducts={products}
         loadingCatalog={loadingCatalog}
@@ -485,7 +514,7 @@ function BuyerMarketplaceContent() {
         onAddToCart={handleAddToCart}
         onProceedCheckout={() => {
           setSubView("checkout");
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          scrollToTopInstant();
         }}
         onOpenFarmerProfile={openFarmerProfile}
         onOpenChat={handleOpenChat}

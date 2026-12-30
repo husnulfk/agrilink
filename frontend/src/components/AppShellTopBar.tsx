@@ -1,11 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
 import { Bell, LogIn, MapPin, Search, User as UserIcon, X } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { GlobalSearchBar } from "@/components/GlobalSearchBar";
-import type { User } from "@/types/api";
+import { NotificationSheet } from "@/components/NotificationSheet";
+import type { NotificationItem, User, UserRole } from "@/types/api";
 
 interface ContextualSearch {
   value: string;
@@ -27,6 +28,13 @@ interface AppShellTopBarProps {
   userAvatar: string | null;
   userLocLabel: string;
   unreadCount: number;
+  notifOpen: boolean;
+  notifs: NotificationItem[];
+  effectiveRole: UserRole;
+  resolveNotifHref: (n: NotificationItem, role: UserRole) => string;
+  onMarkAllRead: () => void;
+  onClickNotif: (n: NotificationItem) => void;
+  onCloseNotif: () => void;
   isFarmerShell: boolean;
   pathname: string;
   onToggleNotif: () => void;
@@ -45,10 +53,18 @@ export function AppShellTopBar({
   userAvatar,
   userLocLabel,
   unreadCount,
+  notifOpen,
+  notifs,
+  effectiveRole,
+  resolveNotifHref,
+  onMarkAllRead,
+  onClickNotif,
+  onCloseNotif,
   isFarmerShell,
   pathname,
   onToggleNotif,
 }: AppShellTopBarProps) {
+  const bellAnchorRef = useRef<HTMLDivElement | null>(null);
   return (
     <header
       className={`${
@@ -130,19 +146,40 @@ export function AppShellTopBar({
               <span className="max-w-[220px] truncate">{userLocLabel}</span>
             </Link>
 
-            <button
-              type="button"
-              onClick={onToggleNotif}
-              className="lg:hidden android-icon-btn"
-              aria-label={unreadCount > 0 ? `Notifikasi, ${unreadCount} belum dibaca` : "Notifikasi"}
-            >
-              <Bell className="w-5 h-5" aria-hidden="true" />
-              {unreadCount > 0 ? (
-                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold num flex items-center justify-center bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]">
-                  {unreadCount}
-                </span>
-              ) : null}
-            </button>
+            <div ref={bellAnchorRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={onToggleNotif}
+                aria-expanded={notifOpen}
+                className="m3-icon-btn"
+                aria-label={
+                  unreadCount > 0
+                    ? `Notifikasi, ${unreadCount} belum dibaca`
+                    : "Notifikasi"
+                }
+                title="Notifikasi"
+              >
+                <Bell className="w-5 h-5" aria-hidden="true" />
+                {unreadCount > 0 ? (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-5 px-1 rounded-full text-xs font-bold leading-none whitespace-nowrap num flex items-center justify-center bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                ) : null}
+              </button>
+
+              <NotificationSheet
+                open={notifOpen}
+                user={user}
+                notifs={notifs}
+                unreadCount={unreadCount}
+                effectiveRole={effectiveRole}
+                anchorRef={bellAnchorRef}
+                resolveHref={resolveNotifHref}
+                onMarkAllRead={onMarkAllRead}
+                onClickNotif={onClickNotif}
+                onClose={onCloseNotif}
+              />
+            </div>
 
             {!isFarmerShell && pathname !== "/profile" ? (
               <Link href="/profile" className="lg:hidden android-icon-btn" aria-label="Pengaturan Akun">
